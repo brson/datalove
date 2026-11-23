@@ -319,6 +319,7 @@ Datalove has immutable `let` bindings and mutable `var` bindings.
 From here we'll use simple examples with integers,
 which are linear-typed bigints,
 so `let f = b` moves `b` rather than copying it.
+Binops like `let f = a + b` do not move their operands.
 
 We will work through reruns caused by edits to cells
 that interact with updates and takes.
