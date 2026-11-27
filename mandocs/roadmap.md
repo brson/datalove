@@ -53,6 +53,7 @@ Focus on ergonomic scripting experience and the REPL.
 - rational numbers
 - saturating and wrapping math ops
 - date-time types
+- ordered binary serialization
 
 
 ## Punted
