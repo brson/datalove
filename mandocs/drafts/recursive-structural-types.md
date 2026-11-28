@@ -206,3 +206,7 @@ Could maybe awkwardly work around that with memswap functions.
   }
 }
 ```
+
+## todo
+
+what is folding and unfolding?
