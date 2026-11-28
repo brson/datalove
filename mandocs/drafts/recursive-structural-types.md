@@ -211,4 +211,4 @@ Could maybe awkwardly work around that with memswap functions.
 
 options for recursive type binders.
 what is folding and unfolding?
-
+impact on runtime complexity and type equality.
