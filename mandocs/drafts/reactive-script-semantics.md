@@ -500,63 +500,168 @@ Looking only at the new code reruns unit 4 but not unit 1: `a == 101`, `c == 101
 
 A session is a list of units, run in order.
 A unit _provides_ bindings of its own,
-and _accesses_ the bindings of earlier units:
+and _accesses_ the bindings of earlier units.
+Every rule below asks two questions about an access:
+does it need what the binding held,
+and does it leave the binding different for the units after it?
 
-| access    | what it does to the binding |
-|-----------|-----------------------------|
-| read      | uses the value and leaves it |
-| update    | reads the value and writes a new one |
-| overwrite | writes a value without reading the old one |
-| take      | moves the value out, leaving the binding empty |
-| revive    | overwrites a binding an earlier unit took |
+| access    | needs the old value | leaves it different |
+|-----------|---------------------|---------------------|
+| provide   | -                   | sets it             |
+| read      | yes                 | no                  |
+| update    | yes                 | yes                 |
+| overwrite | no                  | sets it             |
+| take      | yes                 | yes                 |
+| revive    | no                  | sets it             |
 
+An access that needs the old value _consumes_ the binding.
+An access that leaves it different _changes_ the binding,
+and a change that doesn't need the old value _sets_ it.
 A write that might not happen
 because it's conditional,
 or that writes only part of the binding,
 counts as an update.
+The _setter_ of a binding, as a unit finds it,
+is the nearest unit before that one that sets it:
+its provider, or an overwrite or revive after that.
 
-A _step_ starts with one _modification_ of one unit,
-the _triggering unit_.
-That unit's old revision and new revision are analyzed to decide
-which bindings to _restore_, by _scheduling_ other units to rerun.
-Each of those scheduled rerun units in turn become the triggering unit
-and receive the same analysis.
-This analysis proceeds to a fixed point and then all affected units are run in order.
+### Two kinds of rerun
 
-The restore analysis is perform on both the old and new revision of the code.
-In some cases one of the revisions is ignored,
-because of compile failure, or because it does not exist,
-according to this table:
+A unit reruns for one of two reasons.
 
-| modification | old revision         | new revision         |
+It may compute something new,
+because it was modified,
+or because it consumes a value that was just computed anew.
+I'll call that a _recompute_.
+
+Or it may compute exactly what it computed last time,
+only to put a binding back the way it was
+for some other unit that will consume it.
+I'll call that a _replay_.
+A replay runs the same code on the same inputs,
+so the units that read what it provides don't need to rerun.
+
+A unit that is both is a recompute.
+
+### Old code and new code
+
+A modification gives a unit an old version and a new one.
+The rules use both at once.
+The old version is part of what the session went through,
+so it says what the bindings hold now.
+The new version is what is about to run,
+so it says what the bindings need to hold.
+A version that doesn't run counts as empty,
+which turns every kind of modification into an edit:
+
+| modification | old version          | new version          |
 |--------------|----------------------|----------------------|
-| add          | -                    | yes                  |
-| fix          | no                   | yes                  |
-| delete       | yes                  | -                    |
-| break        | yes                  | no                   |
-| edit         | yes                  | yes                  |
-| schedule rerun | yes                  | yes                  |
-| data change  | yes                  | yes                  |
-| reorder      | yes, in the old place | yes, in the new place |
+| add          | empty                | code                 |
+| fix          | empty, it didn't run | code                 |
+| delete       | code                 | empty                |
+| break        | code                 | empty, it won't run  |
+| edit         | code                 | code                 |
+| data change  | code                 | the same code        |
+| reorder      | code, in the old place | code, in the new place |
 
+A data change accesses the same bindings as before,
+but the unit provides different values,
+so it recomputes like any other modification.
 A reorder is a delete and an add of the same unit,
 made in one step,
 so the session as it would stand between the two never runs.
-The restore analysis for the old revision needs to be conducted
-from the old location of the unit,
-and for the new revision in the new location.
 
-For each binding in each triggering unit we restore if:
+### The rules
 
-- the old code updated, overwrote, took, or revived _and_
-  the new code does not overwrite or revive.
-- the new code reads, updates or takes _and_ a subsequent unit
-  overwrites, updates or takes.
+**1. Recompute, going forward.**
+The modified unit recomputes.
+Then, in order through the units after it,
+a unit recomputes if it consumes a binding
+and the last unit before it that provided or changed that binding recomputes.
+One pass is enough,
+because everything a unit consumes comes from before it.
+An overwrite ends the chain:
+it doesn't consume the binding,
+so a new value before it doesn't reach the units after it.
 
-To restore a binding we schedule its provider
-and all before the triggering unit that
-updated, overwrote, took, or revived it.
-We also schedule subsequent units that ... todo.
+**2. Replay, going backward.**
+A rerunning unit finds each binding as the whole session left it,
+not as it stood at the unit's own place.
+The two differ when the unit itself or a later unit
+changed the binding last time.
+So when a rerunning unit consumes a binding,
+in either version,
+and its new version doesn't set the binding,
+and it or a later unit changed the binding last time,
+the binding's setter replays.
+The old version counts because its changes are still in the binding:
+if the old code updated a binding and the new code leaves it alone,
+the binding has to be rebuilt without that update.
+
+**3. Replay, going forward again.**
+A rerunning unit that sets a binding
+erases every change later units made to it.
+So every later unit that changed the binding replays,
+to make its change again.
+
+A replay is a rerunning unit too,
+so rules 2 and 3 apply to it in turn,
+and repeat until they schedule nothing new.
+Rule 1 never needs to run again,
+because a replay computes nothing new.
+Then every scheduled unit runs, in order.
+
+### Back to the budget script
+
+Editing `category` in unit 3:
+
+- Rule 1. Unit 6 consumes `category`, so it recomputes.
+  Units 7 and 8 consume `spent`, which unit 6 last changed,
+  so they recompute.
+- Rule 2. Unit 6 consumes `spent`,
+  which unit 6 updated and unit 8 took last time,
+  so its setter, unit 5, replays.
+- Rule 3. Unit 5 sets `spent`,
+  and the units that changed it after are 6 and 8,
+  which already rerun.
+
+Units 3, 5, 6, 7 and 8 rerun.
+Unit 5 is the one the naive rerun missed.
+
+Raising the dining budget in unit 4:
+
+- Rule 1. Unit 7 consumes `budget`, so it recomputes.
+  Unit 8 consumes `over`, which unit 7 provides, so it recomputes.
+- Rule 2. Unit 7 consumes `spent`, which unit 8 took last time,
+  so its setter, unit 5, replays.
+- Rule 3. Unit 5 sets `spent`,
+  so unit 6, which updated it, replays,
+  refilling it with the same totals as before.
+
+Units 4, 5, 6, 7 and 8 rerun.
+Units 5 and 6 only replay,
+and `spent` comes out as it was.
+Without them unit 7 would find `spent` empty,
+because unit 8 took it.
+
+The four experiments come out the same way:
+
+| experiment | rule 1 recomputes | rules 2 and 3 replay | reruns |
+|------------|-------------------|----------------------|--------|
+| forward    | 1, and 3, which reads `a` | nothing changed `a` or `b` | 1, 3 |
+| backward   | 3 | 2, since unit 3 updated `b` | 2, 3 |
+| chained    | 1, and 3, which reads `a` | 2, since unit 3 updated `b` | 1, 2, 3 |
+| access change | 3, and 4, since unit 3 now updates `b` | 1, since the old unit 3 updated `a` | 1, 3, 4 |
+
+In the last one `b` needs no replay:
+nothing changed it at or after unit 3 when the session last ran,
+so it still holds what unit 2 gave it.
+
+These rules leave out a few things the engine handles:
+a unit that shadows a name between a binding's provider and a unit that changed it,
+writes in units that may return early,
+and that a new version's accesses are only known once it compiles.
+The [test suite](../../botdocs/script-reactivity-cases.md) covers them.
 
 
 
