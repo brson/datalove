@@ -7,7 +7,7 @@ use rmx::prelude::*;
 use bct::lookup::LookupMap;
 
 use datalove_rtdt as rtdt;
-use datalove_rtdt::{TyDesc, TyDescRef};
+use datalove_rtdt::TyDesc;
 use datalove_datafun_ir::IrType;
 
 /// Table for converting `IrType` to runtime `TyDesc` pointers.
@@ -102,181 +102,101 @@ impl IrTyDescTable {
     }
 
     fn create_tydesc(&mut self, ty: &IrType) -> Box<TyDesc> {
-        match ty {
-            IrType::Rec(_) => unreachable!("a recursive type's descriptor is made by create_rec"),
-            IrType::RecVar(index) => unreachable!(
-                "rec index {index} reached a descriptor; a type taken out of a rec body is unfolded",
-            ),
-            IrType::Unit => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::Tuple,
-                flags: 0,
-                size: 0,
-                align: 1,
-                type_info: rtdt::TyInfo {
-                    tuple: rtdt::TyInfoTuple {
-                        num_fields: 0,
-                        // Use dangling pointer for empty slice (Rust requires non-null).
-                        fields: std::ptr::NonNull::dangling().as_ptr(),
-                    },
-                },
-            }),
-            IrType::Bool => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::Bool,
-                flags: 0,
-                size: 1,
-                align: 1,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::U8 => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::U8,
-                flags: 0,
-                size: 1,
-                align: 1,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::U16 => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::U16,
-                flags: 0,
-                size: 2,
-                align: 2,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::U32 => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::U32,
-                flags: 0,
-                size: 4,
-                align: 4,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::U64 => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::U64,
-                flags: 0,
-                size: 8,
-                align: 8,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::I8 => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::I8,
-                flags: 0,
-                size: 1,
-                align: 1,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::I16 => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::I16,
-                flags: 0,
-                size: 2,
-                align: 2,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::I32 => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::I32,
-                flags: 0,
-                size: 4,
-                align: 4,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::I64 => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::I64,
-                flags: 0,
-                size: 8,
-                align: 8,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::Index => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::Index,
-                flags: 0,
-                size: rtdt::INDEX_SIZE,
-                align: rtdt::INDEX_ALIGN,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::Offset => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::Offset,
-                flags: 0,
-                size: rtdt::INDEX_SIZE,
-                align: rtdt::INDEX_ALIGN,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::Int => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::Int,
-                flags: 0,
-                size: std::mem::size_of::<rtdt::Int>() as u32,
-                align: std::mem::align_of::<rtdt::Int>() as u32,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::F32 => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::F32,
-                flags: 0,
-                size: 4,
-                align: 4,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::F64 => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::F64,
-                flags: 0,
-                size: 8,
-                align: 8,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::String => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::String,
-                flags: 0,
-                size: std::mem::size_of::<rtdt::String>() as u32,
-                align: std::mem::align_of::<rtdt::String>() as u32,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::Data => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::Data,
-                flags: 0,
-                size: std::mem::size_of::<rtdt::Data>() as u32,
-                align: std::mem::align_of::<rtdt::Data>() as u32,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            IrType::Error => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::Error,
-                flags: 0,
-                size: std::mem::size_of::<rtdt::Error>() as u32,
-                align: std::mem::align_of::<rtdt::Error>() as u32,
-                type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
-            }),
-            // In a template. Its size and alignment are meaningless; see
-            // `rtdt::TyInfoParam`.
-            IrType::Param(index) => Box::new(TyDesc {
-                type_tag: rtdt::TyTag::Param,
-                flags: 0,
-                size: 0,
-                align: 1,
-                type_info: rtdt::TyInfo { param: rtdt::TyInfoParam { index: *index } },
-            }),
-            IrType::Tuple(fields) => self.create_tuple_tydesc(fields),
-            IrType::Struct(fields) => self.create_struct_tydesc(fields),
-            IrType::Enum(variants) => self.create_enum_tydesc(variants),
-            IrType::Atom(name) => self.create_atom_tydesc(name),
-            IrType::Term(name, payload) => self.create_term_tydesc(name, payload),
-            IrType::List(elem) => self.create_list_tydesc(elem),
-            IrType::Set(elem) => self.create_set_tydesc(elem),
-            IrType::Map(key, val) => self.create_map_tydesc(key, val),
-            IrType::Option(inner) => self.create_option_tydesc(inner),
-            IrType::Result(inner) => self.create_result_tydesc(inner),
-            IrType::Tensor(elem, rank) => self.create_tensor_tydesc(elem, *rank),
-            IrType::Ref(inner) => self.create_ref_tydesc(inner),
-            IrType::Cursor(_) => {
-                // A cursor is plain bytes to everything but the cursor
-                // instructions, which know its layout: a tuple of no fields, at
-                // the cursor's size, copies as bytes and drops as nothing.
-                let layout = datalove_datafun_ir::layout::layout_of(ty);
-                Box::new(TyDesc {
-                    type_tag: rtdt::TyTag::Tuple,
-                    flags: 0,
-                    size: layout.size,
-                    align: layout.align,
-                    type_info: rtdt::TyInfo {
-                        tuple: rtdt::TyInfoTuple { num_fields: 0, fields: std::ptr::NonNull::dangling().as_ptr() },
-                    },
-                })
+        use rtdt::build;
+        let scalar = |tag| Box::new(build::scalar(tag));
+        // SAFETY, for each constructor: the parts are made before what holds
+        // them, and the arrays and names are kept by the table.
+        unsafe {
+            match ty {
+                IrType::Rec(_) => unreachable!("a recursive type's descriptor is made by create_rec"),
+                IrType::RecVar(index) => unreachable!(
+                    "rec index {index} reached a descriptor; a type taken out of a rec body is unfolded",
+                ),
+                IrType::Unit => Box::new(build::unit()),
+                IrType::Bool => scalar(rtdt::TyTag::Bool),
+                IrType::U8 => scalar(rtdt::TyTag::U8),
+                IrType::U16 => scalar(rtdt::TyTag::U16),
+                IrType::U32 => scalar(rtdt::TyTag::U32),
+                IrType::U64 => scalar(rtdt::TyTag::U64),
+                IrType::I8 => scalar(rtdt::TyTag::I8),
+                IrType::I16 => scalar(rtdt::TyTag::I16),
+                IrType::I32 => scalar(rtdt::TyTag::I32),
+                IrType::I64 => scalar(rtdt::TyTag::I64),
+                IrType::Index => scalar(rtdt::TyTag::Index),
+                IrType::Offset => scalar(rtdt::TyTag::Offset),
+                IrType::Int => scalar(rtdt::TyTag::Int),
+                IrType::F32 => scalar(rtdt::TyTag::F32),
+                IrType::F64 => scalar(rtdt::TyTag::F64),
+                IrType::String => scalar(rtdt::TyTag::String),
+                IrType::Data => scalar(rtdt::TyTag::Data),
+                IrType::Error => scalar(rtdt::TyTag::Error),
+                IrType::Param(index) => Box::new(build::param(*index)),
+                IrType::Tuple(fields) => {
+                    let info = fields.iter().map(|f| build::tuple_field(self.get_or_create(f))).collect();
+                    self.tuple_fields.push(info);
+                    Box::new(build::tuple(self.tuple_fields.last_mut().X()))
+                }
+                IrType::Struct(fields) => {
+                    let info = fields.iter()
+                        .map(|(name, f)| {
+                            let td = self.get_or_create(f);
+                            build::struct_field(self.name(name), td)
+                        })
+                        .collect();
+                    self.struct_fields.push(info);
+                    Box::new(build::struct_(self.struct_fields.last_mut().X()))
+                }
+                IrType::Enum(variants) => {
+                    let info = variants.iter()
+                        .map(|(name, payload)| {
+                            let td = payload.as_ref().map_or(std::ptr::null(), |p| self.get_or_create(p));
+                            build::enum_variant(self.name(name), td)
+                        })
+                        .collect();
+                    self.enum_variants.push(info);
+                    Box::new(build::enum_(self.enum_variants.last_mut().X()))
+                }
+                IrType::Atom(name) => Box::new(build::atom(self.name(name))),
+                IrType::Term(name, payload) => {
+                    let payload = self.get_or_create(payload);
+                    Box::new(build::term(self.name(name), payload))
+                }
+                IrType::List(elem) => Box::new(build::list(self.get_or_create(elem))),
+                IrType::Set(elem) => Box::new(build::set(self.get_or_create(elem))),
+                IrType::Map(key, val) => {
+                    let key = self.get_or_create(key);
+                    let val = self.get_or_create(val);
+                    Box::new(build::map(key, val))
+                }
+                IrType::Option(inner) => Box::new(build::option(self.get_or_create(inner))),
+                IrType::Result(inner) => Box::new(build::result(self.get_or_create(inner))),
+                IrType::Tensor(elem, rank) => Box::new(build::tensor(self.get_or_create(elem), *rank)),
+                IrType::Table(columns) => {
+                    let info = columns.iter()
+                        .map(|(name, c)| {
+                            let td = self.get_or_create(c);
+                            build::table_column(self.name(name), td)
+                        })
+                        .collect();
+                    self.table_columns.push(info);
+                    Box::new(build::table(self.table_columns.last().X()))
+                }
+                IrType::Ref(inner) => self.create_ref_tydesc(inner),
+                IrType::Cursor(_) => {
+                    // A cursor is plain bytes to everything but the cursor
+                    // instructions, which know its layout: a tuple of no fields,
+                    // at the cursor's size, copies as bytes and drops as nothing.
+                    let layout = datalove_datafun_ir::layout::layout_of(ty);
+                    Box::new(TyDesc { size: layout.size, align: layout.align, ..build::unit() })
+                }
             }
-            IrType::Table(columns) => self.create_table_tydesc(columns),
         }
+    }
+
+    /// A name kept for the life of the table, for a descriptor to point at.
+    fn name(&mut self, name: &str) -> &str {
+        self.field_names.push(name.S());
+        self.field_names.last().X()
     }
 
     fn create_ref_tydesc(&mut self, inner: &IrType) -> Box<TyDesc> {
@@ -301,372 +221,6 @@ impl IrTyDescTable {
                 tuple: rtdt::TyInfoTuple {
                     num_fields: 1,
                     fields: fields_ptr,
-                },
-            },
-        })
-    }
-
-    fn create_tuple_tydesc(&mut self, fields: &[IrType]) -> Box<TyDesc> {
-        let field_tydescs: Vec<_> = fields.iter()
-            .map(|f| self.get_or_create(f))
-            .collect();
-
-        // Create field info with placeholder offsets.
-        let mut field_info: Vec<_> = field_tydescs.iter()
-            .map(|&tydesc| rtdt::TyInfoTupleField { offset: 0, tydesc })
-            .collect();
-
-        // Compute layout.
-        let layout = unsafe {
-            let temp_tydesc = TyDesc {
-                type_tag: rtdt::TyTag::Tuple,
-                flags: 0,
-                size: 0,
-                align: 1,
-                type_info: rtdt::TyInfo {
-                    tuple: rtdt::TyInfoTuple {
-                        num_fields: fields.len() as u32,
-                        fields: field_info.as_ptr(),
-                    },
-                },
-            };
-            rtdt::layout::compute_tuple_layout(TyDescRef::from_ptr(&temp_tydesc))
-        };
-
-        // Update offsets.
-        for (i, fi) in field_info.iter_mut().enumerate() {
-            fi.offset = layout.field_offsets[i];
-        }
-
-        self.tuple_fields.push(field_info);
-        let fields_ptr = self.tuple_fields.last().X().as_ptr();
-
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::Tuple,
-            flags: 0,
-            size: layout.size,
-            align: layout.align,
-            type_info: rtdt::TyInfo {
-                tuple: rtdt::TyInfoTuple {
-                    num_fields: fields.len() as u32,
-                    fields: fields_ptr,
-                },
-            },
-        })
-    }
-
-    fn create_struct_tydesc(&mut self, fields: &[(String, IrType)]) -> Box<TyDesc> {
-        let field_tydescs: Vec<_> = fields.iter()
-            .map(|(_, ty)| self.get_or_create(ty))
-            .collect();
-
-        // Store field names.
-        let name_start = self.field_names.len();
-        for (name, _) in fields {
-            self.field_names.push(name.C());
-        }
-
-        // Create field info with placeholder offsets.
-        let mut field_info: Vec<_> = fields.iter().enumerate()
-            .map(|(i, _)| {
-                let name_ref = &self.field_names[name_start + i];
-                rtdt::TyInfoStructField {
-                    name: name_ref.as_ptr(),
-                    name_len: name_ref.len() as u32,
-                    offset: 0,
-                    tydesc: field_tydescs[i],
-                }
-            })
-            .collect();
-
-        // Compute layout.
-        let layout = unsafe {
-            let temp_tydesc = TyDesc {
-                type_tag: rtdt::TyTag::Struct,
-                flags: 0,
-                size: 0,
-                align: 1,
-                type_info: rtdt::TyInfo {
-                    struct_: rtdt::TyInfoStruct {
-                        num_fields: fields.len() as u32,
-                        fields: field_info.as_ptr(),
-                    },
-                },
-            };
-            rtdt::layout::compute_struct_layout(TyDescRef::from_ptr(&temp_tydesc))
-        };
-
-        // Update offsets.
-        for (i, fi) in field_info.iter_mut().enumerate() {
-            fi.offset = layout.field_offsets[i];
-        }
-
-        self.struct_fields.push(field_info);
-        let fields_ptr = self.struct_fields.last().X().as_ptr();
-
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::Struct,
-            flags: 0,
-            size: layout.size,
-            align: layout.align,
-            type_info: rtdt::TyInfo {
-                struct_: rtdt::TyInfoStruct {
-                    num_fields: fields.len() as u32,
-                    fields: fields_ptr,
-                },
-            },
-        })
-    }
-
-    fn create_enum_tydesc(&mut self, variants: &[(String, Option<IrType>)]) -> Box<TyDesc> {
-        // Create tydescs for each variant payload.
-        let payload_tydescs: Vec<Option<*const TyDesc>> = variants.iter()
-            .map(|(_, payload)| payload.as_ref().map(|p| self.get_or_create(p)))
-            .collect();
-
-        // Store variant names.
-        let name_start = self.field_names.len();
-        for (name, _) in variants {
-            self.field_names.push(name.C());
-        }
-
-        // Create variant info with placeholder offsets.
-        let mut variant_info: Vec<_> = variants.iter().enumerate()
-            .map(|(i, _)| {
-                let name_ref = &self.field_names[name_start + i];
-                rtdt::TyInfoEnumVariant {
-                    name: name_ref.as_ptr(),
-                    name_len: name_ref.len() as u32,
-                    offset: 0,
-                    payload: payload_tydescs[i].unwrap_or(std::ptr::null()),
-                }
-            })
-            .collect();
-
-        // Compute layout.
-        let layout = unsafe {
-            let temp_tydesc = TyDesc {
-                type_tag: rtdt::TyTag::Enum,
-                flags: 0,
-                size: 0,
-                align: 1,
-                type_info: rtdt::TyInfo {
-                    enum_: rtdt::TyInfoEnum {
-                        num_variants: variants.len() as u32,
-                        variants: variant_info.as_ptr(),
-                    },
-                },
-            };
-            rtdt::layout::compute_enum_layout(TyDescRef::from_ptr(&temp_tydesc))
-        };
-
-        // Update offsets.
-        for (i, vi) in variant_info.iter_mut().enumerate() {
-            vi.offset = layout.variant_offsets[i];
-        }
-
-        self.enum_variants.push(variant_info);
-        let variants_ptr = self.enum_variants.last().X().as_ptr();
-
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::Enum,
-            flags: 0,
-            size: layout.size,
-            align: layout.align,
-            type_info: rtdt::TyInfo {
-                enum_: rtdt::TyInfoEnum {
-                    num_variants: variants.len() as u32,
-                    variants: variants_ptr,
-                },
-            },
-        })
-    }
-
-    fn create_atom_tydesc(&mut self, name: &str) -> Box<TyDesc> {
-        self.field_names.push(name.S());
-        let name_ref = self.field_names.last().X();
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::Atom,
-            flags: 0,
-            size: 0,
-            align: 1,
-            type_info: rtdt::TyInfo {
-                atom: rtdt::TyInfoAtom {
-                    name: name_ref.as_ptr(),
-                    name_len: name_ref.len() as u32,
-                },
-            },
-        })
-    }
-
-    fn create_term_tydesc(&mut self, name: &str, payload: &IrType) -> Box<TyDesc> {
-        let payload_tydesc = self.get_or_create(payload);
-        let payload_layout = unsafe { &*payload_tydesc };
-        let size = payload_layout.size;
-        let align = payload_layout.align;
-
-        self.field_names.push(name.S());
-        let name_ref = self.field_names.last().X();
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::Term,
-            flags: 0,
-            size,
-            align,
-            type_info: rtdt::TyInfo {
-                term: rtdt::TyInfoTerm {
-                    name: name_ref.as_ptr(),
-                    name_len: name_ref.len() as u32,
-                    payload: payload_tydesc,
-                },
-            },
-        })
-    }
-
-    fn create_list_tydesc(&mut self, elem: &IrType) -> Box<TyDesc> {
-        let element_tydesc = self.get_or_create(elem);
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::List,
-            flags: 0,
-            size: std::mem::size_of::<rtdt::List>() as u32,
-            align: std::mem::align_of::<rtdt::List>() as u32,
-            type_info: rtdt::TyInfo {
-                list: rtdt::TyInfoList { element_tydesc },
-            },
-        })
-    }
-
-    fn create_set_tydesc(&mut self, elem: &IrType) -> Box<TyDesc> {
-        let element_tydesc = self.get_or_create(elem);
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::Set,
-            flags: 0,
-            size: std::mem::size_of::<rtdt::Set>() as u32,
-            align: std::mem::align_of::<rtdt::Set>() as u32,
-            type_info: rtdt::TyInfo {
-                set: unsafe { rtdt::TyInfoSet::new(element_tydesc) },
-            },
-        })
-    }
-
-    fn create_map_tydesc(&mut self, key: &IrType, val: &IrType) -> Box<TyDesc> {
-        let key_tydesc = self.get_or_create(key);
-        let value_tydesc = self.get_or_create(val);
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::Map,
-            flags: 0,
-            size: std::mem::size_of::<rtdt::Map>() as u32,
-            align: std::mem::align_of::<rtdt::Map>() as u32,
-            type_info: rtdt::TyInfo {
-                map: unsafe { rtdt::TyInfoMap::new(key_tydesc, value_tydesc) },
-            },
-        })
-    }
-
-    fn create_option_tydesc(&mut self, inner: &IrType) -> Box<TyDesc> {
-        let inner_tydesc = self.get_or_create(inner);
-
-        let temp_tydesc = TyDesc {
-            type_tag: rtdt::TyTag::Option,
-            flags: 0,
-            size: 0,
-            align: 1,
-            type_info: rtdt::TyInfo {
-                option: rtdt::TyInfoOption { inner_tydesc },
-            },
-        };
-
-        let layout = unsafe {
-            rtdt::layout::compute_option_layout(TyDescRef::from_ptr(&temp_tydesc))
-        };
-
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::Option,
-            flags: 0,
-            size: layout.size,
-            align: layout.align,
-            type_info: rtdt::TyInfo {
-                option: rtdt::TyInfoOption { inner_tydesc },
-            },
-        })
-    }
-
-    fn create_result_tydesc(&mut self, inner: &IrType) -> Box<TyDesc> {
-        let ok_tydesc = self.get_or_create(inner);
-
-        let temp_tydesc = TyDesc {
-            type_tag: rtdt::TyTag::Result,
-            flags: 0,
-            size: 0,
-            align: 1,
-            type_info: rtdt::TyInfo {
-                result: rtdt::TyInfoResult { ok_tydesc },
-            },
-        };
-
-        let layout = unsafe {
-            rtdt::layout::compute_result_layout(TyDescRef::from_ptr(&temp_tydesc))
-        };
-
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::Result,
-            flags: 0,
-            size: layout.size,
-            align: layout.align,
-            type_info: rtdt::TyInfo {
-                result: rtdt::TyInfoResult { ok_tydesc },
-            },
-        })
-    }
-
-    fn create_tensor_tydesc(&mut self, elem: &IrType, rank: u32) -> Box<TyDesc> {
-        let element_tydesc = self.get_or_create(elem);
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::Tensor,
-            flags: 0,
-            size: std::mem::size_of::<rtdt::Tensor>() as u32,
-            align: std::mem::align_of::<rtdt::Tensor>() as u32,
-            type_info: rtdt::TyInfo {
-                tensor: rtdt::TyInfoTensor { element_tydesc, rank },
-            },
-        })
-    }
-
-    fn create_table_tydesc(&mut self, columns: &[(String, Box<IrType>)]) -> Box<TyDesc> {
-        // Create tydescs for each column type.
-        let column_tydescs: Vec<_> = columns.iter()
-            .map(|(_, ty)| self.get_or_create(ty))
-            .collect();
-
-        // Store column names.
-        let name_start = self.field_names.len();
-        for (name, _) in columns {
-            self.field_names.push(name.C());
-        }
-
-        // Create column info.
-        let column_info: Vec<_> = columns.iter().enumerate()
-            .map(|(i, _)| {
-                let name_ref = &self.field_names[name_start + i];
-                rtdt::TyInfoTableColumn {
-                    name: name_ref.as_ptr(),
-                    name_len: name_ref.len() as u32,
-                    tydesc: column_tydescs[i],
-                }
-            })
-            .collect();
-
-        self.table_columns.push(column_info);
-        let columns_ptr = self.table_columns.last().X().as_ptr();
-
-        Box::new(TyDesc {
-            type_tag: rtdt::TyTag::Table,
-            flags: 0,
-            size: std::mem::size_of::<rtdt::Table>() as u32,
-            align: std::mem::align_of::<rtdt::Table>() as u32,
-            type_info: rtdt::TyInfo {
-                table: rtdt::TyInfoTable {
-                    num_columns: columns.len() as u32,
-                    columns: columns_ptr,
                 },
             },
         })

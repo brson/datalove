@@ -7,6 +7,7 @@ pub mod anypack;
 pub mod tydesc_ref;
 pub mod ordered;
 pub mod tyenc;
+pub mod build;
 
 pub use any::{AnyMut, AnyOut, AnyOwned, AnyRef};
 

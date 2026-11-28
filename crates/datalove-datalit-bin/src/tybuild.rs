@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use crate::read::{
     DecodeError, DecodeErrorKind, Reader, read_name, read_varint, read_varint_usize,
 };
+use datalove_rtdt::build;
 use datalove_rtdt::tyenc::{tag, type_bytes};
 use datalove_rtdt::*;
 use std::option::Option;
@@ -280,42 +281,24 @@ impl TyArena {
         if let Some(&td) = self.tuples.get(&key) {
             return td;
         }
-        let temp: Vec<TyInfoTupleField> = fields.iter().map(|&tydesc| TyInfoTupleField { offset: 0, tydesc }).collect();
-        let probe = TyDesc {
-            type_tag: TyTag::Tuple,
-            flags: 0,
-            size: 0,
-            align: 1,
-            type_info: TyInfo { tuple: TyInfoTuple { num_fields: temp.len() as u32, fields: temp.as_ptr() } },
-        };
-        let layout = layout::compute_tuple_layout(TyDescRef::from_ref(&probe));
-        let info: Vec<TyInfoTupleField> = fields.iter().zip(&layout.field_offsets)
-            .map(|(&tydesc, &offset)| TyInfoTupleField { offset, tydesc })
-            .collect();
-        self.tuple_fields.push(info);
-        let stored = self.tuple_fields.last().expect("just pushed");
-        let td = self.keep(TyDesc {
-            type_tag: TyTag::Tuple,
-            flags: 0,
-            size: layout.size,
-            align: layout.align,
-            type_info: TyInfo { tuple: TyInfoTuple { num_fields: stored.len() as u32, fields: stored.as_ptr() } },
-        });
+        self.tuple_fields.push(fields.iter().map(|&f| build::tuple_field(f)).collect());
+        let stored = self.tuple_fields.last_mut().expect("just pushed");
+        // SAFETY: the fields' descriptors are built, and the array is kept.
+        let desc = unsafe { build::tuple(stored) };
+        let td = self.keep(desc);
         self.tuples.insert(key, td);
         td
     }
 
-    fn keep(&mut self, mut tydesc: TyDesc) -> *const TyDesc {
-        tydesc.flags = tydesc.computed_flags();
+    fn keep(&mut self, tydesc: TyDesc) -> *const TyDesc {
         self.tydescs.push(Box::new(tydesc));
         &**self.tydescs.last().expect("just pushed") as *const TyDesc
     }
 
-    /// A name kept for the life of the arena.
-    fn name(&mut self, name: &str) -> (*const u8, u32) {
+    /// A name kept for the life of the arena, for a descriptor to point at.
+    fn name(&mut self, name: &str) -> &str {
         self.names.push(name.into());
-        let kept = self.names.last().expect("just pushed");
-        (kept.as_ptr(), kept.len() as u32)
+        self.names.last().expect("just pushed")
     }
 
     /// The descriptor of a type with no parts: a number, `int`, `string`,
@@ -324,180 +307,92 @@ impl TyArena {
         if let Some(&td) = self.scalars.get(&(t as u8)) {
             return td;
         }
-        let (size, align) = match t {
-            TyTag::Bool | TyTag::U8 | TyTag::I8 => (1, 1),
-            TyTag::U16 | TyTag::I16 => (2, 2),
-            TyTag::U32 | TyTag::I32 | TyTag::F32 => (4, 4),
-            TyTag::U64 | TyTag::I64 | TyTag::F64 => (8, 8),
-            TyTag::Index | TyTag::Offset => (INDEX_SIZE, INDEX_ALIGN),
-            TyTag::Int => (std::mem::size_of::<Int>() as u32, std::mem::align_of::<Int>() as u32),
-            TyTag::String => (std::mem::size_of::<datalove_rtdt::String>() as u32, std::mem::align_of::<datalove_rtdt::String>() as u32),
-            TyTag::Data => (std::mem::size_of::<Data>() as u32, std::mem::align_of::<Data>() as u32),
-            TyTag::Error => (std::mem::size_of::<Error>() as u32, std::mem::align_of::<Error>() as u32),
-            other => unreachable!("{other:?} is not a scalar"),
-        };
-        let td = self.keep(TyDesc {
-            type_tag: t,
-            flags: 0,
-            size,
-            align,
-            type_info: TyInfo { nothing: TyInfoNothing { unused: 0 } },
-        });
+        let td = self.keep(build::scalar(t));
         self.scalars.insert(t as u8, td);
         td
     }
 
     fn build_in(&mut self, tree: &TyTree, env: &mut Vec<*const TyDesc>) -> *const TyDesc {
-        match tree {
-            TyTree::Scalar(t) => self.scalar(*t),
-            TyTree::Var(index) => env[env.len() - 1 - *index as usize],
-            TyTree::Rec(body) => self.build_rec(body, env),
-            TyTree::Tuple(fields) => {
-                let tds: Vec<_> = fields.iter().map(|f| self.build_in(f, env)).collect();
-                self.tuple(&tds)
-            }
-            TyTree::Struct(fields) => {
-                let tds: Vec<_> = fields.iter().map(|(_, f)| self.build_in(f, env)).collect();
-                let names: Vec<_> = fields.iter().map(|(n, _)| self.name(n)).collect();
-                let mut info: Vec<TyInfoStructField> = names.iter().zip(&tds)
-                    .map(|(&(name, name_len), &tydesc)| TyInfoStructField { name, name_len, offset: 0, tydesc })
-                    .collect();
-                let probe = TyDesc {
-                    type_tag: TyTag::Struct,
-                    flags: 0,
-                    size: 0,
-                    align: 1,
-                    type_info: TyInfo { struct_: TyInfoStruct { num_fields: info.len() as u32, fields: info.as_ptr() } },
-                };
-                let layout = layout::compute_struct_layout(TyDescRef::from_ref(&probe));
-                for (field, offset) in info.iter_mut().zip(&layout.field_offsets) {
-                    field.offset = *offset;
+        // SAFETY, for each constructor: the parts are built before what holds
+        // them, and the arrays and names are kept by the arena.
+        unsafe {
+            match tree {
+                TyTree::Scalar(t) => self.scalar(*t),
+                TyTree::Var(index) => env[env.len() - 1 - *index as usize],
+                TyTree::Rec(body) => self.build_rec(body, env),
+                TyTree::Tuple(fields) => {
+                    let tds: Vec<_> = fields.iter().map(|f| self.build_in(f, env)).collect();
+                    self.tuple(&tds)
                 }
-                self.struct_fields.push(info);
-                let stored = self.struct_fields.last().expect("just pushed");
-                let type_info = TyInfo { struct_: TyInfoStruct { num_fields: stored.len() as u32, fields: stored.as_ptr() } };
-                self.keep(TyDesc { type_tag: TyTag::Struct, flags: 0, size: layout.size, align: layout.align, type_info })
-            }
-            TyTree::Enum(variants) => {
-                let payloads: Vec<*const TyDesc> = variants.iter()
-                    .map(|(_, p)| p.as_ref().map_or(std::ptr::null(), |p| self.build_in(p, env)))
-                    .collect();
-                let names: Vec<_> = variants.iter().map(|(n, _)| self.name(n)).collect();
-                let mut info: Vec<TyInfoEnumVariant> = names.iter().zip(&payloads)
-                    .map(|(&(name, name_len), &payload)| TyInfoEnumVariant { name, name_len, offset: 0, payload })
-                    .collect();
-                let probe = TyDesc {
-                    type_tag: TyTag::Enum,
-                    flags: 0,
-                    size: 0,
-                    align: 1,
-                    type_info: TyInfo { enum_: TyInfoEnum { variants: info.as_ptr(), num_variants: info.len() as u32 } },
-                };
-                let layout = layout::compute_enum_layout(TyDescRef::from_ref(&probe));
-                for (variant, offset) in info.iter_mut().zip(&layout.variant_offsets) {
-                    variant.offset = *offset;
+                TyTree::Struct(fields) => {
+                    let info: Vec<_> = fields.iter()
+                        .map(|(n, f)| {
+                            let td = self.build_in(f, env);
+                            build::struct_field(self.name(n), td)
+                        })
+                        .collect();
+                    self.struct_fields.push(info);
+                    let stored = self.struct_fields.last_mut().expect("just pushed");
+                    let desc = build::struct_(stored);
+                    self.keep(desc)
                 }
-                self.enum_variants.push(info);
-                let stored = self.enum_variants.last().expect("just pushed");
-                let type_info = TyInfo { enum_: TyInfoEnum { variants: stored.as_ptr(), num_variants: stored.len() as u32 } };
-                self.keep(TyDesc { type_tag: TyTag::Enum, flags: 0, size: layout.size, align: layout.align, type_info })
-            }
-            TyTree::Atom(name) => {
-                let (name, name_len) = self.name(name);
-                self.keep(TyDesc {
-                    type_tag: TyTag::Atom,
-                    flags: 0,
-                    size: 0,
-                    align: 1,
-                    type_info: TyInfo { atom: TyInfoAtom { name, name_len } },
-                })
-            }
-            TyTree::Term(name, payload) => {
-                let payload = self.build_in(payload, env);
-                // SAFETY: built by this arena.
-                let (size, align) = unsafe { ((*payload).size, (*payload).align) };
-                let (name, name_len) = self.name(name);
-                self.keep(TyDesc {
-                    type_tag: TyTag::Term,
-                    flags: 0,
-                    size,
-                    align,
-                    type_info: TyInfo { term: TyInfoTerm { name, name_len, payload } },
-                })
-            }
-            TyTree::List(element) => {
-                let element_tydesc = self.build_in(element, env);
-                self.keep(TyDesc {
-                    type_tag: TyTag::List,
-                    flags: 0,
-                    size: std::mem::size_of::<List>() as u32,
-                    align: std::mem::align_of::<List>() as u32,
-                    type_info: TyInfo { list: TyInfoList { element_tydesc } },
-                })
-            }
-            TyTree::Set(element) => {
-                let element = self.build_in(element, env);
-                self.keep(TyDesc {
-                    type_tag: TyTag::Set,
-                    flags: 0,
-                    size: std::mem::size_of::<Set>() as u32,
-                    align: std::mem::align_of::<Set>() as u32,
-                    // SAFETY: the element's descriptor is built.
-                    type_info: TyInfo { set: unsafe { TyInfoSet::new(element) } },
-                })
-            }
-            TyTree::Map(key, value) => {
-                let key = self.build_in(key, env);
-                let value = self.build_in(value, env);
-                self.keep(TyDesc {
-                    type_tag: TyTag::Map,
-                    flags: 0,
-                    size: std::mem::size_of::<Map>() as u32,
-                    align: std::mem::align_of::<Map>() as u32,
-                    // SAFETY: both descriptors are built.
-                    type_info: TyInfo { map: unsafe { TyInfoMap::new(key, value) } },
-                })
-            }
-            TyTree::Tensor(element, rank) => {
-                let element_tydesc = self.build_in(element, env);
-                self.keep(TyDesc {
-                    type_tag: TyTag::Tensor,
-                    flags: 0,
-                    size: std::mem::size_of::<Tensor>() as u32,
-                    align: std::mem::align_of::<Tensor>() as u32,
-                    type_info: TyInfo { tensor: TyInfoTensor { element_tydesc, rank: *rank } },
-                })
-            }
-            TyTree::Table(columns) => {
-                let tds: Vec<_> = columns.iter().map(|(_, c)| self.build_in(c, env)).collect();
-                let names: Vec<_> = columns.iter().map(|(n, _)| self.name(n)).collect();
-                let info: Vec<TyInfoTableColumn> = names.iter().zip(&tds)
-                    .map(|(&(name, name_len), &tydesc)| TyInfoTableColumn { name, name_len, tydesc })
-                    .collect();
-                self.table_columns.push(info);
-                let stored = self.table_columns.last().expect("just pushed");
-                let type_info = TyInfo { table: TyInfoTable { num_columns: stored.len() as u32, columns: stored.as_ptr() } };
-                self.keep(TyDesc {
-                    type_tag: TyTag::Table,
-                    flags: 0,
-                    size: std::mem::size_of::<Table>() as u32,
-                    align: std::mem::align_of::<Table>() as u32,
-                    type_info,
-                })
-            }
-            TyTree::Option(inner) => {
-                let inner_tydesc = self.build_in(inner, env);
-                let type_info = || TyInfo { option: TyInfoOption { inner_tydesc } };
-                let probe = TyDesc { type_tag: TyTag::Option, flags: 0, size: 0, align: 1, type_info: type_info() };
-                let layout = layout::compute_option_layout(TyDescRef::from_ref(&probe));
-                self.keep(TyDesc { type_tag: TyTag::Option, flags: 0, size: layout.size, align: layout.align, type_info: type_info() })
-            }
-            TyTree::Result(ok) => {
-                let ok_tydesc = self.build_in(ok, env);
-                let type_info = || TyInfo { result: TyInfoResult { ok_tydesc } };
-                let probe = TyDesc { type_tag: TyTag::Result, flags: 0, size: 0, align: 1, type_info: type_info() };
-                let layout = layout::compute_result_layout(TyDescRef::from_ref(&probe));
-                self.keep(TyDesc { type_tag: TyTag::Result, flags: 0, size: layout.size, align: layout.align, type_info: type_info() })
+                TyTree::Enum(variants) => {
+                    let info: Vec<_> = variants.iter()
+                        .map(|(n, p)| {
+                            let td = p.as_ref().map_or(std::ptr::null(), |p| self.build_in(p, env));
+                            build::enum_variant(self.name(n), td)
+                        })
+                        .collect();
+                    self.enum_variants.push(info);
+                    let stored = self.enum_variants.last_mut().expect("just pushed");
+                    let desc = build::enum_(stored);
+                    self.keep(desc)
+                }
+                TyTree::Atom(name) => {
+                    let desc = build::atom(self.name(name));
+                    self.keep(desc)
+                }
+                TyTree::Term(name, payload) => {
+                    let payload = self.build_in(payload, env);
+                    let desc = build::term(self.name(name), payload);
+                    self.keep(desc)
+                }
+                TyTree::List(element) => {
+                    let element = self.build_in(element, env);
+                    self.keep(build::list(element))
+                }
+                TyTree::Set(element) => {
+                    let element = self.build_in(element, env);
+                    self.keep(build::set(element))
+                }
+                TyTree::Map(key, value) => {
+                    let key = self.build_in(key, env);
+                    let value = self.build_in(value, env);
+                    self.keep(build::map(key, value))
+                }
+                TyTree::Tensor(element, rank) => {
+                    let element = self.build_in(element, env);
+                    self.keep(build::tensor(element, *rank))
+                }
+                TyTree::Table(columns) => {
+                    let info: Vec<_> = columns.iter()
+                        .map(|(n, c)| {
+                            let td = self.build_in(c, env);
+                            build::table_column(self.name(n), td)
+                        })
+                        .collect();
+                    self.table_columns.push(info);
+                    let desc = build::table(self.table_columns.last().expect("just pushed"));
+                    self.keep(desc)
+                }
+                TyTree::Option(inner) => {
+                    let inner = self.build_in(inner, env);
+                    self.keep(build::option(inner))
+                }
+                TyTree::Result(ok) => {
+                    let ok = self.build_in(ok, env);
+                    self.keep(build::result(ok))
+                }
             }
         }
     }

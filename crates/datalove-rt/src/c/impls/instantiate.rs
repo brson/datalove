@@ -27,7 +27,7 @@
 
 use datalove_rtdt as rtdt;
 use rmx::rustc_hash::FxHashMap;
-use rtdt::{TyDesc, TyDescRef, TyInfo, TyTag};
+use rtdt::{TyDesc, TyTag, build};
 
 /// The descriptors built on one runtime handle, and the memory behind them.
 pub struct TyDescCache {
@@ -118,9 +118,7 @@ impl TyDescCache {
                     if built == element {
                         return template;
                     }
-                    self.keep(header_sized::<rtdt::List>(td, TyInfo {
-                        list: rtdt::TyInfoList { element_tydesc: built },
-                    }))
+                    self.keep(build::list(built))
                 }
 
                 TyTag::Set => {
@@ -129,9 +127,7 @@ impl TyDescCache {
                     if built == element {
                         return template;
                     }
-                    self.keep(header_sized::<rtdt::Set>(td, TyInfo {
-                        set: rtdt::TyInfoSet::new(built),
-                    }))
+                    self.keep(build::set(built))
                 }
 
                 TyTag::Map => {
@@ -141,9 +137,7 @@ impl TyDescCache {
                     if key == info.key_tydesc && value == info.value_tydesc {
                         return template;
                     }
-                    self.keep(header_sized::<rtdt::Map>(td, TyInfo {
-                        map: rtdt::TyInfoMap::new(key, value),
-                    }))
+                    self.keep(build::map(key, value))
                 }
 
                 TyTag::Tensor => {
@@ -152,9 +146,7 @@ impl TyDescCache {
                     if element == info.element_tydesc {
                         return template;
                     }
-                    self.keep(header_sized::<rtdt::Tensor>(td, TyInfo {
-                        tensor: rtdt::TyInfoTensor { element_tydesc: element, rank: info.rank },
-                    }))
+                    self.keep(build::tensor(element, info.rank))
                 }
 
                 TyTag::Table => {
@@ -168,9 +160,8 @@ impl TyDescCache {
                         return template;
                     }
                     let columns = self.keep_slice(built, Owned::TableColumns);
-                    self.keep(header_sized::<rtdt::Table>(td, TyInfo {
-                        table: rtdt::TyInfoTable { num_columns: info.num_columns, columns },
-                    }))
+                    let columns = std::slice::from_raw_parts(columns, info.num_columns as usize);
+                    self.keep(build::table(columns))
                 }
 
                 TyTag::Option => {
@@ -179,11 +170,7 @@ impl TyDescCache {
                     if built == inner {
                         return template;
                     }
-                    let mut desc = blank(td, TyInfo { option: rtdt::TyInfoOption { inner_tydesc: built } });
-                    let layout = rtdt::layout::compute_option_layout(TyDescRef::from_ref(&desc));
-                    desc.size = layout.size;
-                    desc.align = layout.align;
-                    self.keep(desc)
+                    self.keep(build::option(built))
                 }
 
                 TyTag::Result => {
@@ -192,11 +179,7 @@ impl TyDescCache {
                     if built == ok {
                         return template;
                     }
-                    let mut desc = blank(td, TyInfo { result: rtdt::TyInfoResult { ok_tydesc: built } });
-                    let layout = rtdt::layout::compute_result_layout(TyDescRef::from_ref(&desc));
-                    desc.size = layout.size;
-                    desc.align = layout.align;
-                    self.keep(desc)
+                    self.keep(build::result(built))
                 }
 
                 TyTag::Term => {
@@ -205,11 +188,9 @@ impl TyDescCache {
                     if payload == info.payload {
                         return template;
                     }
-                    // A term adds nothing to its payload's layout.
-                    let mut desc = blank(td, TyInfo { term: rtdt::TyInfoTerm { payload, ..info } });
-                    desc.size = (*payload).size;
-                    desc.align = (*payload).align;
-                    self.keep(desc)
+                    let name = std::str::from_utf8_unchecked(
+                        std::slice::from_raw_parts(info.name, info.name_len as usize));
+                    self.keep(build::term(name, payload))
                 }
 
                 TyTag::Tuple => {
@@ -222,17 +203,9 @@ impl TyDescCache {
                     if built.iter().zip(fields).all(|(b, f)| b.tydesc == f.tydesc) {
                         return template;
                     }
-                    let fields = self.keep_slice(built, Owned::TupleFields) as *mut rtdt::TyInfoTupleField;
-                    let mut desc = blank(td, TyInfo {
-                        tuple: rtdt::TyInfoTuple { num_fields: info.num_fields, fields },
-                    });
-                    let layout = rtdt::layout::compute_tuple_layout(TyDescRef::from_ref(&desc));
-                    for (i, offset) in layout.field_offsets.iter().enumerate() {
-                        (*fields.add(i)).offset = *offset;
-                    }
-                    desc.size = layout.size;
-                    desc.align = layout.align;
-                    self.keep(desc)
+                    let fields = self.keep_slice(built, Owned::TupleFields);
+                    let fields = std::slice::from_raw_parts_mut(fields, info.num_fields as usize);
+                    self.keep(build::tuple(fields))
                 }
 
                 TyTag::Struct => {
@@ -245,17 +218,9 @@ impl TyDescCache {
                     if built.iter().zip(fields).all(|(b, f)| b.tydesc == f.tydesc) {
                         return template;
                     }
-                    let fields = self.keep_slice(built, Owned::StructFields) as *mut rtdt::TyInfoStructField;
-                    let mut desc = blank(td, TyInfo {
-                        struct_: rtdt::TyInfoStruct { fields, num_fields: info.num_fields },
-                    });
-                    let layout = rtdt::layout::compute_struct_layout(TyDescRef::from_ref(&desc));
-                    for (i, offset) in layout.field_offsets.iter().enumerate() {
-                        (*fields.add(i)).offset = *offset;
-                    }
-                    desc.size = layout.size;
-                    desc.align = layout.align;
-                    self.keep(desc)
+                    let fields = self.keep_slice(built, Owned::StructFields);
+                    let fields = std::slice::from_raw_parts_mut(fields, info.num_fields as usize);
+                    self.keep(build::struct_(fields))
                 }
 
                 TyTag::Enum => {
@@ -268,25 +233,16 @@ impl TyDescCache {
                     if built.iter().zip(variants).all(|(b, v)| b.payload == v.payload) {
                         return template;
                     }
-                    let variants = self.keep_slice(built, Owned::EnumVariants) as *mut rtdt::TyInfoEnumVariant;
-                    let mut desc = blank(td, TyInfo {
-                        enum_: rtdt::TyInfoEnum { variants, num_variants: info.num_variants },
-                    });
-                    let layout = rtdt::layout::compute_enum_layout(TyDescRef::from_ref(&desc));
-                    for (i, offset) in layout.variant_offsets.iter().enumerate() {
-                        (*variants.add(i)).offset = *offset;
-                    }
-                    desc.size = layout.size;
-                    desc.align = layout.align;
-                    self.keep(desc)
+                    let variants = self.keep_slice(built, Owned::EnumVariants);
+                    let variants = std::slice::from_raw_parts_mut(variants, info.num_variants as usize);
+                    self.keep(build::enum_(variants))
                 }
             }
         }
     }
 
-    /// Keep a descriptor whose parts are already kept, filling in its flags.
-    fn keep(&mut self, mut desc: TyDesc) -> *const TyDesc {
-        desc.flags = desc.computed_flags();
+    /// Keep a descriptor whose parts are already kept.
+    fn keep(&mut self, desc: TyDesc) -> *const TyDesc {
         let ptr = Box::into_raw(Box::new(desc));
         self.owned.push(Owned::Desc(ptr));
         ptr
@@ -312,21 +268,6 @@ impl Drop for TyDescCache {
                 }
             }
         }
-    }
-}
-
-/// A descriptor with the template's tag and the given arm, its size and
-/// alignment to be filled in.
-fn blank(template: &TyDesc, type_info: TyInfo) -> TyDesc {
-    TyDesc { type_tag: template.type_tag, flags: 0, size: 0, align: 0, type_info }
-}
-
-/// A descriptor for a container whose header is the same whatever it holds.
-fn header_sized<H>(template: &TyDesc, type_info: TyInfo) -> TyDesc {
-    TyDesc {
-        size: size_of::<H>() as u32,
-        align: align_of::<H>() as u32,
-        ..blank(template, type_info)
     }
 }
 
