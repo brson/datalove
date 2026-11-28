@@ -92,10 +92,42 @@ impl TyDescCache {
     /// The parts of a template are built here too, not looked up: only what a
     /// generic asks for is cached. A part that is also asked for on its own is
     /// then built twice, which costs a descriptor and nothing else.
+    ///
+    /// A template can hold a recursive type, whose descriptor is a cycle. Its
+    /// body has no parameter in it (T066), so it is returned whole, without
+    /// walking around the cycle. `path` is the parts being built around this
+    /// one, to catch a cycle that does reach a parameter.
     unsafe fn build(&mut self, template: *const TyDesc, params: &[*const TyDesc]) -> *const TyDesc {
+        unsafe { self.build_in(template, params, &mut Vec::new()) }
+    }
+
+    unsafe fn build_in(
+        &mut self,
+        template: *const TyDesc,
+        params: &[*const TyDesc],
+        path: &mut Vec<*const TyDesc>,
+    ) -> *const TyDesc {
+        if !unsafe { reaches_param(template) } {
+            return template;
+        }
+        assert!(!path.contains(&template), "a recursive type in a template has a type parameter in it");
+        path.push(template);
+        let built = unsafe { self.build_node(template, params, path) };
+        path.pop();
+        built
+    }
+
+    /// Build a template node that reaches a parameter, so every node built
+    /// here differs from its template.
+    unsafe fn build_node(
+        &mut self,
+        template: *const TyDesc,
+        params: &[*const TyDesc],
+        path: &mut Vec<*const TyDesc>,
+    ) -> *const TyDesc {
         let td = unsafe { &*template };
-        let part = |cache: &mut TyDescCache, p: *const TyDesc| -> *const TyDesc {
-            if p.is_null() { p } else { unsafe { cache.build(p, params) } }
+        let mut part = |cache: &mut TyDescCache, p: *const TyDesc| -> *const TyDesc {
+            if p.is_null() { p } else { unsafe { cache.build_in(p, params, path) } }
         };
         unsafe {
             match td.type_tag {
@@ -110,42 +142,28 @@ impl TyDescCache {
                 TyTag::Bool | TyTag::U8 | TyTag::I8 | TyTag::U16 | TyTag::I16 | TyTag::U32
                 | TyTag::I32 | TyTag::U64 | TyTag::I64 | TyTag::Index | TyTag::Offset
                 | TyTag::F32 | TyTag::F64 | TyTag::Int | TyTag::String | TyTag::Data
-                | TyTag::Error | TyTag::Atom => template,
+                | TyTag::Error | TyTag::Atom => unreachable!("a {:?} has no parameter in it", td.type_tag),
 
                 TyTag::List => {
-                    let element = td.type_info.list.element_tydesc;
-                    let built = part(self, element);
-                    if built == element {
-                        return template;
-                    }
-                    self.keep(build::list(built))
+                    let element = part(self, td.type_info.list.element_tydesc);
+                    self.keep(build::list(element))
                 }
 
                 TyTag::Set => {
-                    let element = td.type_info.set.element_tydesc;
-                    let built = part(self, element);
-                    if built == element {
-                        return template;
-                    }
-                    self.keep(build::set(built))
+                    let element = part(self, td.type_info.set.element_tydesc);
+                    self.keep(build::set(element))
                 }
 
                 TyTag::Map => {
                     let info = td.type_info.map;
                     let key = part(self, info.key_tydesc);
                     let value = part(self, info.value_tydesc);
-                    if key == info.key_tydesc && value == info.value_tydesc {
-                        return template;
-                    }
                     self.keep(build::map(key, value))
                 }
 
                 TyTag::Tensor => {
                     let info = td.type_info.tensor;
                     let element = part(self, info.element_tydesc);
-                    if element == info.element_tydesc {
-                        return template;
-                    }
                     self.keep(build::tensor(element, info.rank))
                 }
 
@@ -156,38 +174,24 @@ impl TyDescCache {
                         tydesc: part(self, c.tydesc),
                         ..*c
                     }).collect();
-                    if built.iter().zip(columns).all(|(b, c)| b.tydesc == c.tydesc) {
-                        return template;
-                    }
                     let columns = self.keep_slice(built, Owned::TableColumns);
                     let columns = std::slice::from_raw_parts(columns, info.num_columns as usize);
                     self.keep(build::table(columns))
                 }
 
                 TyTag::Option => {
-                    let inner = td.type_info.option.inner_tydesc;
-                    let built = part(self, inner);
-                    if built == inner {
-                        return template;
-                    }
-                    self.keep(build::option(built))
+                    let inner = part(self, td.type_info.option.inner_tydesc);
+                    self.keep(build::option(inner))
                 }
 
                 TyTag::Result => {
-                    let ok = td.type_info.result.ok_tydesc;
-                    let built = part(self, ok);
-                    if built == ok {
-                        return template;
-                    }
-                    self.keep(build::result(built))
+                    let ok = part(self, td.type_info.result.ok_tydesc);
+                    self.keep(build::result(ok))
                 }
 
                 TyTag::Term => {
                     let info = td.type_info.term;
                     let payload = part(self, info.payload);
-                    if payload == info.payload {
-                        return template;
-                    }
                     let name = std::str::from_utf8_unchecked(
                         std::slice::from_raw_parts(info.name, info.name_len as usize));
                     self.keep(build::term(name, payload))
@@ -200,9 +204,6 @@ impl TyDescCache {
                         tydesc: part(self, f.tydesc),
                         ..*f
                     }).collect();
-                    if built.iter().zip(fields).all(|(b, f)| b.tydesc == f.tydesc) {
-                        return template;
-                    }
                     let fields = self.keep_slice(built, Owned::TupleFields);
                     let fields = std::slice::from_raw_parts_mut(fields, info.num_fields as usize);
                     self.keep(build::tuple(fields))
@@ -215,9 +216,6 @@ impl TyDescCache {
                         tydesc: part(self, f.tydesc),
                         ..*f
                     }).collect();
-                    if built.iter().zip(fields).all(|(b, f)| b.tydesc == f.tydesc) {
-                        return template;
-                    }
                     let fields = self.keep_slice(built, Owned::StructFields);
                     let fields = std::slice::from_raw_parts_mut(fields, info.num_fields as usize);
                     self.keep(build::struct_(fields))
@@ -230,9 +228,6 @@ impl TyDescCache {
                         payload: part(self, v.payload),
                         ..*v
                     }).collect();
-                    if built.iter().zip(variants).all(|(b, v)| b.payload == v.payload) {
-                        return template;
-                    }
                     let variants = self.keep_slice(built, Owned::EnumVariants);
                     let variants = std::slice::from_raw_parts_mut(variants, info.num_variants as usize);
                     self.keep(build::enum_(variants))
@@ -269,6 +264,64 @@ impl Drop for TyDescCache {
             }
         }
     }
+}
+
+/// Whether a parameter can be reached from `td`, following cycles once.
+///
+/// This walks the whole template below each node `build_node` reaches, so
+/// building is quadratic in the template's size. Templates are small, and
+/// what is built from one is cached.
+///
+/// # Safety
+///
+/// `td` is a valid descriptor, and so is everything it points to.
+unsafe fn reaches_param(td: *const TyDesc) -> bool {
+    let mut seen: Vec<*const TyDesc> = Vec::new();
+    let mut todo = vec![td];
+    while let Some(td) = todo.pop() {
+        if td.is_null() || seen.contains(&td) {
+            continue;
+        }
+        seen.push(td);
+        let d = unsafe { &*td };
+        unsafe {
+            match d.type_tag {
+                TyTag::Param => return true,
+                TyTag::Bool | TyTag::U8 | TyTag::I8 | TyTag::U16 | TyTag::I16 | TyTag::U32
+                | TyTag::I32 | TyTag::U64 | TyTag::I64 | TyTag::Index | TyTag::Offset
+                | TyTag::F32 | TyTag::F64 | TyTag::Int | TyTag::String | TyTag::Data
+                | TyTag::Error | TyTag::Atom => {}
+                TyTag::List => todo.push(d.type_info.list.element_tydesc),
+                TyTag::Set => todo.push(d.type_info.set.element_tydesc),
+                TyTag::Map => todo.extend([d.type_info.map.key_tydesc, d.type_info.map.value_tydesc]),
+                TyTag::Tensor => todo.push(d.type_info.tensor.element_tydesc),
+                TyTag::Option => todo.push(d.type_info.option.inner_tydesc),
+                TyTag::Result => todo.push(d.type_info.result.ok_tydesc),
+                TyTag::Term => todo.push(d.type_info.term.payload),
+                TyTag::Table => {
+                    let info = d.type_info.table;
+                    let columns = std::slice::from_raw_parts(info.columns, info.num_columns as usize);
+                    todo.extend(columns.iter().map(|c| c.tydesc));
+                }
+                TyTag::Tuple => {
+                    let info = d.type_info.tuple;
+                    let fields = std::slice::from_raw_parts(info.fields, info.num_fields as usize);
+                    todo.extend(fields.iter().map(|f| f.tydesc));
+                }
+                TyTag::Struct => {
+                    let info = d.type_info.struct_;
+                    let fields = std::slice::from_raw_parts(info.fields, info.num_fields as usize);
+                    todo.extend(fields.iter().map(|f| f.tydesc));
+                }
+                TyTag::Enum => {
+                    let info = d.type_info.enum_;
+                    let variants = std::slice::from_raw_parts(info.variants, info.num_variants as usize);
+                    todo.extend(variants.iter().map(|v| v.payload));
+                }
+            }
+        }
+    }
+    false
 }
 
 /// The hash of a cache key: a template and the parameters it is bound to.

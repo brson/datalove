@@ -402,6 +402,68 @@ fn asking_again_finds_what_was_built() {
     assert_eq!(field_name(b), b"x");
 }
 
+/// A tuple template of the field descriptors given, its size and alignment
+/// spoiled as `templatize` spoils them.
+fn tuple_template(arena: &mut Arena, fields: &[*const TyDesc]) -> *const TyDesc {
+    let fields: Vec<_> = fields.iter().map(|&tydesc| rtdt::TyInfoTupleField { offset: 0, tydesc }).collect();
+    let num_fields = fields.len() as u32;
+    let fields = arena.slice(fields);
+    arena.desc(TyDesc {
+        type_tag: TyTag::Tuple,
+        flags: 0,
+        size: 999,
+        align: 64,
+        type_info: TyInfo { tuple: rtdt::TyInfoTuple { num_fields, fields } },
+    })
+}
+
+// A recursive type's descriptor is a cycle, which instantiation must not walk
+// around. It has no parameter in it, so it comes back as it is.
+#[test]
+fn a_recursive_part_is_kept_whole() {
+    let db = Database::default();
+    let mut table = TyDescTable::new(&db);
+    let mut arena = Arena::new();
+    let rt = datalove_rt::rust::Runtime::new();
+    let u8_desc = tydesc_of(&db, &mut table, ": u8 / 1");
+    let tree = tydesc_of(&db, &mut table, ": rec T [T] / []");
+    let expected = tydesc_of(&db, &mut table, ": (u8, rec T [T]) / (1, [])");
+    let param = arena.param(0);
+    let template = tuple_template(&mut arena, &[param, tree]);
+
+    let built = instantiate(&rt, template, &[u8_desc]);
+    let (b, e) = unsafe { (&*built, &*expected) };
+    assert_eq!((b.size, b.align, b.flags), (e.size, e.align, e.flags));
+    let field = |td: &TyDesc, i: usize| unsafe { *td.type_info.tuple.fields.add(i) };
+    assert_eq!(field(b, 0).tydesc, u8_desc);
+    assert_eq!(field(b, 1).tydesc, tree, "the recursive part is the template's own");
+    assert_eq!(field(b, 1).offset, field(e, 1).offset);
+}
+
+// The compiler rejects a type parameter inside a `rec` (T066), so a template
+// never has a cycle through a parameter, and building one is a bug.
+#[test]
+#[should_panic(expected = "a recursive type in a template has a type parameter in it")]
+fn a_parameter_inside_a_cycle_is_refused() {
+    let db = Database::default();
+    let mut table = TyDescTable::new(&db);
+    let mut arena = Arena::new();
+    let rt = datalove_rt::rust::Runtime::new();
+    let u8_desc = tydesc_of(&db, &mut table, ": u8 / 1");
+    let param = arena.param(0);
+    // The list `rec L [(T, L)]`, its element filled in once the list exists.
+    let list = arena.desc(TyDesc {
+        type_tag: TyTag::List,
+        flags: 0,
+        size: 999,
+        align: 64,
+        type_info: TyInfo { list: rtdt::TyInfoList { element_tydesc: std::ptr::null() } },
+    });
+    let element = tuple_template(&mut arena, &[param, list]);
+    unsafe { (*(list as *mut TyDesc)).type_info.list.element_tydesc = element };
+    instantiate(&rt, list, &[u8_desc]);
+}
+
 #[test]
 fn built_descriptors_survive_a_reset() {
     let db = Database::default();
