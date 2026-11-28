@@ -505,28 +505,36 @@ Every rule below asks two questions about an access:
 does it need what the binding held,
 and does it leave the binding different for the units after it?
 
-| access    | needs the old value | leaves it different |
-|-----------|---------------------|---------------------|
-| provide   | -                   | sets it             |
-| read      | yes                 | no                  |
-| update    | yes                 | yes                 |
-| overwrite | no                  | sets it             |
-| take      | yes                 | yes                 |
-| revive    | no                  | sets it             |
+| access    | needs the old value | leaves it different | set/consume | change |
+|-----------|---------------------|---------------------|-------------|--------|
+| provide   | no, doesn't exist   | yes                 | set?        | yes    |
+| read      | yes                 | no                  | consume     | no     |
+| update    | yes                 | yes                 | consume     | yes    |
+| overwrite | no                  | yes                 | set         | yes    |
+| take      | yes                 | yes                 | consume     | yes    |
+| revive    | no                  | yes                 | set         | yes    |
 
+todo rephrase
 An access that needs the old value _consumes_ the binding.
 An access that leaves it different _changes_ the binding,
 and a change that doesn't need the old value _sets_ it.
-A write that might not happen
+
+Every access type except read is a change.
+Every access type is either a consume or set, exclusively.
+
+<!-- A change that might not happen
 because it's conditional,
 or that writes only part of the binding,
-counts as an update.
+counts as a change. -->
 The _setter_ of a binding, as a unit finds it,
 is the nearest unit before that one that sets it:
 its provider, or an overwrite or revive after that.
 
+
 ### Two kinds of rerun
 
+When a single unit is _modified_
+we must decide the set of units to _rerun_.
 A unit reruns for one of two reasons.
 
 It may compute something new,
@@ -543,6 +551,7 @@ so the units that read what it provides don't need to rerun.
 
 A unit that is both is a recompute.
 
+
 ### Old code and new code
 
 A modification gives a unit an old version and a new one.
@@ -551,25 +560,30 @@ The old version is part of what the session went through,
 so it says what the bindings hold now.
 The new version is what is about to run,
 so it says what the bindings need to hold.
-A version that doesn't run counts as empty,
-which turns every kind of modification into an edit:
+
+Versions that don't run, because they do not exist,
+can be treated as empty code. This truth table
+shows all combinations of modification types and whether
+they carry analyzable code in a version.
+Those that don't are considered empty.
 
 | modification | old version          | new version          |
 |--------------|----------------------|----------------------|
-| add          | empty                | code                 |
-| fix          | empty, it didn't run | code                 |
-| delete       | code                 | empty                |
-| break        | code                 | empty, it won't run  |
-| edit         | code                 | code                 |
-| data change  | code                 | the same code        |
-| reorder      | code, in the old place | code, in the new place |
+| add          | false                | true                 |
+| fix          | false, it didn't run | true                 |
+| delete       | true                 | false                |
+| break        | true                 | false, it won't run  |
+| edit         | true                 | true                 |
+| value change | true                 | true, the same code  |
+| reorder      | true, in the old place | true, in the new place |
 
-A data change accesses the same bindings as before,
+A value change accesses the same bindings as before,
 but the unit provides different values,
 so it recomputes like any other modification.
 A reorder is a delete and an add of the same unit,
 made in one step,
 so the session as it would stand between the two never runs.
+
 
 ### The rules
 
