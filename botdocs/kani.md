@@ -73,6 +73,8 @@ it calls free of overflow and invalid access on those inputs.
 | `add_assign_magnitude_adds_in_place`, `sub_assign_magnitude_subtracts_in_place` | same | the same for the in-place forms `set a += b` and `set a -= b` run, in either order of magnitude | magnitudes to three limbs | 3 and 10 seconds |
 | `mul_magnitude_into_multiplies_limbs` | same | a one-limb product is the `u128` product, with no leading zero | one limb by one | 6 seconds |
 | `mul_magnitude_into_stays_in_bounds` | same | a wider product writes in bounds, overflows nothing and panics nowhere | two limbs by two | 6 seconds |
+| `mul_magnitude_into_multiplies_at_narrow_limbs` | same | at four-bit limbs, the schoolbook product is the product of the values, with no leading zero | two limbs by two | 14 seconds |
+| `div_magnitude_into_divides_at_narrow_limbs` | same | at four-bit limbs, the quotient is the quotient of the values, with no leading zero, and `quotient_capacity` refuses exactly the dividends smaller than the divisor; through the one-limb path and algorithm D, whose estimate is refined and added back on some input | dividends to four limbs, divisors to three | 5 minutes |
 | `div_magnitude_into_by_a_limb_stays_in_bounds` | same | division by a limb writes in bounds, overflows nothing, panics nowhere, and leaves no leading zero | dividends to three limbs | 3 seconds |
 | `a_slice_picks_out_the_views_elements` | `crates/datalove-rt/src/c/impls/tensor.rs` | a slice is refused exactly when a range is empty or past its axis, and its element at any index is the view's at that index plus the starts | rank to two; extents to 7, strides to 255, offsets to 65535, starts and ends to 255 | 70 seconds |
 | `a_transpose_reorders_the_views_axes` | same | a transpose is refused exactly when `perm` names an axis twice or one past the rank, and its element at any index is the view's with the axes put back | rank to three, the same extents and strides, any `perm` | 15 seconds |
@@ -165,21 +167,52 @@ naming the axis one past the rank, a hyperplane stepped by the second
 axis's stride, row-major strides laid out column-major, and a reshape of a
 view that does not start its buffer. Each failed its harness.
 
-### Where the arithmetic proofs stop
+### Where the arithmetic proofs stop, and the narrow limbs
 
-A product or quotient wider than one limb is proved to stay in bounds and
-panic nowhere, and not to be the right value. Holding the schoolbook product
-to a `u128` product asks the solver to show two multipliers equivalent,
-which is the problem SAT solvers are worst at: it ran for two hours at two
-limbs by two and ten minutes at two by one without finishing, and the
-one-limb quotient against `u32` division, a 64-bit divider against a 32-bit
-one, ran ten minutes too. Knuth's algorithm D could not be proved even to
-stay in bounds: with a divisor of two limbs and a dividend of two or three,
-CBMC ran out of memory or past fifteen minutes under both solvers, because
-the quotient-digit estimate multiplies and divides 64-bit values and the
-inner assertions need that arithmetic reasoned about. The values of
-multi-limb products and quotients, and the long division's safety, rest on
-`int_math_tests` and the fixtures.
+At the runtime's `u32` limb, a product or quotient wider than one limb is
+proved to stay in bounds and panic nowhere, and not to be the right value.
+Holding the schoolbook product to a `u128` product asks the solver to show
+two multipliers equivalent, which is the problem SAT solvers are worst at:
+it ran for two hours at two limbs by two and ten minutes at two by one
+without finishing, and the one-limb quotient against `u32` division ran ten
+minutes too. Knuth's algorithm D could not be proved even to stay in
+bounds at `u32`.
+
+The values are proved at a narrower limb instead. The magnitude functions
+are generic over a `Limb` trait, which carries the limb's width and its
+double-width arithmetic: `u32` with `u64` and `i64` in the runtime, and
+under Kani alone `Nibble`, four bits with `u8` and `i8`. The code proved is
+the code that runs, at another width. Narrower is what made it finish:
+
+| Proof | At `u8` limbs | At four-bit limbs |
+|-------|---------------|-------------------|
+| Product, two limbs by two | past eight minutes | 14 seconds |
+| Product, three by three | past ten minutes | 205 seconds, run once and left out of the recipe |
+| Quotient, three limbs by two | out of memory | 52 seconds |
+| Quotient, four limbs by three | | 310 seconds |
+
+Algorithm D also had to stop allocating: its normalized operands were two
+`Vec`s of symbolic length, and Kani's model of the heap was most of what
+ran it out of memory. They are now working space the caller passes in.
+
+The division harness is at four limbs by three because that is the
+smallest size where the add-back step can happen. With a divisor of two
+limbs, the refinement test sees the whole divisor and leaves the estimate
+exact, so the step is unreachable; Kani said so, through a `kani::cover!`
+in the step that reported it unreachable at three by two and reached at
+four by three. That step is the one random tests reach least, about two
+quotient digits in a limb's range at `u32`.
+
+What the narrow proofs do not say: anything that depends on the width
+itself, such as a double-width intermediate overflowing at `u32` that
+cannot at four bits. The `u32` harnesses above prove no overflow for the
+operations they reach; for algorithm D at `u32` that rests on the
+algorithm's own bounds, which the narrow proof checks at its width, and on
+`int_math_tests`.
+
+The planted faults: a product's top carry dropped, an add-back that keeps
+the digit it should lower, and a refinement test of `>=` for `>`. Each
+failed the narrow harness.
 
 ## Running it
 
@@ -262,6 +295,15 @@ What was learned writing the first ones:
   and only a constraint on them. Narrowing cut the tensor harnesses by a
   third. It was not enough for the rank-three slice, whose multiplier
   equivalences are still more than the solver finishes.
+- **Prove an algorithm at a narrower width when the values are out of
+  reach.** Generic over the limb, the big integer's product and division
+  proved at four bits in seconds to minutes where `u8` did not finish and
+  `u32` never would. Halving the width more than halves the time: a
+  multiplier equivalence grows far faster than its width.
+- **Cover the rare branch.** A `kani::cover!` in a branch makes Kani say
+  whether any input the harness allows reaches it. Without one, a proof
+  that never reaches the branch it was written for passes just the same,
+  as the division proof at three limbs by two did.
 - **Check a counterexample concretely before believing it.** The first
   hyperplane harness copied a prefix with `copy_from_slice` of a symbolic
   length and failed; `--concrete-playback=print -Z concrete-playback`
@@ -283,11 +325,6 @@ In rough order of what to do next:
   `#[kani::stub]`, proving blocks aligned and inside their page and the
   list last-in first-out. A proof with the stub says nothing about the real
   mappings.
-- **The big integer's values, at a narrower limb.** Made generic over the
-  limb, the schoolbook product and Knuth's division could be held to their
-  values at `u8` limbs, where the spec's multiplier and divider are small
-  enough to solve. That proves the algorithm rather than its `u64`
-  instantiation, but the algorithm is most of what can go wrong.
 - **Function contracts.** Kani's `#[kani::requires]` and `#[kani::ensures]`
   put a harness's assumptions on the function itself, where they document
   it and let callers be checked against it. They are behind
