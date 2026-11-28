@@ -44,21 +44,25 @@ Focus on ergonomic scripting experience and the REPL.
 
 ## In progress
 
+- ordered binary serialization
+- tydesc construction algorithmic improvements
+- reactive algorithm documentation
+
 
 ## On deck
 
+- recursive types documentation
+
+
+## Punted
+
+- cross-compilation - target and index size
 - split @ into clone/coerce?
 - work stacks for runtime traversals / dtors
 - interactive math ergonomics
 - rational numbers
 - saturating and wrapping math ops
 - date-time types
-- ordered binary serialization
-
-
-## Punted
-
-- cross-compilation - target and index size
 - enum subtyping
 - tuned generics specialization
 - lazy lowering
