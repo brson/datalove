@@ -58,6 +58,7 @@ Focus on ergonomic scripting experience and the REPL.
 
 ## Punted
 
+- cross-compilation - target and index size
 - enum subtyping
 - tuned generics specialization
 - lazy lowering
