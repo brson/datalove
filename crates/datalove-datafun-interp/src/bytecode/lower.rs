@@ -645,6 +645,9 @@ impl<'a> Lowering<'a> {
                 self.lower_checked(*dest, *overflow, *op, lhs, rhs)
             }
             Instruction::OpAssign { place, op, rhs } => {
+                if let Some(wrap) = self.lower_wrapping_assign(place, *op, rhs) {
+                    return wrap;
+                }
                 let (Some(p), Some(r)) = (self.rt_operand(place), self.rt_operand(rhs)) else { return false };
                 let at = self.rt_push(&[p, r]);
                 self.emit(Op::OpAssignRt { op: *op, at });
@@ -1061,6 +1064,24 @@ impl<'a> Lowering<'a> {
     /// this is not that. Two's complement wraps a signed value to the same bits
     /// as an unsigned one, so the signed types share the unsigned ops.
     fn lower_wrapping_arith(&mut self, dest: ValueId, op: BinOp, lhs: &Operand, rhs: &Operand) -> Option<bool> {
+        let dst = self.value_loc(dest);
+        self.wrapping_op(op, lhs, rhs, dst)
+    }
+
+    /// `set s +%= v` and its siblings on an untracked slot, as the wrapping op
+    /// that reads and writes the slot where it is; `None` if this is not that.
+    fn lower_wrapping_assign(&mut self, place: &Operand, op: BinOp, rhs: &Operand) -> Option<bool> {
+        let Operand::Slot(slot) = place else { return None };
+        if self.layout.slot_tracking[slot.0 as usize].is_some() {
+            return None;
+        }
+        let dst = Loc::direct(self.layout.slot_offsets[slot.0 as usize]);
+        self.wrapping_op(op, place, rhs, dst)
+    }
+
+    /// The wrapping op writing `lhs op rhs` to `dst`, emitted, where the
+    /// intrinsics' ops cover the type; `None` if they do not.
+    fn wrapping_op(&mut self, op: BinOp, lhs: &Operand, rhs: &Operand, dst: Loc) -> Option<bool> {
         if !matches!(op, BinOp::AddWrap | BinOp::SubWrap | BinOp::MulWrap) {
             return None;
         }
@@ -1074,7 +1095,6 @@ impl<'a> Lowering<'a> {
             return None;
         }
         let (Some(a), Some(b)) = (self.loc(lhs), self.loc(rhs)) else { return Some(false) };
-        let dst = self.value_loc(dest);
         self.emit(match (op, index) {
             (BinOp::AddWrap, false) => Op::AddWrapU32 { dst, a, b },
             (BinOp::SubWrap, false) => Op::SubWrapU32 { dst, a, b },

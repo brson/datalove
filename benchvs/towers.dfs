@@ -12,7 +12,6 @@
 
 require module sys/std/list
 require module sys/std/mem
-require module sys/std/u32
 
 const ITERATIONS: u32 = 9000
 
@@ -51,7 +50,7 @@ fun move_top_disk(mut piles: [[Disk]], from: index, to: index, mut moves: u32): 
   inline
   let d = pop_disk_from(mut piles, from)!
   call push_disk(mut piles, to, d)!
-  set moves = u32.add_wrapping(moves, 1)
+  set moves +%= 1
   ret ok ()
 end fun
 
@@ -60,9 +59,9 @@ fun move_disks(mut piles: [[Disk]], disks: u32, from: index, to: index, mut move
     ret move_top_disk(mut piles, from, to, mut moves)
   end if
   let other = (3 -! from) -! to
-  call move_disks(mut piles, u32.sub_wrapping(disks, 1), from, other, mut moves)!
+  call move_disks(mut piles, disks -% 1, from, other, mut moves)!
   call move_top_disk(mut piles, from, to, mut moves)!
-  call move_disks(mut piles, u32.sub_wrapping(disks, 1), other, to, mut moves)!
+  call move_disks(mut piles, disks -% 1, other, to, mut moves)!
   ret ok ()
 end fun
 
@@ -74,7 +73,7 @@ fun benchmark(): !u32
     if size == 0
       break
     end if
-    set size = u32.sub_wrapping(size, 1)
+    set size -%= 1
   end loop
   var moves: u32 = 0
   call move_disks(mut piles, 13, 0, 1, mut moves)!
@@ -85,8 +84,8 @@ fun run(): !u32
   var total: u32 = 0
   var n: u32 = 0
   loop while n .< ITERATIONS
-    set total = u32.add_wrapping(total, benchmark()!)
-    set n = u32.add_wrapping(n, 1)
+    set total +%= benchmark()!
+    set n +%= 1
   end loop
   ret ok total
 end fun

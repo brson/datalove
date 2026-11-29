@@ -16,7 +16,6 @@
 require module sys/std/list
 require module sys/std/string
 require module sys/std/index
-require module sys/std/u32
 
 const ITERATIONS: u32 = 2000
 
@@ -46,18 +45,18 @@ type Parser = {
 }
 
 fun string_hash(ref s: string): index
-  ret index.mul_wrapping(string.len(ref s), 1402589)
+  ret string.len(ref s) *% 1402589
 end fun
 
 fun read(mut p: Parser)
   inline
   if p.current == 10
-    set p.line = u32.add_wrapping(p.line, 1)
+    set p.line +%= 1
     set p.column = 0
   end if
-  set p.next = index.add_wrapping(p.next, 1)
+  set p.next +%= 1
   set p.current = END
-  if string.get_byte(ref p.input, index.sub_wrapping(p.next, 1)) |b|
+  if string.get_byte(ref p.input, p.next -% 1) |b|
     set p.current = b@
   end if
 end fun
@@ -99,7 +98,7 @@ end fun
 
 fun start_capture(mut p: Parser)
   inline
-  set p.capture_start = index.sub_wrapping(p.next, 1)
+  set p.capture_start = p.next -% 1
 end fun
 
 // One past the end of what is captured: the position of `current`, or of the
@@ -109,7 +108,7 @@ fun capture_end(ref p: Parser): index
   if p.current == END
     ret p.next@
   end if
-  ret index.sub_wrapping(p.next, 1)
+  ret p.next -% 1
 end fun
 
 fun pause_capture(mut p: Parser): !()
@@ -231,7 +230,7 @@ fun read_object(mut p: Parser): !Json
     let slot = index.bitand(string_hash(ref name), 31)
     let at = list.len(ref names)
     if at .< 255
-      set table[slot]! = index.bitand(index.add_wrapping(at, 1), 255)
+      set table[slot]! = index.bitand(at +% 1, 255)
     else
       set table[slot]! = 0
     end if
@@ -393,7 +392,7 @@ fun index_of(ref names: [string], ref table: [index], ref name: string): !index
   if stored == 0
     ret er error "not implemented"
   end if
-  let at = index.sub_wrapping(stored, 1)
+  let at = stored -% 1
   if not string.eq(ref names[at]!, ref name)
     ret er error "not implemented"
   end if
@@ -442,8 +441,8 @@ fun run(ref input: string): !index
   var total: index = 0
   var n: u32 = 0
   loop while n .< ITERATIONS
-    set total = index.add_wrapping(total, verify(parse(ref input)!)!)
-    set n = u32.add_wrapping(n, 1)
+    set total +%= verify(parse(ref input)!)!
+    set n +%= 1
   end loop
   ret ok total
 end fun

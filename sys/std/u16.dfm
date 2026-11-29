@@ -362,27 +362,25 @@ end fun
 // Saturating arithmetic.
 
 fun add_saturating(self: u16, other: u16): u16
-  if add_checked(self, other) |value|
-    ret value
-  else
-    ret max_value()
-  end if
+  inline
+  ret self +| other
 end fun
 
 fun sub_saturating(self: u16, other: u16): u16
-  if sub_checked(self, other) |value|
-    ret value
-  else
-    ret 0
-  end if
+  inline
+  ret self -| other
 end fun
 
 fun mul_saturating(self: u16, other: u16): u16
-  if mul_checked(self, other) |value|
-    ret value
-  else
-    ret max_value()
-  end if
+  inline
+  ret self *| other
+end fun
+
+// Always zero, every negative value being below the range. It is here so
+// that every fixed int has every negation; see `-|`.
+fun neg_saturating(self: u16): u16
+  inline
+  ret -|self
 end fun
 
 // For u16, division cannot overflow (result <= dividend), so this is same as div_checked.
@@ -417,17 +415,23 @@ end fun
 
 fun add_wrapping(self: u16, other: u16): u16
   inline
-  ret icall add_wrapping_u16(self, other)
+  ret self +% other
 end fun
 
 fun sub_wrapping(self: u16, other: u16): u16
   inline
-  ret icall sub_wrapping_u16(self, other)
+  ret self -% other
 end fun
 
 fun mul_wrapping(self: u16, other: u16): u16
   inline
-  ret icall mul_wrapping_u16(self, other)
+  ret self *% other
+end fun
+
+// The negation modulo the width: `0 -% self`.
+fun neg_wrapping(self: u16): u16
+  inline
+  ret -%self
 end fun
 
 // u16 division cannot overflow.

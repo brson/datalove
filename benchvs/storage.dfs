@@ -22,7 +22,7 @@ type Tree = rec T [?T]
 
 // AWFY's Random: a 16-bit linear congruential generator.
 fun next_random(mut seed: u32): u32
-  set seed = u32.bitand(u32.add_wrapping(u32.mul_wrapping(seed, 1309), 13849), 65535)
+  set seed = u32.bitand(seed *% 1309 +% 13849, 65535)
   ret seed
 end fun
 
@@ -36,9 +36,9 @@ fun rem10(x: u32): u32
 end fun
 
 fun build(depth: u32, mut seed: u32, mut count: u32): !Tree
-  set count = u32.add_wrapping(count, 1)
+  set count +%= 1
   if depth == 1
-    let slots = u32.add_wrapping(rem10(next_random(mut seed)), 1)
+    let slots = rem10(next_random(mut seed)) +% 1
     let empty: ?Tree = none
     ret ok list.repeated(ref empty, index.from_u32(slots))
   end if
@@ -46,8 +46,8 @@ fun build(depth: u32, mut seed: u32, mut count: u32): !Tree
   call list.reserve(mut node, 4)
   var i: u32 = 0
   loop while i .< 4
-    call list.push(mut node, some build(u32.sub_wrapping(depth, 1), mut seed, mut count)!)
-    set i = u32.add_wrapping(i, 1)
+    call list.push(mut node, some build(depth -% 1, mut seed, mut count)!)
+    set i +%= 1
   end loop
   ret ok node
 end fun
@@ -63,8 +63,8 @@ fun run(): !u32
   var total: u32 = 0
   var n: u32 = 0
   loop while n .< ITERATIONS
-    set total = u32.add_wrapping(total, benchmark()!)
-    set n = u32.add_wrapping(n, 1)
+    set total +%= benchmark()!
+    set n +%= 1
   end loop
   ret ok total
 end fun

@@ -21,7 +21,7 @@ const TOP: u32 = 20
 
 // Advance the generator and return 16 well-mixed bits of it.
 fun next(mut state: u32): u32
-  set state = u32.add_wrapping(u32.mul_wrapping(state, 1664525), 1013904223)
+  set state = state *% 1664525 +% 1013904223
   ret u32.shift_right_wrapping(state, 16)
 end fun
 
@@ -106,12 +106,12 @@ fun top_checksum(ref counts: %{string -> u32}): !u32
   var sum: u32 = 0
   var r: index = 0
   loop while r .< index.from_u32(TOP)
-    set sum = u32.add_wrapping(u32.mul_wrapping(sum, 31), u32.max_value() -! sorted[r]!.0)
+    set sum = sum *% 31 +% (u32.max_value() -! sorted[r]!.0)
     var j: index = 0
     loop while j .< string.len(ref sorted[r]!.1)
       if string.get_byte(ref sorted[r]!.1, j) |byte|
         let wide: u32 = byte@
-        set sum = u32.add_wrapping(u32.mul_wrapping(sum, 31), wide)
+        set sum = sum *% 31 +% wide
       end if
       set j +!= 1
     end loop

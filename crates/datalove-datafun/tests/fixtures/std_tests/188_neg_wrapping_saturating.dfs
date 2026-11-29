@@ -1,0 +1,21 @@
+require module sys/std/u8
+require module sys/std/i8
+require module sys/std/u64
+require module sys/std/i64
+require module sys/std/fixedint
+
+// The negations every fixed int has: wrapping, which the unsigned modules
+// had none of, and saturating, which none had. On an unsigned value the
+// saturating one is always zero.
+let unsigned = (u8.neg_wrapping(1), u8.neg_wrapping(0), u8.neg_saturating(200),
+                u64.neg_wrapping(1), u64.neg_saturating(1))
+let signed = (i8.neg_wrapping(-128), i8.neg_saturating(-128), i8.neg_saturating(5),
+              i64.neg_wrapping(-9223372036854775808), i64.neg_saturating(-9223372036854775808))
+
+// And on a `fixedint` parameter, as each instance would.
+let generic = (fixedint.neg_wrapping(: u8 / 3), fixedint.neg_saturating(: u8 / 3),
+               fixedint.neg_wrapping(: i8 / -128), fixedint.neg_saturating(: i8 / -128),
+               fixedint.add_saturating(: i16 / 32000, : i16 / 1000),
+               fixedint.sub_saturating(: u32 / 1, : u32 / 2))
+
+let output = (unsigned, signed, generic)

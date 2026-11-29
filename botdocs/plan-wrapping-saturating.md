@@ -8,7 +8,8 @@ about overflow and wants it to wrap or saturate calls a library function
 instead: `benchvs` makes 105 such calls, `demos/store` one, and the stdlib's
 loop counters many more. The answer is Zig's two operator families, `+%` for
 wrapping and `+|` for saturating, as `mandocs/feature-requests.md` asks.
-Written November 2026; not yet implemented.
+Written and implemented November 2026, all six phases; what was built differs
+from the plan where [What was built](#what-was-built) says.
 
 ## Contents
 
@@ -23,6 +24,7 @@ Written November 2026; not yet implemented.
 - [Tests](#tests)
 - [Docs](#docs)
 - [Phases](#phases)
+- [What was built](#what-was-built)
 - [Open questions](#open-questions)
 
 ## The operators
@@ -193,6 +195,34 @@ the old ones.
 4. Bytecode, Cranelift, C, and the dynamic runtime ops.
 5. Worldgen and the remaining engine fixtures.
 6. The stdlib, `benchvs` and `demos/store`, and the docs.
+
+## What was built
+
+As planned, with these differences.
+
+The bytecode's fast path covers compound assignment too: `set s +%= v` on an
+untracked slot of 32 bits, `index` or `offset` is the wrapping op writing the
+slot where it is. Without it `set i +%= 1` went to the walker's routine, and
+moving `benchvs` from the intrinsics to the operators made `primes` and
+`sieve` about 15% slower on the bytecode; with it they are about 30% faster
+than they were on the intrinsics. Saturating, and wrapping at 8, 16 and 64
+bits, still run on the walker's routine.
+
+A `fixedint` parameter's operators are new codes of the existing `dyn_binop`
+and `dyn_unop`, `DynOp` 10 through 15 and `DynUnOp` 10 and 11, not new entry
+points.
+
+Worldgen writes the operators under `WorldGenConfig::engines` only, behind a
+`wrap_sat_arithmetic` flag, so that the default config draws what it did. It
+writes no compound assignment of any kind, so the compound forms are covered
+by fixtures alone.
+
+A literal under a prefix operator other than bare `-` is not checked against
+the expected type, so `const N: i8 = -|(-128)` is F026, the `-128` being an
+`int`. The same holds of `-?` and `-!`; it was so before, and is left.
+
+`mandocs/` is not updated: its operator table, its numerics section and the
+roadmap's punted list are the user's.
 
 ## Open questions
 

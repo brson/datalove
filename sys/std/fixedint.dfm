@@ -129,28 +129,28 @@ end fun
 // Which end depends on the sign of what was added, and an unsigned type has
 // only the one it can reach.
 fun add_saturating<T>(self: T, other: T): T where { T is fixedint, }
-  if add_checked(self, other@) |total|
-    ret total
-  else
-    if is_negative(other)
-      ret min_value()
-    else
-      ret max_value()
-    end if
-  end if
+  inline
+  ret self +| other
 end fun
 
 // The difference, stopped at the end of the range rather than running past it.
 fun sub_saturating<T>(self: T, other: T): T where { T is fixedint, }
-  if sub_checked(self, other@) |total|
-    ret total
-  else
-    if is_negative(other)
-      ret max_value()
-    else
-      ret min_value()
-    end if
-  end if
+  inline
+  ret self -| other
+end fun
+
+// The negation modulo the width: the most negative signed value negates to
+// itself, and an unsigned one to `0 -% self`.
+fun neg_wrapping<T>(self: T): T where { T is fixedint, }
+  inline
+  ret -%self
+end fun
+
+// The negation, stopped at the end of the range: the most negative signed
+// value negates to the most positive, and every unsigned one to zero.
+fun neg_saturating<T>(self: T): T where { T is fixedint, }
+  inline
+  ret -|self
 end fun
 
 // Every element added together, and zero when there are none.

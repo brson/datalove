@@ -241,81 +241,47 @@ end fun
 // Saturating arithmetic.
 
 fun add_saturating(self: offset, other: offset): offset
-  let zero: offset = 0
-  if add_checked(self, other) |value|
-    ret value
-  else
-    // Overflow direction depends on signs.
-    if other .> zero
-      ret max_value()
-    else
-      ret min_value()
-    end if
-  end if
+  inline
+  ret self +| other
 end fun
 
 fun sub_saturating(self: offset, other: offset): offset
-  let zero: offset = 0
-  if sub_checked(self, other) |value|
-    ret value
-  else
-    // Underflow direction depends on signs.
-    if other .> zero
-      ret min_value()
-    else
-      ret max_value()
-    end if
-  end if
+  inline
+  ret self -| other
 end fun
 
 fun mul_saturating(self: offset, other: offset): offset
-  if mul_checked(self, other) |value|
-    ret value
-  else
-    // Determine sign of result for saturation direction.
-    // Same sign (both negative or both non-negative) means positive result.
-    if is_negative(self)
-      if is_negative(other)
-        ret max_value()
-      else
-        ret min_value()
-      end if
-    else
-      if is_negative(other)
-        ret min_value()
-      else
-        ret max_value()
-      end if
-    end if
-  end if
+  inline
+  ret self *| other
+end fun
+
+// The negation, the most negative value going to the most positive, so the
+// result is always in the symmetric range.
+fun neg_saturating(self: offset): offset
+  inline
+  ret -|self
 end fun
 
 // Wrapping arithmetic.
 
 fun neg_wrapping(self: offset): offset
   inline
-  ret icall neg_wrapping_offset(self)
+  ret -%self
 end fun
 
 fun add_wrapping(self: offset, other: offset): offset
-  let a = icall offset_to_index(self)
-  let b = icall offset_to_index(other)
-  let result = icall add_wrapping_index(a, b)
-  ret icall index_to_offset(result)
+  inline
+  ret self +% other
 end fun
 
 fun sub_wrapping(self: offset, other: offset): offset
-  let a = icall offset_to_index(self)
-  let b = icall offset_to_index(other)
-  let result = icall sub_wrapping_index(a, b)
-  ret icall index_to_offset(result)
+  inline
+  ret self -% other
 end fun
 
 fun mul_wrapping(self: offset, other: offset): offset
-  let a = icall offset_to_index(self)
-  let b = icall offset_to_index(other)
-  let result = icall mul_wrapping_index(a, b)
-  ret icall index_to_offset(result)
+  inline
+  ret self *% other
 end fun
 
 // Shifts.
