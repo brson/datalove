@@ -220,11 +220,14 @@ impl IrInterpreter {
         let len = 1 + 2 * n + 2;
         let mut words: [CWord; MAX_C_WORDS] = [std::ptr::null_mut(); MAX_C_WORDS];
         words[0] = self.runtime.handle() as CWord;
+        let mut args = [crate::value::Value { ptr: std::ptr::null_mut(), tydesc: std::ptr::null() }; MAX_C_WORDS];
+        let mut repeats = Vec::new();
         for (i, recipe) in plan.args.iter().enumerate() {
             // SAFETY: the recipe was made against the caller's frame.
             let arg = unsafe { self.arg_value(recipe, base, &regs.frame, regs.frames) };
-            words[1 + 2 * i] = arg.ptr as CWord;
-            words[2 + 2 * i] = arg.tydesc as CWord;
+            args[i] = own_repeat(&args[..i], arg, &mut repeats);
+            words[1 + 2 * i] = args[i].ptr as CWord;
+            words[2 + 2 * i] = args[i].tydesc as CWord;
         }
         // A dynamic destination is where its pointer says, described by its
         // table entry; so is a forwarder's dynamic result.
@@ -271,30 +274,12 @@ impl IrInterpreter {
         }
         let mut args = [crate::value::Value { ptr: std::ptr::null_mut(), tydesc: std::ptr::null() };
             crate::dispatch::MAX_ENTRY_WORDS];
-        // Compiled code takes each argument it is handed as its own, and the
-        // runtime functions it hands them to hold it to that: no two at one
-        // address. A copied value passed twice is, read from its one place in
-        // the frame, so a repeat is copied, as a compiled caller copies one
-        // (`FunctionCompiler::arg_ptr`). Held until the call returns.
-        let mut repeats: Vec<datalove_rt::rust::AlignedBuffer> = Vec::new();
+        let mut repeats = Vec::new();
         for (i, recipe) in plan.args.iter().enumerate() {
             // SAFETY: the recipe was made against the caller's frame.
-            let mut arg = unsafe { self.arg_value(recipe, base, &regs.frame, regs.frames) };
-            if args[..i].iter().any(|earlier| earlier.ptr == arg.ptr) {
-                // SAFETY: an argument's descriptor describes it.
-                let tydesc = unsafe { &*arg.tydesc };
-                // Only a copied value can be owned twice; a value that owns
-                // something is moved, and can be passed twice only lent.
-                if tydesc.computed_flags() & rtdt::TyDesc::PLAIN != 0 {
-                    let mut copy = datalove_rt::rust::AlignedBuffer::with_align(tydesc.size as usize, tydesc.align.max(1) as usize);
-                    // SAFETY: both are `size` bytes of a value that owns nothing.
-                    unsafe { std::ptr::copy_nonoverlapping(arg.ptr, copy.as_mut_ptr(), tydesc.size as usize) };
-                    arg.ptr = copy.as_mut_ptr();
-                    repeats.push(copy);
-                }
-            }
-            args[i] = arg;
-            push(arg.ptr as usize);
+            let arg = unsafe { self.arg_value(recipe, base, &regs.frame, regs.frames) };
+            args[i] = own_repeat(&args[..i], arg, &mut repeats);
+            push(args[i].ptr as usize);
         }
         for &r in plan.descriptors.iter() {
             push(Self::resolve_binding(r, &regs.frame) as usize);
@@ -844,4 +829,36 @@ impl IrInterpreter {
             dest,
         }))
     }
+}
+
+/// `arg`, or a copy of it if it is at the address of one of `earlier` and
+/// is a copied value, the copy kept in `repeats` for the length of the call.
+///
+/// Compiled code and rider functions take each argument they are handed as
+/// theirs, and the runtime functions compiled code hands them on to check
+/// it: no two at one address. A copied value passed twice is, read from its
+/// one place in the frame, so a planned call copies the repeat, as a
+/// compiled caller does (`FunctionCompiler::arg_ptr`). Only a copied value
+/// can be owned twice: one that owns something is moved, and can be passed
+/// twice only lent, which takes nothing.
+fn own_repeat(
+    earlier: &[crate::value::Value],
+    mut arg: crate::value::Value,
+    repeats: &mut Vec<datalove_rt::rust::AlignedBuffer>,
+) -> crate::value::Value {
+    if !earlier.iter().any(|e| e.ptr == arg.ptr) {
+        return arg;
+    }
+    // SAFETY: an argument's descriptor describes it.
+    let tydesc = unsafe { &*arg.tydesc };
+    if tydesc.computed_flags() & rtdt::TyDesc::PLAIN == 0 {
+        return arg;
+    }
+    let size = tydesc.size as usize;
+    let mut copy = datalove_rt::rust::AlignedBuffer::with_align(size, tydesc.align.max(1) as usize);
+    // SAFETY: both are `size` bytes of a value that owns nothing.
+    unsafe { std::ptr::copy_nonoverlapping(arg.ptr, copy.as_mut_ptr(), size) };
+    arg.ptr = copy.as_mut_ptr();
+    repeats.push(copy);
+    arg
 }
