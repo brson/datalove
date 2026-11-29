@@ -81,6 +81,11 @@ it calls free of overflow and invalid access on those inputs.
 | `a_hyperplane_is_the_views_elements_at_its_index` | same | the plane at an index along the first axis exists exactly when the index is in it, and its element at any index is the view's with the plane's index in front | rank two and three | 7 seconds |
 | `contiguous_strides_number_the_elements_in_order` | same | row-major strides number a shape's elements in row-major order from 0, below the count, and column-major in column-major order; each is recognized as itself | rank to three, extents to 7 | 22 seconds |
 | `a_reshape_keeps_the_order_of_the_elements` | same | a reshape is refused exactly when the view is offset, not contiguous either way, or a different size, and otherwise keeps its order | ranks to three | 18 seconds |
+| `varints_order_as_their_values` | `crates/datalove-datalit-bin/src/kani_proofs.rs` | two varints compare with `memcmp` as their values do | every pair of `u64`s | 5 seconds |
+| `a_varint_reads_back`, `only_a_minimal_varint_is_read` | same | the reader undoes the writer, and accepts only the bytes the writer would write for what it reads, so a varint that is not minimal is refused | every `u64`; every input to nine bytes | 5 seconds each |
+| `escaped_bytes_order_as_the_bytes` | same | escaped byte strings compare as the strings do, a prefix first, and no escaping begins another | every pair of strings to two bytes, zeros among them | 5 minutes |
+| `escaped_bytes_read_back`, `only_canonical_escaped_bytes_are_read` | same | the reader undoes the escaping, and accepts only the escaping of what it reads | every string to two bytes; every input to six | 2 minutes each |
+| `f32_keys_order_as_total_cmp`, `f64_keys_order_as_total_cmp` | same | a float's encoded bits compare as `total_cmp` orders the floats, and are read back | every pair of `f32`s, and of `f64`s, NaNs among them | under a second each |
 
 "Pads minimally" is not "packed". Every part is aligned, and a `u8`
 followed by a `u64` still has seven bytes between them. What the harnesses
@@ -166,6 +171,55 @@ its axis refused, strides left unpermuted by a transpose, a permutation
 naming the axis one past the rank, a hyperplane stepped by the second
 axis's stride, row-major strides laid out column-major, and a reshape of a
 view that does not start its buffer. Each failed its harness.
+
+### The binary format's encodings
+
+The binary datalit format (`botdocs/datalit-binary.md`) rests on one claim:
+two values' encodings compare with `memcmp` as the values do, and each value
+has one encoding, which is all the reader accepts. The harnesses in
+`datalove-datalit-bin` prove it of the pieces every encoding is made of. The
+varint, written in `rtdt::ordered` and read in `datalit-bin`, is proved over
+every `u64`. The escaped bytes a string is written as are proved to two
+bytes, which reaches a zero byte before and after another and the empty
+string before both: the escape of `00` and the terminator are where the order
+could break. A float's encoding is its bits complemented if negative and with
+the sign set if not, which `f32_key` and `f64_key` do for both the writer and
+the reader, and which is proved against `total_cmp` over every pair.
+
+Each "only" harness hands the reader any bytes and checks that what it
+accepts is what writing its result writes. That one statement is the
+canonical-form claim: an encoding that is not minimal, a stray byte after an
+escape, a long varint for a short value, is refused, because the writer
+never writes it.
+
+What is not proved:
+
+- **An `int`'s encoding.** Its header and magnitude ran CBMC out of memory
+  on 16 GB at a magnitude of one limb, its order harness, its read-back and
+  its canonical-form harness alike, after the writer and reader were
+  rewritten to build no temporary vectors and with another SAT solver. They
+  are left to the unit tests and the generated round trips.
+- **Strings of three bytes.** Every escaped-string harness at three bytes
+  ran out of memory. The writer pushes each byte into a `Vec` of symbolic
+  length, and the allocator's code comes with it; reserving the output first
+  was what brought two bytes within reach.
+- **Bisimilarity.** The type encoding folds a recursive type with
+  Valmari's partition refinement (`bisim::minimize`), and descriptors are
+  compared with Hopcroft and Karp's union-find (`bisim::equivalent`). Both
+  are pure functions over node labels and edges, pulled out of the
+  descriptor walks for proving, but Kani did not finish symbolic execution of
+  the refinement at four nodes or of the union-find at three, past forty
+  minutes each: their loops depend on the graph. A graph of a few nodes is a
+  small enough space to enumerate, so `bisim::tests` checks both against a
+  naive greatest-fixpoint bisimulation on every graph of up to four nodes
+  with up to two parts each, some 200,000 graphs, in `just test`. That is
+  exhaustive within its bound, as a proof would be.
+
+The planted faults: a negative float left uncomplemented, a one-byte long
+varint accepted for a short value, and the terminator of escaped bytes
+made the escape of a zero, each failed its harness; the label comparison
+dropped from the union-find and the refinement's split of the transitions
+dropped from `minimize` each failed the exhaustive test.
 
 ### Where the arithmetic proofs stop, and the narrow limbs
 

@@ -28,6 +28,9 @@ mod encode;
 pub mod read;
 pub mod tybuild;
 
+#[cfg(kani)]
+mod kani_proofs;
+
 pub use read::{DecodeError, DecodeErrorKind};
 pub use tybuild::{TyArena, TyTree, layouts_agree};
 pub use datalove_rtdt::tyenc::{cmp_types, encode_type, type_bytes};
@@ -36,6 +39,29 @@ pub use encode::{encode, encode_data};
 
 use datalove_rtdt::ordered::write_varint;
 use read::{Reader, read_varint};
+
+/// The bits of an `f32` as the encoding writes them, which order as
+/// `f32::total_cmp` orders the floats: a negative float's bits are
+/// complemented, so a larger magnitude sorts first, and a positive float's
+/// sign bit is set, so it sorts after every negative one.
+fn f32_key(bits: u32) -> u32 {
+    if bits >> 31 == 1 { !bits } else { bits ^ 1 << 31 }
+}
+
+/// The bits of the `f32` whose key is `key`: [`f32_key`] undone.
+fn f32_from_key(key: u32) -> u32 {
+    if key >> 31 == 1 { key ^ 1 << 31 } else { !key }
+}
+
+/// [`f32_key`] for an `f64`.
+fn f64_key(bits: u64) -> u64 {
+    if bits >> 63 == 1 { !bits } else { bits ^ 1 << 63 }
+}
+
+/// [`f32_from_key`] for an `f64`.
+fn f64_from_key(key: u64) -> u64 {
+    if key >> 63 == 1 { key ^ 1 << 63 } else { !key }
+}
 
 /// The header byte of the `int` zero.
 const INT_ZERO: u8 = 0x80;
@@ -53,32 +79,30 @@ const INT_NEGATIVE_LONG: u8 = 0x01;
 /// magnitude follows big-endian. A negative number complements its length and
 /// magnitude, so that a larger magnitude sorts first.
 fn write_int(out: &mut Vec<u8>, negative: bool, limbs: &[u32]) {
-    let mut magnitude: Vec<u8> = limbs.iter().rev().flat_map(|l| l.to_be_bytes()).collect();
-    let leading = magnitude.iter().take_while(|&&b| b == 0).count();
-    magnitude.drain(..leading);
-    let len = magnitude.len();
-    if len == 0 {
+    let Some(high) = limbs.iter().rposition(|&l| l != 0) else {
         out.push(INT_ZERO);
         return;
-    }
-    if !negative {
-        if len <= INT_SHORT_MAX {
-            out.push(INT_ZERO + len as u8);
-        } else {
-            out.push(INT_POSITIVE_LONG);
-            write_varint(out, len as u64);
-        }
-        out.extend_from_slice(&magnitude);
+    };
+    // The magnitude's bytes are the highest nonzero limb's from its first
+    // nonzero byte, then each limb below it whole.
+    let top_bytes = 4 - limbs[high].leading_zeros() as usize / 8;
+    let len = high * 4 + top_bytes;
+    let flip = if negative { 0xFF } else { 0 };
+    if len <= INT_SHORT_MAX {
+        out.push(if negative { INT_ZERO - len as u8 } else { INT_ZERO + len as u8 });
     } else {
-        if len <= INT_SHORT_MAX {
-            out.push(INT_ZERO - len as u8);
-        } else {
-            out.push(INT_NEGATIVE_LONG);
-            let start = out.len();
-            write_varint(out, len as u64);
-            out[start..].iter_mut().for_each(|b| *b = !*b);
+        out.push(if negative { INT_NEGATIVE_LONG } else { INT_POSITIVE_LONG });
+        let start = out.len();
+        write_varint(out, len as u64);
+        out[start..].iter_mut().for_each(|b| *b ^= flip);
+    }
+    for &b in &limbs[high].to_be_bytes()[4 - top_bytes..] {
+        out.push(b ^ flip);
+    }
+    for limb in limbs[..high].iter().rev() {
+        for b in limb.to_be_bytes() {
+            out.push(b ^ flip);
         }
-        out.extend(magnitude.iter().map(|b| !b));
     }
 }
 
@@ -96,16 +120,19 @@ fn read_int(r: &mut Reader<'_>) -> Result<(bool, Vec<u32>), DecodeError> {
         _ => return Err(DecodeError { at, kind: DecodeErrorKind::BadByte(header) }),
     };
     let mag_at = r.pos();
-    let mut magnitude = r.take(len)?.to_vec();
-    if negative {
-        magnitude.iter_mut().for_each(|b| *b = !*b);
-    }
-    if magnitude[0] == 0 {
+    let magnitude = r.take(len)?;
+    let flip = if negative { 0xFF } else { 0 };
+    if magnitude[0] ^ flip == 0 {
         return Err(DecodeError { at: mag_at, kind: DecodeErrorKind::NotMinimal });
     }
-    let mut padded = vec![0u8; (4 - len % 4) % 4];
-    padded.extend_from_slice(&magnitude);
-    let limbs = padded.chunks(4).rev().map(|c| u32::from_be_bytes(c.try_into().expect("four bytes"))).collect();
+    // Four bytes to a limb from the end, the first limb taking what is left.
+    let mut limbs = Vec::with_capacity(len.div_ceil(4));
+    let mut end = len;
+    while end > 0 {
+        let start = end.saturating_sub(4);
+        limbs.push(magnitude[start..end].iter().fold(0u32, |limb, b| limb << 8 | (b ^ flip) as u32));
+        end = start;
+    }
     Ok((negative, limbs))
 }
 

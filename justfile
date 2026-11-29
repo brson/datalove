@@ -255,15 +255,17 @@ test-miri-replay *ARGS='':
         cargo +nightly miri test -p datalove-datafun --test ir_replay_tests -- {{ARGS}}
 
 # The bounded proofs of the runtime's arithmetic, under Kani: the layouts,
-# the byte copies, the allocator's size classes, the big integer's limbs and
-# the tensor views, for every input up to each harness's bound; see
-# botdocs/kani.md. Not in `just test`, which has no Kani, but in CI's kani
-# job. About thirteen minutes, most of it the division at four-bit limbs and
-# the byte copies. The index-64 run is the one harness that takes an
+# the byte copies, the allocator's size classes, the big integer's limbs,
+# the tensor views and the binary format's ordered encodings, for every input
+# up to each harness's bound; see botdocs/kani.md. Not in `just test`, which
+# has no Kani, but in CI's kani job. About twenty-three minutes, most of it the
+# division at four-bit limbs, the byte copies and the escaped strings. The
+# index-64 run is the one harness that takes an
 # `IndexRepr`.
 verify-kani:
     cargo kani -p datalove-rtdt
     cargo kani -p datalove-rt
+    cargo kani -p datalove-datalit-bin
     cargo kani -p datalove-rtdt --features index-64 --harness table_columns_follow_one_another
 
 # Fuzz one target of crates/datalove-fuzz -- parse, compile, worldgen or

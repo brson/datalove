@@ -135,15 +135,13 @@ impl Pass<'_, '_> {
                 TyTag::Index => fixed!(rtdt::IndexRepr, 0),
                 TyTag::Offset => fixed!(rtdt::IndexRepr, 1 << (rtdt::IndexRepr::BITS - 1)),
                 TyTag::F32 => {
-                    let ordered = u32::from_be_bytes(self.r.array()?);
-                    let bits = if ordered >> 31 == 1 { ordered ^ 1 << 31 } else { !ordered };
+                    let bits = crate::f32_from_key(u32::from_be_bytes(self.r.array()?));
                     if building {
                         std::ptr::write(dest as *mut u32, bits);
                     }
                 }
                 TyTag::F64 => {
-                    let ordered = u64::from_be_bytes(self.r.array()?);
-                    let bits = if ordered >> 63 == 1 { ordered ^ 1 << 63 } else { !ordered };
+                    let bits = crate::f64_from_key(u64::from_be_bytes(self.r.array()?));
                     if building {
                         std::ptr::write(dest as *mut u64, bits);
                     }

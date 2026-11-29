@@ -183,18 +183,42 @@ pub fn same_type(a: TyDescRef<'_>, b: TyDescRef<'_>) -> bool {
     if std::ptr::eq(a.as_ptr(), b.as_ptr()) {
         return true;
     }
-    let mut sets = UnionFind::default();
+    let mut index: HashMap<*const TyDesc, u32> = HashMap::new();
+    let id = |td: TyDescRef<'_>| {
+        let next = index.len() as u32;
+        *index.entry(td.as_ptr()).or_insert(next)
+    };
+    equivalent(a, b, id, |td| {
+        let (label, parts) = label_and_parts(td);
+        // The tag first, so that nodes of different kinds differ at once.
+        ((td.type_tag() as u8, label), parts)
+    })
+}
+
+/// Whether nodes `a` and `b` of a graph are bisimilar: Hopcroft and Karp's
+/// check, which [`same_type`] runs over descriptors.
+///
+/// `node` gives a node's label and parts; two nodes are bisimilar when
+/// their labels are equal, which must imply as many parts, and their parts
+/// are bisimilar place by place. `id` numbers the nodes densely, from 0, in
+/// the order they are first met. Pairs found alike are merged in a
+/// union-find and not looked at again; each merge joins two sets, so there
+/// are fewer merges than nodes.
+pub(crate) fn equivalent<N: Copy, L: PartialEq>(
+    a: N,
+    b: N,
+    mut id: impl FnMut(N) -> u32,
+    mut node: impl FnMut(N) -> (L, Vec<N>),
+) -> bool {
+    let mut sets = Sets::default();
     let mut work = vec![(a, b)];
     while let Some((x, y)) = work.pop() {
-        let (rx, ry) = (sets.find_ptr(x.as_ptr()), sets.find_ptr(y.as_ptr()));
+        let (rx, ry) = (sets.find(id(x)), sets.find(id(y)));
         if rx == ry {
             continue;
         }
-        if x.type_tag() != y.type_tag() {
-            return false;
-        }
-        let (label_x, parts_x) = label_and_parts(x);
-        let (label_y, parts_y) = label_and_parts(y);
+        let (label_x, parts_x) = node(x);
+        let (label_y, parts_y) = node(y);
         if label_x != label_y {
             return false;
         }
@@ -204,25 +228,18 @@ pub fn same_type(a: TyDescRef<'_>, b: TyDescRef<'_>) -> bool {
     true
 }
 
-/// A union-find over descriptors, by address.
+/// A union-find over dense numbers, each in a set of its own until joined.
 #[derive(Default)]
-pub struct UnionFind {
-    index: HashMap<*const TyDesc, u32>,
+pub(crate) struct Sets {
     parent: Vec<u32>,
 }
 
-impl UnionFind {
-    /// The representative of the set a descriptor is in, which starts alone.
-    pub fn find_ptr(&mut self, td: *const TyDesc) -> u32 {
-        let next = self.parent.len() as u32;
-        let i = *self.index.entry(td).or_insert(next);
-        if i == next {
-            self.parent.push(i);
+impl Sets {
+    /// The representative of the set `i` is in.
+    pub(crate) fn find(&mut self, mut i: u32) -> u32 {
+        while self.parent.len() <= i as usize {
+            self.parent.push(self.parent.len() as u32);
         }
-        self.find(i)
-    }
-
-    fn find(&mut self, mut i: u32) -> u32 {
         while self.parent[i as usize] != i {
             let grandparent = self.parent[self.parent[i as usize] as usize];
             self.parent[i as usize] = grandparent;
@@ -232,8 +249,29 @@ impl UnionFind {
     }
 
     /// Join two sets, given their representatives.
-    pub fn union(&mut self, a: u32, b: u32) {
+    pub(crate) fn union(&mut self, a: u32, b: u32) {
         self.parent[a as usize] = b;
+    }
+}
+
+/// A union-find over descriptors, by address.
+#[derive(Default)]
+pub struct UnionFind {
+    index: HashMap<*const TyDesc, u32>,
+    sets: Sets,
+}
+
+impl UnionFind {
+    /// The representative of the set a descriptor is in, which starts alone.
+    pub fn find_ptr(&mut self, td: *const TyDesc) -> u32 {
+        let next = self.index.len() as u32;
+        let i = *self.index.entry(td).or_insert(next);
+        self.sets.find(i)
+    }
+
+    /// Join two sets, given their representatives.
+    pub fn union(&mut self, a: u32, b: u32) {
+        self.sets.union(a, b);
     }
 }
 
@@ -310,48 +348,66 @@ impl<'a> Graph<'a> {
             let next = labels.len() as u32;
             node_keys.push(*labels.entry(label).or_insert(next));
         }
-        let m = tail.len();
-
-        let mut blocks = Refinable::by_key(&node_keys, labels.len());
-        let places = place.iter().max().map_or(0, |&p| p as usize + 1);
-        let mut cords = Refinable::by_key(&place, places);
-
-        // The transitions into each node.
-        let mut into_first = vec![0u32; n + 1];
-        for &h in &head {
-            into_first[h as usize + 1] += 1;
-        }
-        for q in 0..n {
-            into_first[q + 1] += into_first[q];
-        }
-        let mut into = vec![0u32; m];
-        let mut fill = into_first.clone();
-        for (t, &h) in head.iter().enumerate() {
-            into[fill[h as usize] as usize] = t as u32;
-            fill[h as usize] += 1;
-        }
-
-        let (mut b, mut c) = (1, 0);
-        while c < cords.sets {
-            for i in cords.first[c]..cords.past[c] {
-                blocks.mark(tail[cords.elems[i as usize] as usize]);
-            }
-            blocks.split();
-            c += 1;
-            while b < blocks.sets {
-                for i in blocks.first[b]..blocks.past[b] {
-                    let q = blocks.elems[i as usize] as usize;
-                    for j in into_first[q]..into_first[q + 1] {
-                        cords.mark(into[j as usize]);
-                    }
-                }
-                cords.split();
-                b += 1;
-            }
-        }
-        blocks.set_of
+        minimize(&node_keys, labels.len(), &tail, &head, &place)
     }
 }
+
+/// The bisimilarity classes of a graph's nodes, numbered densely.
+///
+/// Node `q` is labelled `node_keys[q]`, each below `num_keys`, and
+/// transition `t` goes from `tail[t]` to `head[t]` at `place[t]`, at most one
+/// from a node at each place. Nodes with equal labels must have their
+/// transitions at the same places.
+///
+/// The nodes are a deterministic automaton whose letters are places, and the
+/// classes are its states once minimized, with the nodes first divided by
+/// label. Valmari's algorithm for automata whose transitions may be missing
+/// ("Fast brief practical DFA minimization", 2012), in O(m log n) for n
+/// nodes and m transitions.
+pub(crate) fn minimize(node_keys: &[u32], num_keys: usize, tail: &[u32], head: &[u32], place: &[u32]) -> Vec<u32> {
+    let n = node_keys.len();
+    let m = tail.len();
+
+    let mut blocks = Refinable::by_key(node_keys, num_keys);
+    let places = place.iter().max().map_or(0, |&p| p as usize + 1);
+    let mut cords = Refinable::by_key(place, places);
+
+    // The transitions into each node.
+    let mut into_first = vec![0u32; n + 1];
+    for &h in head {
+        into_first[h as usize + 1] += 1;
+    }
+    for q in 0..n {
+        into_first[q + 1] += into_first[q];
+    }
+    let mut into = vec![0u32; m];
+    let mut fill = into_first.clone();
+    for (t, &h) in head.iter().enumerate() {
+        into[fill[h as usize] as usize] = t as u32;
+        fill[h as usize] += 1;
+    }
+
+    let (mut b, mut c) = (1, 0);
+    while c < cords.sets {
+        for i in cords.first[c]..cords.past[c] {
+            blocks.mark(tail[cords.elems[i as usize] as usize]);
+        }
+        blocks.split();
+        c += 1;
+        while b < blocks.sets {
+            for i in blocks.first[b]..blocks.past[b] {
+                let q = blocks.elems[i as usize] as usize;
+                for j in into_first[q]..into_first[q + 1] {
+                    cords.mark(into[j as usize]);
+                }
+            }
+            cords.split();
+            b += 1;
+        }
+    }
+    blocks.set_of
+}
+
 
 /// A partition of `0..n` that is refined by marking elements and splitting
 /// each set touched into its marked and unmarked elements.
@@ -448,6 +504,106 @@ impl Refinable {
             self.marked[s] = 0;
             self.marked[z] = 0;
             self.sets += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The two checks of bisimilarity against its definition, on every graph
+    //! of up to four nodes: each node a kind, which fixes its label and how
+    //! many parts it has, from none to two, and each part any node. That is
+    //! every such graph and every pair of its nodes, some 200,000 graphs,
+    //! exhaustive as a bounded proof is within its bound; enumerated rather
+    //! than handed to Kani, which did not finish symbolic execution of the
+    //! refinement's loops at four nodes or the union-find's at three. Four
+    //! nodes reach a node that is its own part, cycles of two and three,
+    //! nodes alike by label and not by part, and a cycle alike to an
+    //! unfolding of it.
+
+    use super::*;
+
+    struct Graph {
+        /// Each node's kind, below 3, which is its label and its count of
+        /// parts.
+        kind: Vec<u8>,
+        parts: Vec<[u8; 2]>,
+    }
+
+    /// Every graph of `n` nodes.
+    fn graphs(n: usize) -> Vec<Graph> {
+        // Each node is one of 1 + n + n * n choices: no parts, one, or two.
+        let per_node = 1 + n + n * n;
+        let count = per_node.pow(n as u32);
+        (0..count)
+            .map(|mut code| {
+                let (mut kind, mut parts) = (Vec::new(), Vec::new());
+                for _ in 0..n {
+                    let mut choice = code % per_node;
+                    code /= per_node;
+                    let k = if choice == 0 { 0 } else if choice <= n { choice -= 1; 1 } else { choice -= 1 + n; 2 };
+                    kind.push(k);
+                    parts.push([(choice % n) as u8, (choice / n) as u8]);
+                }
+                Graph { kind, parts }
+            })
+            .collect()
+    }
+
+    /// Bisimilarity by its definition: the greatest relation of nodes alike
+    /// in label whose related nodes' parts are related, place by place.
+    /// Start from every pair alike in label and drop a pair whose parts are
+    /// not related until nothing drops.
+    fn bisimilar(g: &Graph) -> Vec<Vec<bool>> {
+        let n = g.kind.len();
+        let mut related: Vec<Vec<bool>> = (0..n).map(|x| (0..n).map(|y| g.kind[x] == g.kind[y]).collect()).collect();
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for x in 0..n {
+                for y in 0..n {
+                    let parts_related = (0..g.kind[x] as usize)
+                        .all(|i| related[g.parts[x][i] as usize][g.parts[y][i] as usize]);
+                    if related[x][y] && !parts_related {
+                        related[x][y] = false;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        related
+    }
+
+    fn classes(g: &Graph) -> Vec<u32> {
+        let node_keys: Vec<u32> = g.kind.iter().map(|&k| k as u32).collect();
+        let (mut tail, mut head, mut place) = (Vec::new(), Vec::new(), Vec::new());
+        for q in 0..g.kind.len() {
+            for i in 0..g.kind[q] as usize {
+                tail.push(q as u32);
+                head.push(g.parts[q][i] as u32);
+                place.push(i as u32);
+            }
+        }
+        minimize(&node_keys, 3, &tail, &head, &place)
+    }
+
+    #[test]
+    fn minimize_and_equivalent_are_bisimilarity() {
+        for n in 1..=4 {
+            for g in graphs(n) {
+                let related = bisimilar(&g);
+                let classes = classes(&g);
+                for x in 0..n {
+                    for y in 0..n {
+                        assert_eq!(classes[x] == classes[y], related[x][y], "minimize, nodes {x} and {y} of {:?} {:?}", g.kind, g.parts);
+                        let same = equivalent(x, y, |q| q as u32, |q| {
+                            let k = g.kind[q];
+                            (k, g.parts[q][..k as usize].iter().map(|&p| p as usize).collect::<Vec<_>>())
+                        });
+                        assert_eq!(same, related[x][y], "equivalent, nodes {x} and {y} of {:?} {:?}", g.kind, g.parts);
+                    }
+                }
+            }
         }
     }
 }

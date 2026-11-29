@@ -49,16 +49,8 @@ unsafe fn value_into(rt: LocalRtHandle, td: TyDescRef<'_>, p: *const u8, out: &m
                 let bits = read::<rtdt::OffsetRepr>(p) as rtdt::IndexRepr;
                 out.extend_from_slice(&(bits ^ 1 << (rtdt::IndexRepr::BITS - 1)).to_be_bytes());
             }
-            TyTag::F32 => {
-                let bits = read::<u32>(p);
-                let ordered = if bits >> 31 == 1 { !bits } else { bits ^ 1 << 31 };
-                out.extend_from_slice(&ordered.to_be_bytes());
-            }
-            TyTag::F64 => {
-                let bits = read::<u64>(p);
-                let ordered = if bits >> 63 == 1 { !bits } else { bits ^ 1 << 63 };
-                out.extend_from_slice(&ordered.to_be_bytes());
-            }
+            TyTag::F32 => out.extend_from_slice(&crate::f32_key(read::<u32>(p)).to_be_bytes()),
+            TyTag::F64 => out.extend_from_slice(&crate::f64_key(read::<u64>(p)).to_be_bytes()),
             TyTag::Int => {
                 let int = &*(p as *const rtdt::Int);
                 let len = int.size_and_sign.unsigned_abs() as usize;
