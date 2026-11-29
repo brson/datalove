@@ -81,10 +81,10 @@ Analysis(
                     fn count_entries(p0):
                       desc0 = param<0>
                       desc1 = param<1>
-                      desc2 = map<param<0>, param<1>>
-                      desc3 = option<param<0>>
-                      desc4 = option<param<1>>
-                      desc5 = tuple<index, option<param<0>>, option<param<1>>>
+                      desc2 = map<param<0>, param<1>> of desc0, desc1
+                      desc3 = option<param<0>> of desc0
+                      desc4 = option<param<0>> of desc1
+                      desc5 = tuple<index, param<0>, param<1>> of desc3, desc4
                     block0:
                         v0 = const 0index
                         store.copy s0, v0

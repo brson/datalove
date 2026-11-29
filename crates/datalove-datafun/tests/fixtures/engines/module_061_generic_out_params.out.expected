@@ -23,7 +23,7 @@ Analysis(
                     
                     fn wrap_out(p0, p1):
                       desc0 = param<0>
-                      desc1 = option<param<0>>
+                      desc1 = option<param<0>> of desc0
                     block0:
                         v0 = move p0
                         v1 = some v0

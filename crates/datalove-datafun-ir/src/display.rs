@@ -821,8 +821,8 @@ impl fmt::Display for IrCodeUnit {
                     write!(f, "{}", param)?;
                 }
                 writeln!(f, "):")?;
-                for (i, ty) in ctx.descriptor_table.iter().enumerate() {
-                    writeln!(f, "  desc{i} = {ty}")?;
+                for (i, entry) in ctx.descriptor_table.iter().enumerate() {
+                    writeln!(f, "  desc{i} = {entry}")?;
                 }
                 for block in &self.blocks {
                     write!(f, "{}", block)?;
@@ -918,3 +918,23 @@ fn write_tensor_group_ir(
     Ok(())
 }
 
+
+/// An entry as its template and the entries its parameters stand for, in
+/// order: `list<param<0>> of desc1` is a list of entry 1's type.
+impl fmt::Display for crate::DescriptorEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            crate::DescriptorEntry::Param(i) => write!(f, "{}", IrType::Param(*i)),
+            crate::DescriptorEntry::Built { template, args } => {
+                write!(f, "{template} of ")?;
+                for (i, arg) in args.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, ", ")?;
+                    }
+                    write!(f, "desc{arg}")?;
+                }
+                Ok(())
+            }
+        }
+    }
+}

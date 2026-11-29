@@ -328,8 +328,8 @@ impl IrInterpreter {
         if !binding.is_dynamic() {
             return crate::BindingRef::Static(self.tydesc_table.get_or_create(binding));
         }
-        match caller.table_types.iter().position(|t| t == binding) {
-            Some(index) => crate::BindingRef::Table(index as u32),
+        match caller.table_index.entry(binding) {
+            Some(index) => crate::BindingRef::Table(index),
             None => panic!("{binding} is bound at a call and not in the caller's descriptor table"),
         }
     }
@@ -379,13 +379,18 @@ impl IrInterpreter {
             }
         } else {
             cache.1.clear();
+            let mut args = Vec::new();
             for (i, entry) in layout.table.iter().enumerate() {
-                let tydesc = match *entry {
-                    crate::layout::TableEntry::Param(p) => params[p as usize],
-                    crate::layout::TableEntry::Template(template) => unsafe {
-                        datalove_rt::c::dtlv_rti_tydesc_instantiate(
-                            rt, &*template, params.as_ptr(), params.len() as u32)
-                    },
+                let tydesc = match entry {
+                    crate::layout::TableEntry::Param(p) => params[*p as usize],
+                    crate::layout::TableEntry::Template(template, entries) => {
+                        args.clear();
+                        args.extend(entries.iter().map(|&e| cache.1[e as usize]));
+                        unsafe {
+                            datalove_rt::c::dtlv_rti_tydesc_instantiate(
+                                rt, &**template, args.as_ptr(), args.len() as u32)
+                        }
+                    }
                 };
                 frame.set_table_entry(i, tydesc);
                 cache.1.push(tydesc);

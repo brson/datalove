@@ -701,7 +701,8 @@ ordinary parameters (`FunctionContext::type_param_count`), a count read off the
 signature and never the body. `FunctionContext::descriptor_table` lists every
 dynamic type the body uses; the function fills a table of their descriptors at
 entry, instantiating a template per entry (`dtlv_rti_tydesc_instantiate`)
-behind a one-entry cache keyed on the incoming descriptors. A call carries
+against the entries before it, behind a one-entry cache keyed on the incoming
+descriptors. A call carries
 `bindings`, what it bound each of the callee's type parameters to, and hands
 over a static descriptor or its own table entry for each.
 

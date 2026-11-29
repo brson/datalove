@@ -14,8 +14,8 @@ Analysis(
                 ir: """
                     fn last(p0):
                       desc0 = param<0>
-                      desc1 = list<param<0>>
-                      desc2 = option<param<0>>
+                      desc1 = list<param<0>> of desc0
+                      desc2 = option<param<0>> of desc0
                     block0:
                         v0 = none
                         store.move s0, v0
@@ -41,8 +41,8 @@ Analysis(
                     fn keys(p0):
                       desc0 = param<0>
                       desc1 = param<1>
-                      desc2 = map<param<0>, param<1>>
-                      desc3 = list<param<0>>
+                      desc2 = map<param<0>, param<1>> of desc0, desc1
+                      desc3 = list<param<0>> of desc0
                     block0:
                         v0 = list []
                         store.move s0, v0
@@ -68,7 +68,7 @@ Analysis(
                     
                     fn members(p0):
                       desc0 = param<0>
-                      desc1 = set<param<0>>
+                      desc1 = set<param<0>> of desc0
                     block0:
                         v0 = const 0index
                         store.copy s0, v0

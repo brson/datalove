@@ -18,6 +18,7 @@ use rmx::prelude::*;
 use super::*;
 
 use datalove_rt::c::RtHeader;
+use datalove_datafun_ir::DescriptorEntry;
 use datalove_rtdt::TyDesc;
 
 const SHADOW_TOP_OFFSET: i32 = std::mem::offset_of!(RtHeader, shadow_top) as i32;
@@ -56,36 +57,22 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         }
         let rt = self.rt_handle_param.expect("the entry block has the runtime handle");
 
-        // The type parameters' descriptors, as an array the runtime reads.
-        // It has a slot even when there are none, since the runtime takes
-        // the pointer as a slice's, which is never null.
-        let count = self.type_param_values.len() as u32;
-        let slot = builder.create_sized_stack_slot(cl_ir::StackSlotData::new(
-            cl_ir::StackSlotKind::ExplicitSlot, count.max(1) * types::PTR_SIZE,
-            types::align_shift(types::PTR_ALIGN)));
-        for (i, &desc) in self.type_param_values.iter().enumerate() {
-            let at = builder.ins().stack_addr(PTR_TYPE, slot, (i as u32 * types::PTR_SIZE) as i32);
-            builder.ins().store(MemFlagsData::new(), desc, at, 0);
-        }
-        let params = builder.ins().stack_addr(PTR_TYPE, slot, 0);
-        let num_params = builder.ins().iconst(cl_types::I32, count as i64);
-
         // The entries built from templates, by their table index.
         let table = self.func_ctx.descriptor_table.C();
-        let built: Vec<(usize, IrType)> = table.iter().enumerate()
-            .filter(|(_, ty)| !matches!(ty, IrType::Param(_)))
-            .map(|(i, ty)| (i, ty.C()))
+        let built: Vec<usize> = table.iter().enumerate()
+            .filter(|(_, entry)| matches!(entry, DescriptorEntry::Built { .. }))
+            .map(|(i, _)| i)
             .collect();
         let built_values = if built.is_empty() {
             Vec::new()
         } else {
-            self.fill_cached(builder, rt, params, num_params, &built)?
+            self.fill_cached(builder, rt, &table, &built)?
         };
         let mut built_values = built_values.into_iter();
-        for ty in &table {
-            let desc = match ty {
-                IrType::Param(i) => self.type_param_values[*i as usize],
-                _ => built_values.next().expect("one built value per template entry"),
+        for entry in &table {
+            let desc = match entry {
+                DescriptorEntry::Param(i) => self.type_param_values[*i as usize],
+                DescriptorEntry::Built { .. } => built_values.next().expect("one built value per template entry"),
             };
             self.table_values.push(desc);
         }
@@ -127,13 +114,15 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
     /// descriptor pointer is. It holds the descriptors a runtime handle built,
     /// and so lives no longer than code running on one does: the JIT's code
     /// goes with its interpreter, and an AOT program has the one handle.
+    ///
+    /// On a miss each entry is instantiated against the entries it names,
+    /// which come before it, gathered into an array of its own.
     fn fill_cached(
         &mut self,
         builder: &mut FunctionBuilder,
         rt: cl_ir::Value,
-        params: cl_ir::Value,
-        num_params: cl_ir::Value,
-        built: &[(usize, IrType)],
+        table: &[DescriptorEntry],
+        built: &[usize],
     ) -> Result<Vec<cl_ir::Value>, CraneliftError> {
         use std::sync::atomic::{AtomicU32, Ordering};
         static CACHES: AtomicU32 = AtomicU32::new(0);
@@ -178,14 +167,33 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         builder.seal_block(miss_block);
         builder.set_cold_block(miss_block);
         let mut fresh = Vec::with_capacity(built.len());
-        for (k, (_, ty)) in built.iter().enumerate() {
-            let template = self.tydesc_emitter.emit(self.module, ty)?;
+        // Each entry's descriptor as it is made, for the entries after it.
+        let mut entries: Vec<Option<cl_ir::Value>> = table.iter()
+            .map(|entry| match entry {
+                DescriptorEntry::Param(i) => Some(self.type_param_values[*i as usize]),
+                DescriptorEntry::Built { .. } => None,
+            })
+            .collect();
+        for (k, &i) in built.iter().enumerate() {
+            let DescriptorEntry::Built { template, args } = &table[i] else { unreachable!("a built entry") };
+            let template = self.tydesc_emitter.emit(self.module, template)?;
             let gv = self.module.declare_data_in_func(template, builder.func);
             let template = builder.ins().symbol_value(PTR_TYPE, gv);
+            let slot = builder.create_sized_stack_slot(cl_ir::StackSlotData::new(
+                cl_ir::StackSlotKind::ExplicitSlot, args.len() as u32 * types::PTR_SIZE,
+                types::align_shift(types::PTR_ALIGN)));
+            for (a, &entry) in args.iter().enumerate() {
+                let desc = entries[entry as usize].expect("an entry is made before those after it");
+                let at = builder.ins().stack_addr(PTR_TYPE, slot, (a as u32 * types::PTR_SIZE) as i32);
+                builder.ins().store(MemFlagsData::new(), desc, at, 0);
+            }
+            let arg_array = builder.ins().stack_addr(PTR_TYPE, slot, 0);
+            let num_args = builder.ins().iconst(cl_types::I32, args.len() as i64);
             let instantiate = self.module.declare_func_in_func(self.runtime.tydesc_instantiate, builder.func);
-            let call = builder.ins().call(instantiate, &[rt, template, params, num_params]);
+            let call = builder.ins().call(instantiate, &[rt, template, arg_array, num_args]);
             let desc = builder.inst_results(call)[0];
             builder.ins().store(MemFlagsData::new(), desc, cache, (count + k) as i32 * word);
+            entries[i] = Some(desc);
             fresh.push(desc.into());
         }
         for (i, &param) in self.type_param_values.C().iter().enumerate() {

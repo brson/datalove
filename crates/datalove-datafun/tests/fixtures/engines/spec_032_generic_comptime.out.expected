@@ -14,7 +14,7 @@ Analysis(
                 ir: """
                     fn wrap(p0, p1):
                       desc0 = param<0>
-                      desc1 = list<param<0>>
+                      desc1 = list<param<0>> of desc0
                     block0:
                         v0 = move p1
                         v1 = list [v0]
@@ -42,7 +42,7 @@ Analysis(
                     
                     fn wrap__ct4(p0):
                       desc0 = param<0>
-                      desc1 = list<param<0>>
+                      desc1 = list<param<0>> of desc0
                     block0:
                         v0 = move p0
                         v1 = list [v0]
@@ -101,7 +101,7 @@ Analysis(
                     
                     fn wrap__ct0(p0):
                       desc0 = param<0>
-                      desc1 = list<param<0>>
+                      desc1 = list<param<0>> of desc0
                     block0:
                         v0 = move p0
                         v1 = list [v0]
@@ -111,7 +111,7 @@ Analysis(
                     
                     fn wrap__ct1(p0):
                       desc0 = param<0>
-                      desc1 = list<param<0>>
+                      desc1 = list<param<0>> of desc0
                     block0:
                         v0 = move p0
                         v1 = list [v0]

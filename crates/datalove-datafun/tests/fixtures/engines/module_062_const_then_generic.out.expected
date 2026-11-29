@@ -14,7 +14,7 @@ Analysis(
                 ir: """
                     fn setify(p0):
                       desc0 = param<0>
-                      desc1 = set<param<0>>
+                      desc1 = set<param<0>> of desc0
                     block0:
                         v0 = move p0
                         v1 = #{v0}
@@ -22,7 +22,7 @@ Analysis(
                     
                     fn listify(p0, p1):
                       desc0 = param<0>
-                      desc1 = list<param<0>>
+                      desc1 = list<param<0>> of desc0
                     block0:
                         v0 = move p0
                         v1 = move p1
@@ -32,7 +32,7 @@ Analysis(
                     fn mapify(p0, p1):
                       desc0 = param<0>
                       desc1 = param<1>
-                      desc2 = map<param<0>, param<1>>
+                      desc2 = map<param<0>, param<1>> of desc0, desc1
                     block0:
                         v0 = move p0
                         v1 = move p1

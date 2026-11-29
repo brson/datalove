@@ -304,7 +304,7 @@ pub struct FunctionContext {
     pub return_type: IrType,
     pub tracked_params: Vec<ParamId>,
     pub type_param_count: u32,
-    pub descriptor_table: Vec<IrType>,
+    pub descriptor_table: Vec<DescriptorEntry>,
     pub inline: bool,
 }
 ```

@@ -72,17 +72,24 @@ takes the descriptor path instead.
 ## Descriptors
 
 **The table.** `FunctionContext::descriptor_table` lists the dynamic types the
-body uses, each a type expression over the function's own parameters
+body uses, and their dynamic parts, each before what holds it
 (`ir::descriptor_table`, computed when the unit is lowered). At entry the
 function fills a table of their descriptors. Every instruction that needs the
-descriptor of a dynamic type reads its entry. A type parameter's own entry is
-the descriptor handed over for it.
+descriptor of a dynamic type reads its entry, found by the type
+(`ir::TableIndex`). A type parameter's own entry, `DescriptorEntry::Param`,
+is the descriptor handed over for it.
 
-**Building.** Each entry has a **template**: the static descriptor of its type
-expression, with a `TyTag::Param` descriptor wherever a type parameter stands.
-Filling the table asks the runtime to instantiate each template against the
-type-parameter descriptors (`dtlv_rti_tydesc_instantiate`), and the runtime
-caches what it builds per runtime handle.
+**Building.** Every other entry, `DescriptorEntry::Built`, is one node over
+the entries before it: a **template**, the static descriptor of the node with
+a `TyTag::Param` descriptor for each dynamic part, and `args`, the entry each
+of those parameters stands for. `[[T]]` is entry 0 `T`, entry 1 `list<param<0>>
+of desc0`, and entry 2 `list<param<0>> of desc1`. Filling the table asks the
+runtime to instantiate each template against the descriptors of its `args`
+(`dtlv_rti_tydesc_instantiate`), made already, and the runtime caches what it
+builds per runtime handle. So the table is as large as the types it holds,
+and filling it builds each node once, however deep they are: an entry
+written as its whole type made a type `d` deep a table of size `d` squared,
+each entry building its parts again.
 
 **The one-entry cache.** Each function also keeps the last call's
 type-parameter descriptors and the table they built. A call repeating the

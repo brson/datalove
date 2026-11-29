@@ -231,7 +231,7 @@ mod tests {
         assert_eq!(ctx.param_types, vec![IrType::U32, list(IrType::String)]);
         assert_eq!(ctx.return_type, IrType::Tuple(vec![IrType::U32, list(IrType::String)]));
         assert_eq!(instance.slot_types, vec![IrType::Option(Box::new(IrType::String))]);
-        assert_eq!(descriptor_table(&instance), Vec::<IrType>::new());
+        assert_eq!(descriptor_table(&instance), Vec::<DescriptorEntry>::new());
     }
 
     #[test]

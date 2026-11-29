@@ -12,7 +12,7 @@ use bct::lookup::LookupMap;
 use datalove_rtdt::TyDesc;
 use datalove_datafun_ir::frame_layout::{FrameLayout, SlotLayout};
 use datalove_datafun_ir::layout::align_up;
-use datalove_datafun_ir::{CursorKind, IrCodeUnit, IrType, ParamId, ParamMode, SlotId, ValueId};
+use datalove_datafun_ir::{CursorKind, DescriptorEntry, IrCodeUnit, IrType, ParamId, ParamMode, SlotId, ValueId};
 
 use crate::bytecode::BcFunction;
 use crate::dispatch::FuncIdentity;
@@ -112,8 +112,8 @@ pub struct IrLayout {
     /// Where the descriptor table's words start, and what fills each.
     pub table_offset: u32,
     pub table: Vec<TableEntry>,
-    /// The type each entry of the table is the descriptor of.
-    pub table_types: Vec<IrType>,
+    /// Where each type is in the table.
+    pub table_index: datalove_datafun_ir::TableIndex,
     /// The type parameter descriptors of the last call, and the table they
     /// filled, so that a call at the same binding copies the table rather
     /// than building it: a cache of one, as compiled code keeps.
@@ -160,12 +160,13 @@ pub struct IrLayout {
 }
 
 /// What fills one entry of a descriptor table on entry.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum TableEntry {
     /// The descriptor handed over for this type parameter.
     Param(u32),
-    /// This template, instantiated against those.
-    Template(*const TyDesc),
+    /// This template, instantiated against the entries named, which come
+    /// before it.
+    Template(*const TyDesc, Vec<u32>),
 }
 
 /// What a layout is for, beyond its types: what the extension holds.
@@ -173,7 +174,7 @@ pub struct LayoutExtras<'a> {
     /// How many type parameters the function was declared with.
     pub type_param_count: u32,
     /// The function's descriptor table; see `FunctionContext::descriptor_table`.
-    pub descriptor_table: &'a [IrType],
+    pub descriptor_table: &'a [datalove_datafun_ir::DescriptorEntry],
     /// The reference values that point at a tensor view the frame holds.
     pub tensor_views: &'a [ValueId],
     /// Whether the frame keeps liveness bytes.
@@ -251,9 +252,11 @@ impl IrLayout {
             .map(|(ty, place)| (place.offset, entry_of(ty)))
             .collect();
         let table: Vec<TableEntry> = extras.descriptor_table.iter()
-            .map(|ty| match ty {
-                IrType::Param(i) => TableEntry::Param(*i),
-                _ => TableEntry::Template(tydesc_table.get_or_create(ty)),
+            .map(|entry| match entry {
+                DescriptorEntry::Param(i) => TableEntry::Param(*i),
+                DescriptorEntry::Built { template, args } => {
+                    TableEntry::Template(tydesc_table.get_or_create(template), args.C())
+                }
             })
             .collect();
 
@@ -333,7 +336,7 @@ impl IrLayout {
             type_param_count: extras.type_param_count,
             table_offset,
             table,
-            table_types: extras.descriptor_table.to_vec(),
+            table_index,
             table_cache: Default::default(),
             shadow_mark_offset,
             dynamic_places,

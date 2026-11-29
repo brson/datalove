@@ -14,7 +14,7 @@ Analysis(
                 ir: """
                     fn dup(p0):
                       desc0 = param<0>
-                      desc1 = tuple<param<0>, param<0>>
+                      desc1 = tuple<param<0>, param<0>> of desc0
                     block0:
                         v0 = clone p0
                         v1 = move p0

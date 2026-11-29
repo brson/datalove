@@ -14,7 +14,7 @@ Analysis(
                 ir: """
                     fn unwrap_or(p0, p1):
                       desc0 = param<0>
-                      desc1 = option<param<0>>
+                      desc1 = option<param<0>> of desc0
                     block0:
                         v0 = move p0
                         v1, v2 = unwrap_option v0
@@ -28,7 +28,7 @@ Analysis(
                     
                     fn ok_or(p0, p1):
                       desc0 = param<0>
-                      desc1 = result<param<0>>
+                      desc1 = result<param<0>> of desc0
                     block0:
                         v0 = move p0
                         v1, v2, v3 = unwrap_result v0
@@ -43,8 +43,8 @@ Analysis(
                     
                     fn flatten_or(p0, p1):
                       desc0 = param<0>
-                      desc1 = option<param<0>>
-                      desc2 = option<option<param<0>>>
+                      desc1 = option<param<0>> of desc0
+                      desc2 = option<param<0>> of desc1
                     block0:
                         v0 = none
                         v1 = call m0.u0(p0, v0) <option<param<0>>>
@@ -53,7 +53,7 @@ Analysis(
                     
                     fn pass_through(p0, p1):
                       desc0 = param<0>
-                      desc1 = option<param<0>>
+                      desc1 = option<param<0>> of desc0
                     block0:
                         v0 = call m0.u0(p0, p1) <param<0>>
                         return v0

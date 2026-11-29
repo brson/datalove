@@ -7,7 +7,7 @@
 
 use rmx::prelude::*;
 use serde::{Deserialize, Serialize};
-use bct::lookup::{LookupMap, LookupSet};
+use bct::lookup::LookupMap;
 
 pub mod dense;
 pub mod drop_check;
@@ -343,15 +343,6 @@ impl IrType {
             IrType::Rec(body) => IrType::Rec(boxed(body)),
             IrType::RecVar(_) => self.C(),
         }
-    }
-
-    /// Every dynamic type within this one, itself included, parts before
-    /// what holds them, added to `out` where it is not there already.
-    ///
-    /// A `Ref` is left out: a reference to a dynamic type is described by what
-    /// it points at, which is in.
-    pub fn dynamic_parts(&self, out: &mut DynamicParts) {
-        out.add(self);
     }
 
     /// Returns enum variants for Enum types only.
@@ -2722,14 +2713,13 @@ pub struct FunctionContext {
     /// Every dynamic type the body uses, written over this function's type
     /// parameters: the descriptor table.
     ///
-    /// A function fills a table of their descriptors on entry -- a bare
-    /// `Param(i)` from the descriptor it was handed for it, anything else by
-    /// instantiating a template of the type against those -- and any
-    /// instruction that needs the descriptor of a dynamic type reads the
-    /// entry for it. Built by `descriptor_table`, so that every backend and
-    /// every rewrite agrees on the order. Parts come before what holds them.
+    /// A function fills a table of their descriptors on entry, each entry
+    /// from those before it, and any instruction that needs the descriptor
+    /// of a dynamic type reads the entry for it; see [`DescriptorEntry`].
+    /// Built by `descriptor_table`, so that every backend and every rewrite
+    /// agrees on the order. Parts come before what holds them.
     #[serde(default)]
-    pub descriptor_table: Vec<IrType>,
+    pub descriptor_table: Vec<DescriptorEntry>,
     /// Whether every call to this function is replaced by its body (`inline`
     /// as the function's first statement); see `inline`. Written only when
     /// set, so that the serialized form of everything else is as it was.
@@ -2741,51 +2731,90 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
-/// Dynamic types gathered without repeats, each after its dynamic parts:
-/// what a descriptor table is made of.
+/// One entry of a descriptor table.
 ///
-/// Each type is walked once to find whether it is dynamic and to gather its
-/// parts, and kept in a set, so gathering costs the size of what is gathered
-/// rather than a comparison against everything gathered before.
-#[derive(Default)]
-pub struct DynamicParts {
-    parts: Vec<IrType>,
-    seen: LookupSet<IrType>,
+/// An entry is written over the entries before it, not as its whole type:
+/// a dynamic type's dynamic parts are entries of their own, and the entry
+/// names them. So a table is as large as the types it holds, however deep,
+/// and filling it instantiates each node once, its parts already built.
+#[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub enum DescriptorEntry {
+    /// The descriptor handed over for type parameter `i`.
+    Param(u32),
+    /// A template instantiated against earlier entries: its `Param(i)` is
+    /// the descriptor of entry `args[i]`.
+    Built { template: IrType, args: Vec<u32> },
 }
 
-impl DynamicParts {
-    pub fn into_vec(self) -> Vec<IrType> {
-        self.parts
+/// Gathers a descriptor table: every dynamic type among those added, each
+/// after its dynamic parts, each once.
+///
+/// The types are interned into a graph, so a type is gathered in time linear
+/// in it, and each entry is written as one node over the entries for its
+/// parts.
+#[derive(Default)]
+pub struct TableBuilder {
+    graph: tygraph::TyGraph,
+    entries: Vec<DescriptorEntry>,
+    /// Each node with an entry, to the entry.
+    entry_of: LookupMap<tygraph::TyId, u32>,
+}
+
+impl TableBuilder {
+    /// Gather a type's dynamic parts and the type itself, if it is dynamic.
+    ///
+    /// A `Ref` is left out: a reference to a dynamic type is described by
+    /// what it points at, which is in.
+    pub fn add(&mut self, ty: &IrType) {
+        let id = self.graph.intern(ty);
+        self.gather(id);
     }
 
-    /// Gather a type's dynamic parts and the type, and say whether it is
-    /// dynamic.
-    fn add(&mut self, ty: &IrType) -> bool {
-        let dynamic = match ty {
-            IrType::Param(_) => true,
-            IrType::Unit | IrType::Bool | IrType::U8 | IrType::U16 | IrType::U32 | IrType::U64
-            | IrType::I8 | IrType::I16 | IrType::I32 | IrType::I64 | IrType::Index | IrType::Offset
-            | IrType::Int | IrType::F32 | IrType::F64 | IrType::String | IrType::Data
-            | IrType::Error | IrType::Atom(_) | IrType::Cursor(_) | IrType::RecVar(_) => false,
-            // A recursive type's body has no type parameter in it (T066), and
-            // its parts are not gathered.
-            IrType::Rec(body) => body.is_dynamic(),
-            IrType::Tuple(fields) => fields.iter().fold(false, |d, t| self.add(t) || d),
-            IrType::Struct(fields) => fields.iter().fold(false, |d, (_, t)| self.add(t) || d),
-            IrType::Enum(variants) => variants.iter().filter_map(|(_, p)| p.as_ref()).fold(false, |d, t| self.add(t) || d),
-            IrType::Table(columns) => columns.iter().fold(false, |d, (_, t)| self.add(t) || d),
-            IrType::Term(_, inner) | IrType::List(inner) | IrType::Set(inner) | IrType::Option(inner)
-            | IrType::Result(inner) | IrType::Tensor(inner, _) => self.add(inner),
-            IrType::Map(k, v) => {
-                let k = self.add(k);
-                self.add(v) || k
-            }
-            IrType::Ref(inner) => return self.add(inner),
-        };
-        if dynamic && self.seen.insert(ty.C()) {
-            self.parts.push(ty.C());
+    pub fn finish(self) -> Vec<DescriptorEntry> {
+        self.entries
+    }
+
+    fn gather(&mut self, id: tygraph::TyId) {
+        if !self.graph.is_dynamic(id) || self.entry_of.get(&id).is_some() {
+            return;
         }
-        dynamic
+        let entry = match self.graph.node(id).C() {
+            tygraph::TyNode::Leaf(IrType::Param(i)) => DescriptorEntry::Param(i),
+            tygraph::TyNode::Rec(_) => unreachable!("a recursive type's body has no type parameter in it (T066)"),
+            tygraph::TyNode::Ref(inner) => return self.gather(inner),
+            node => {
+                for part in node.parts() {
+                    self.gather(part);
+                }
+                let mut args = Vec::new();
+                let template = self.graph.rebuild(id, &mut |part| self.template_part(part, &mut args));
+                DescriptorEntry::Built { template, args }
+            }
+        };
+        self.entry_of.insert(id, self.entries.len() as u32);
+        self.entries.push(entry);
+    }
+
+    /// A part of an entry's template: itself if it is static, else a
+    /// parameter standing for its entry, which is added to `args`.
+    fn template_part(&self, part: tygraph::TyId, args: &mut Vec<u32>) -> IrType {
+        if !self.graph.is_dynamic(part) {
+            return self.graph.to_ir(part);
+        }
+        match self.entry_of.get(&part) {
+            Some(&entry) => {
+                let slot = match args.iter().position(|&a| a == entry) {
+                    Some(slot) => slot,
+                    None => {
+                        args.push(entry);
+                        args.len() - 1
+                    }
+                };
+                IrType::Param(slot as u32)
+            }
+            // A reference has no entry; what it refers to does.
+            None => self.graph.rebuild(part, &mut |inner| self.template_part(inner, args)),
+        }
     }
 }
 
@@ -2797,41 +2826,60 @@ impl DynamicParts {
 /// entry here -- with each type's dynamic parts before it. A projection's
 /// result is a value with a type of its own, so the parts the body reaches
 /// into are in already.
-pub fn descriptor_table(unit: &IrCodeUnit) -> Vec<IrType> {
-    let mut table = DynamicParts::default();
+pub fn descriptor_table(unit: &IrCodeUnit) -> Vec<DescriptorEntry> {
+    let mut table = TableBuilder::default();
     if let CodeUnitContext::Function(ctx) = &unit.context {
         for ty in ctx.param_types.iter().chain(std::iter::once(&ctx.return_type)) {
-            ty.dynamic_parts(&mut table);
+            table.add(ty);
         }
     }
     for ty in unit.value_types.iter().chain(&unit.slot_types) {
-        ty.dynamic_parts(&mut table);
+        table.add(ty);
     }
     for block in &unit.blocks {
         for instr in &block.instructions {
             if let Instruction::Call { bindings, .. } | Instruction::ComptimeCall { bindings, .. } = instr {
                 for binding in bindings {
-                    binding.dynamic_parts(&mut table);
+                    table.add(binding);
                 }
             }
         }
     }
-    table.into_vec()
+    table.finish()
 }
 
-/// Where each type is in a descriptor table, to look entries up by type
-/// without comparing against every entry.
-#[derive(Default)]
-pub struct TableIndex(LookupMap<IrType, u32>);
+/// Where each type is in a descriptor table, to look entries up by type.
+///
+/// The entries are interned into a graph as the types they stand for, each
+/// over its arguments' nodes, and a type is found by looking its nodes up:
+/// linear in the table, and in the type looked up.
+#[derive(Clone, Default)]
+pub struct TableIndex {
+    graph: tygraph::TyGraph,
+    entry_of: LookupMap<tygraph::TyId, u32>,
+}
 
 impl TableIndex {
-    pub fn new(table: &[IrType]) -> TableIndex {
-        TableIndex(table.iter().enumerate().map(|(i, ty)| (ty.C(), i as u32)).collect())
+    pub fn new(table: &[DescriptorEntry]) -> TableIndex {
+        let mut index = TableIndex::default();
+        let mut ids = Vec::with_capacity(table.len());
+        for (k, entry) in table.iter().enumerate() {
+            let id = match entry {
+                DescriptorEntry::Param(i) => index.graph.intern(&IrType::Param(*i)),
+                DescriptorEntry::Built { template, args } => {
+                    let subst: Vec<tygraph::TyId> = args.iter().map(|&a| ids[a as usize]).collect();
+                    index.graph.intern_subst(template, &subst)
+                }
+            };
+            ids.push(id);
+            index.entry_of.insert(id, k as u32);
+        }
+        index
     }
 
     /// The entry of a type, if the table has one.
     pub fn entry(&self, ty: &IrType) -> Option<u32> {
-        self.0.get(ty).copied()
+        self.graph.find(ty).and_then(|id| self.entry_of.get(&id).copied())
     }
 }
 
@@ -3708,7 +3756,19 @@ mod dynamic_type_tests {
             vec![block(0, vec![], Terminator::Return { value: None })],
         );
         let table = descriptor_table(&unit);
-        assert_eq!(table, vec![t(0), pair.C(), list(pair.C()), option(pair)]);
+        // Each entry is one node over the entries before it.
+        let built = |template: IrType, args: Vec<u32>| DescriptorEntry::Built { template, args };
+        assert_eq!(table, vec![
+            DescriptorEntry::Param(0),
+            built(IrType::Tuple(vec![t(0), IrType::U32]), vec![0]),
+            built(list(t(0)), vec![1]),
+            built(option(t(0)), vec![1]),
+        ]);
+        // And is found by its whole type.
+        let index = TableIndex::new(&table);
+        assert_eq!(index.entry(&pair), Some(1));
+        assert_eq!(index.entry(&option(pair)), Some(3));
+        assert_eq!(index.entry(&IrType::U32), None);
     }
 
     #[test]

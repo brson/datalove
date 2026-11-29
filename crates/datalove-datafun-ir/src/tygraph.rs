@@ -128,32 +128,63 @@ impl TyGraph {
 
     /// The id of a type, interning it and its parts.
     pub fn intern(&mut self, ty: &IrType) -> TyId {
-        let named = |g: &mut TyGraph, fields: &[(String, IrType)]| -> Vec<(String, TyId)> {
-            fields.iter().map(|(n, t)| (n.C(), g.intern(t))).collect()
-        };
-        let node = match ty {
-            IrType::Tuple(fields) => TyNode::Tuple(fields.iter().map(|f| self.intern(f)).collect()),
-            IrType::Struct(fields) => TyNode::Struct(named(self, fields)),
-            IrType::Enum(variants) => TyNode::Enum(
-                variants.iter().map(|(n, p)| (n.C(), p.as_ref().map(|p| self.intern(p)))).collect(),
-            ),
-            IrType::Table(columns) => TyNode::Table(columns.iter().map(|(n, c)| (n.C(), self.intern(c))).collect()),
-            IrType::Term(name, payload) => TyNode::Term(name.C(), self.intern(payload)),
-            IrType::List(e) => TyNode::List(self.intern(e)),
-            IrType::Set(e) => TyNode::Set(self.intern(e)),
-            IrType::Map(k, v) => {
-                let k = self.intern(k);
-                TyNode::Map(k, self.intern(v))
-            }
-            IrType::Option(i) => TyNode::Option(self.intern(i)),
-            IrType::Result(o) => TyNode::Result(self.intern(o)),
-            IrType::Tensor(e, rank) => TyNode::Tensor(self.intern(e), *rank),
-            IrType::Ref(i) => TyNode::Ref(self.intern(i)),
-            IrType::Rec(body) => TyNode::Rec(self.intern(body)),
-            IrType::RecVar(i) => TyNode::Var(*i),
-            leaf => TyNode::Leaf(leaf.C()),
-        };
+        let node = node_with(ty, &mut |part| self.intern(part));
         self.intern_node(node)
+    }
+
+    /// The id of a type with each of its type parameters `Param(i)` replaced
+    /// by the node `subst[i]`.
+    pub fn intern_subst(&mut self, ty: &IrType, subst: &[TyId]) -> TyId {
+        match ty {
+            IrType::Param(i) => subst[*i as usize],
+            _ => {
+                let node = node_with(ty, &mut |part| self.intern_subst(part, subst));
+                self.intern_node(node)
+            }
+        }
+    }
+
+    /// The id of a type already interned, if it is.
+    pub fn find(&self, ty: &IrType) -> Option<TyId> {
+        let mut missing = false;
+        let node = node_with(ty, &mut |p| self.find(p).unwrap_or_else(|| {
+            missing = true;
+            0
+        }));
+        if missing {
+            return None;
+        }
+        self.ids.get(&node).copied()
+    }
+
+    /// A node's type, its parts each given by `part`.
+    pub fn rebuild(&self, id: TyId, part: &mut dyn FnMut(TyId) -> IrType) -> IrType {
+        let mut boxed = |p: TyId| Box::new(part(p));
+        match self.node(id).C() {
+            TyNode::Leaf(ty) => ty,
+            TyNode::Tuple(fs) => IrType::Tuple(fs.into_iter().map(|f| *boxed(f)).collect()),
+            TyNode::Struct(fs) => IrType::Struct(fs.into_iter().map(|(n, f)| (n, *boxed(f))).collect()),
+            TyNode::Enum(vs) => IrType::Enum(vs.into_iter().map(|(n, p)| (n, p.map(|p| *boxed(p)))).collect()),
+            TyNode::Table(cs) => IrType::Table(cs.into_iter().map(|(n, c)| (n, boxed(c))).collect()),
+            TyNode::Term(n, p) => IrType::Term(n, boxed(p)),
+            TyNode::List(e) => IrType::List(boxed(e)),
+            TyNode::Set(e) => IrType::Set(boxed(e)),
+            TyNode::Map(k, v) => {
+                let k = boxed(k);
+                IrType::Map(k, boxed(v))
+            }
+            TyNode::Option(i) => IrType::Option(boxed(i)),
+            TyNode::Result(o) => IrType::Result(boxed(o)),
+            TyNode::Tensor(e, rank) => IrType::Tensor(boxed(e), rank),
+            TyNode::Ref(i) => IrType::Ref(boxed(i)),
+            TyNode::Rec(b) => IrType::Rec(boxed(b)),
+            TyNode::Var(i) => IrType::RecVar(i),
+        }
+    }
+
+    /// A node's type, whole.
+    pub fn to_ir(&self, id: TyId) -> IrType {
+        self.rebuild(id, &mut |p| self.to_ir(p))
     }
 
     /// The id of a node whose parts are interned already.
@@ -195,6 +226,32 @@ impl TyGraph {
         };
         let layout = node_layout(node, dynamic, &mut |p| part(&p).layout);
         Info { dynamic, copy, free, layout }
+    }
+}
+
+/// The node of a type, its parts each given by `part`.
+fn node_with(ty: &IrType, part: &mut dyn FnMut(&IrType) -> TyId) -> TyNode {
+    match ty {
+        IrType::Tuple(fields) => TyNode::Tuple(fields.iter().map(|f| part(f)).collect()),
+        IrType::Struct(fields) => TyNode::Struct(fields.iter().map(|(n, t)| (n.C(), part(t))).collect()),
+        IrType::Enum(variants) => TyNode::Enum(
+            variants.iter().map(|(n, p)| (n.C(), p.as_ref().map(|p| part(p)))).collect(),
+        ),
+        IrType::Table(columns) => TyNode::Table(columns.iter().map(|(n, c)| (n.C(), part(c))).collect()),
+        IrType::Term(name, payload) => TyNode::Term(name.C(), part(payload)),
+        IrType::List(e) => TyNode::List(part(e)),
+        IrType::Set(e) => TyNode::Set(part(e)),
+        IrType::Map(k, v) => {
+            let k = part(k);
+            TyNode::Map(k, part(v))
+        }
+        IrType::Option(i) => TyNode::Option(part(i)),
+        IrType::Result(o) => TyNode::Result(part(o)),
+        IrType::Tensor(e, rank) => TyNode::Tensor(part(e), *rank),
+        IrType::Ref(i) => TyNode::Ref(part(i)),
+        IrType::Rec(body) => TyNode::Rec(part(body)),
+        IrType::RecVar(i) => TyNode::Var(*i),
+        leaf => TyNode::Leaf(leaf.C()),
     }
 }
 

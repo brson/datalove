@@ -13,7 +13,7 @@ use datalove_datafun_ir::{
 };
 
 use datalove_datafun_ir::frame_layout::FrameLayout;
-use datalove_datafun_ir::TableIndex;
+use datalove_datafun_ir::{DescriptorEntry, TableIndex};
 use crate::types::{self, CRepr};
 use crate::{CAotCompiler, CAotError};
 
@@ -187,28 +187,35 @@ fn emit_dynamic_prologue(
         return false;
     }
     let n = func_ctx.type_param_count as usize;
-    let built: Vec<(usize, &IrType)> = table.iter().enumerate()
-        .filter(|(_, ty)| !matches!(ty, IrType::Param(_)))
+    let built: Vec<(usize, &IrType, &[u32])> = table.iter().enumerate()
+        .filter_map(|(i, entry)| match entry {
+            DescriptorEntry::Param(_) => None,
+            DescriptorEntry::Built { template, args } => Some((i, template, args.as_slice())),
+        })
         .collect();
-    for (i, ty) in table.iter().enumerate() {
-        match ty {
-            IrType::Param(p) => writeln!(out, "    const dtlv_tydesc_t* __t{i} = tp{p};").X(),
-            _ => writeln!(out, "    const dtlv_tydesc_t* __t{i};").X(),
+    for (i, entry) in table.iter().enumerate() {
+        match entry {
+            DescriptorEntry::Param(p) => writeln!(out, "    const dtlv_tydesc_t* __t{i} = tp{p};").X(),
+            DescriptorEntry::Built { .. } => writeln!(out, "    const dtlv_tydesc_t* __t{i};").X(),
         }
     }
     if !built.is_empty() {
-        let params: Vec<String> = (0..n).map(|i| format!("tp{i}")).collect();
-        writeln!(out, "    const dtlv_tydesc_t* __tp[{}] = {{ {} }};", n.max(1), params.join(", ")).X();
         writeln!(out, "    static const dtlv_tydesc_t* __tc[{}];", n + built.len()).X();
         let hit: Vec<String> = (0..n).map(|i| format!("__tc[{i}] == tp{i}")).collect();
         writeln!(out, "    if ({}) {{", if hit.is_empty() { "1".S() } else { hit.join(" && ") }).X();
-        for (k, (i, _)) in built.iter().enumerate() {
+        for (k, (i, _, _)) in built.iter().enumerate() {
             writeln!(out, "        __t{i} = __tc[{}];", n + k).X();
         }
         writeln!(out, "    }} else {{").X();
-        for (k, (i, ty)) in built.iter().enumerate() {
-            let template = compiler.get_tydesc_name(ty);
-            writeln!(out, "        __t{i} = dtlv_rti_tydesc_instantiate(rt, &{template}, __tp, {n});").X();
+        // Each entry is instantiated against the entries it names, which
+        // come before it.
+        for (k, (i, template, args)) in built.iter().enumerate() {
+            let template = compiler.get_tydesc_name(template);
+            let args: Vec<String> = args.iter().map(|a| format!("__t{a}")).collect();
+            writeln!(out, "        {{").X();
+            writeln!(out, "            const dtlv_tydesc_t* __a[{}] = {{ {} }};", args.len(), args.join(", ")).X();
+            writeln!(out, "            __t{i} = dtlv_rti_tydesc_instantiate(rt, &{template}, __a, {});", args.len()).X();
+            writeln!(out, "        }}").X();
             writeln!(out, "        __tc[{}] = __t{i};", n + k).X();
         }
         for i in 0..n {
