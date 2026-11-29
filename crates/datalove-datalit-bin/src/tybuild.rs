@@ -11,13 +11,17 @@
 //! caller's to do: a `data` holds a raw pointer to its descriptor, and
 //! destroying it reads it.
 
-use std::cell::UnsafeCell;
-use std::collections::BTreeMap;
+// This crate does not depend on bcts, which brings salsa, so it cannot use
+// `LookupMap`. Its hash containers here are only looked up in, never walked.
+#![allow(clippy::disallowed_types)]
+
+use std::collections::{BTreeMap, HashSet};
 
 use crate::read::{
     DecodeError, DecodeErrorKind, Reader, read_name, read_varint, read_varint_usize,
 };
-use datalove_rtdt::build;
+use datalove_rtdt::bisim::UnionFind;
+use datalove_rtdt::shapes::{Shape, ShapeId, TyBuilder};
 use datalove_rtdt::tyenc::{tag, type_bytes};
 use datalove_rtdt::*;
 use std::option::Option;
@@ -52,12 +56,20 @@ pub enum TyTree {
 /// Read a type's encoding into a tree, checking everything but canonical
 /// form, which needs the descriptors.
 pub fn read_type_tree(r: &mut Reader<'_>) -> Result<TyTree, DecodeError> {
-    // Each binder in scope, and whether a collection lies between it and here.
-    let mut binders: Vec<bool> = Vec::new();
-    read_tree(r, &mut binders, 0)
+    read_tree(r, &mut Scope::default(), 0)
 }
 
-fn read_tree(r: &mut Reader<'_>, binders: &mut Vec<bool>, depth: usize) -> Result<TyTree, DecodeError> {
+/// The binders around what is being read.
+#[derive(Default)]
+struct Scope {
+    /// How many binders are in scope.
+    binders: usize,
+    /// How many of them, outermost first, have a collection between them and
+    /// here: those that may be referred to.
+    guarded: usize,
+}
+
+fn read_tree(r: &mut Reader<'_>, scope: &mut Scope, depth: usize) -> Result<TyTree, DecodeError> {
     if depth > MAX_TYPE_DEPTH {
         return Err(r.error(DecodeErrorKind::TooDeep));
     }
@@ -65,11 +77,11 @@ fn read_tree(r: &mut Reader<'_>, binders: &mut Vec<bool>, depth: usize) -> Resul
     let t = r.byte()?;
     let scalar = |tag: TyTag| Ok(TyTree::Scalar(tag));
     // The types inside a collection may refer to any binder in scope.
-    let collection = |r: &mut Reader<'_>, binders: &mut Vec<bool>| {
-        let saved = binders.clone();
-        binders.iter_mut().for_each(|guarded| *guarded = true);
-        let tree = read_tree(r, binders, depth + 1);
-        *binders = saved;
+    let collection = |r: &mut Reader<'_>, scope: &mut Scope| {
+        let saved = scope.guarded;
+        scope.guarded = scope.binders;
+        let tree = read_tree(r, scope, depth + 1);
+        scope.guarded = saved;
         tree
     };
     match t {
@@ -93,7 +105,7 @@ fn read_tree(r: &mut Reader<'_>, binders: &mut Vec<bool>, depth: usize) -> Resul
         tag::ATOM => Ok(TyTree::Atom(read_name(r)?)),
         tag::TERM => {
             let name = read_name(r)?;
-            Ok(TyTree::Term(name, Box::new(read_tree(r, binders, depth + 1)?)))
+            Ok(TyTree::Term(name, Box::new(read_tree(r, scope, depth + 1)?)))
         }
         tag::TUPLE => {
             let n = read_count(r)?;
@@ -101,21 +113,27 @@ fn read_tree(r: &mut Reader<'_>, binders: &mut Vec<bool>, depth: usize) -> Resul
             // may claim is anything.
             let mut fields = Vec::with_capacity(n.min(64));
             for _ in 0..n {
-                fields.push(read_tree(r, binders, depth + 1)?);
+                fields.push(read_tree(r, scope, depth + 1)?);
             }
             Ok(TyTree::Tuple(fields))
         }
-        tag::STRUCT => Ok(TyTree::Struct(read_named(r, binders, depth)?)),
+        tag::STRUCT => {
+            let mut names = Names::default();
+            let n = read_count(r)?;
+            let mut fields = Vec::with_capacity(n.min(64));
+            for _ in 0..n {
+                let name = names.read(r)?;
+                fields.push((name, read_tree(r, scope, depth + 1)?));
+            }
+            Ok(TyTree::Struct(fields))
+        }
         tag::TABLE => {
+            let mut names = Names::default();
             let n = read_count(r)?;
             let mut columns = Vec::with_capacity(n.min(64));
             for _ in 0..n {
-                let name_at = r.pos();
-                let name = read_name(r)?;
-                if columns.iter().any(|(c, _): &(String, TyTree)| *c == name) {
-                    return Err(DecodeError { at: name_at, kind: DecodeErrorKind::DuplicateName });
-                }
-                columns.push((name, collection(r, binders)?));
+                let name = names.read(r)?;
+                columns.push((name, collection(r, scope)?));
             }
             Ok(TyTree::Table(columns))
         }
@@ -128,20 +146,20 @@ fn read_tree(r: &mut Reader<'_>, binders: &mut Vec<bool>, depth: usize) -> Resul
                 if variants.last().is_some_and(|(prev, _)| prev.as_str() >= name.as_str()) {
                     return Err(DecodeError { at: name_at, kind: DecodeErrorKind::NotCanonical });
                 }
-                let payload = if r.flag()? { Some(read_tree(r, binders, depth + 1)?) } else { None };
+                let payload = if r.flag()? { Some(read_tree(r, scope, depth + 1)?) } else { None };
                 variants.push((name, payload));
             }
             Ok(TyTree::Enum(variants))
         }
-        tag::LIST => Ok(TyTree::List(Box::new(collection(r, binders)?))),
-        tag::SET => Ok(TyTree::Set(Box::new(collection(r, binders)?))),
+        tag::LIST => Ok(TyTree::List(Box::new(collection(r, scope)?))),
+        tag::SET => Ok(TyTree::Set(Box::new(collection(r, scope)?))),
         tag::MAP => {
-            let key = collection(r, binders)?;
-            let value = collection(r, binders)?;
+            let key = collection(r, scope)?;
+            let value = collection(r, scope)?;
             Ok(TyTree::Map(Box::new(key), Box::new(value)))
         }
         tag::TENSOR => {
-            let element = collection(r, binders)?;
+            let element = collection(r, scope)?;
             let rank_at = r.pos();
             let rank = read_varint(r)?;
             if rank == 0 || rank > u32::MAX as u64 {
@@ -149,26 +167,43 @@ fn read_tree(r: &mut Reader<'_>, binders: &mut Vec<bool>, depth: usize) -> Resul
             }
             Ok(TyTree::Tensor(Box::new(element), rank as u32))
         }
-        tag::OPTION => Ok(TyTree::Option(Box::new(read_tree(r, binders, depth + 1)?))),
-        tag::RESULT => Ok(TyTree::Result(Box::new(read_tree(r, binders, depth + 1)?))),
+        tag::OPTION => Ok(TyTree::Option(Box::new(read_tree(r, scope, depth + 1)?))),
+        tag::RESULT => Ok(TyTree::Result(Box::new(read_tree(r, scope, depth + 1)?))),
         tag::REC => {
-            binders.push(false);
-            let body = read_tree(r, binders, depth + 1);
-            binders.pop();
+            scope.binders += 1;
+            let body = read_tree(r, scope, depth + 1);
+            scope.binders -= 1;
             Ok(TyTree::Rec(Box::new(body?)))
         }
         tag::VAR => {
             let index_at = r.pos();
             let index = read_varint(r)?;
-            if index >= binders.len() as u64 {
+            if index >= scope.binders as u64 {
                 return Err(DecodeError { at: index_at, kind: DecodeErrorKind::OutOfRange });
             }
-            if !binders[binders.len() - 1 - index as usize] {
+            // The binder's place, counting from the outermost.
+            if scope.binders - 1 - index as usize >= scope.guarded {
                 return Err(DecodeError { at, kind: DecodeErrorKind::Unguarded });
             }
             Ok(TyTree::Var(index as u32))
         }
         other => Err(DecodeError { at, kind: DecodeErrorKind::BadByte(other) }),
+    }
+}
+
+/// The names of a struct's fields or a table's columns, as they are read,
+/// to refuse one read twice.
+#[derive(Default)]
+struct Names(HashSet<String>);
+
+impl Names {
+    fn read(&mut self, r: &mut Reader<'_>) -> Result<String, DecodeError> {
+        let at = r.pos();
+        let name = read_name(r)?;
+        if !self.0.insert(name.clone()) {
+            return Err(DecodeError { at, kind: DecodeErrorKind::DuplicateName });
+        }
+        Ok(name)
     }
 }
 
@@ -183,39 +218,11 @@ fn read_count(r: &mut Reader<'_>) -> Result<usize, DecodeError> {
     Ok(n)
 }
 
-fn read_named(
-    r: &mut Reader<'_>,
-    binders: &mut Vec<bool>,
-    depth: usize,
-) -> Result<Vec<(String, TyTree)>, DecodeError> {
-    let n = read_count(r)?;
-    let mut fields: Vec<(String, TyTree)> = Vec::with_capacity(n.min(64));
-    for _ in 0..n {
-        let name_at = r.pos();
-        let name = read_name(r)?;
-        if fields.iter().any(|(f, _)| *f == name) {
-            return Err(DecodeError { at: name_at, kind: DecodeErrorKind::DuplicateName });
-        }
-        fields.push((name, read_tree(r, binders, depth + 1)?));
-    }
-    Ok(fields)
-}
-
 /// Descriptors made at run time, and everything they point at.
 pub struct TyArena {
-    tydescs: Vec<Box<TyDesc>>,
-    rec_tydescs: Vec<Box<UnsafeCell<TyDesc>>>,
-    names: Vec<Box<str>>,
-    tuple_fields: Vec<Vec<TyInfoTupleField>>,
-    struct_fields: Vec<Vec<TyInfoStructField>>,
-    enum_variants: Vec<Vec<TyInfoEnumVariant>>,
-    table_columns: Vec<Vec<TyInfoTableColumn>>,
+    builder: TyBuilder,
     /// Every type decoded, by its encoding, which is canonical.
     decoded: BTreeMap<Vec<u8>, *const TyDesc>,
-    /// The scalars made, by tag.
-    scalars: BTreeMap<u8, *const TyDesc>,
-    /// The tuples made, by their fields' descriptors.
-    tuples: BTreeMap<Vec<usize>, *const TyDesc>,
 }
 
 impl Default for TyArena {
@@ -226,18 +233,7 @@ impl Default for TyArena {
 
 impl TyArena {
     pub fn new() -> TyArena {
-        TyArena {
-            tydescs: Vec::new(),
-            rec_tydescs: Vec::new(),
-            names: Vec::new(),
-            tuple_fields: Vec::new(),
-            struct_fields: Vec::new(),
-            enum_variants: Vec::new(),
-            table_columns: Vec::new(),
-            decoded: BTreeMap::new(),
-            scalars: BTreeMap::new(),
-            tuples: BTreeMap::new(),
-        }
+        TyArena { builder: TyBuilder::new(), decoded: BTreeMap::new() }
     }
 
     /// Read a type's encoding and return its descriptor.
@@ -272,158 +268,45 @@ impl TyArena {
     /// Build the descriptor of a type tree, which must be closed: every
     /// reference refers to a binder within it, through a collection.
     pub fn build(&mut self, tree: &TyTree) -> *const TyDesc {
-        self.build_in(tree, &mut Vec::new())
+        let id = self.intern(tree);
+        self.builder.desc(id)
     }
 
     /// The descriptor of a tuple of the types given.
     pub fn tuple(&mut self, fields: &[*const TyDesc]) -> *const TyDesc {
-        let key: Vec<usize> = fields.iter().map(|&f| f as usize).collect();
-        if let Some(&td) = self.tuples.get(&key) {
-            return td;
-        }
-        self.tuple_fields.push(fields.iter().map(|&f| build::tuple_field(f)).collect());
-        let stored = self.tuple_fields.last_mut().expect("just pushed");
-        // SAFETY: the fields' descriptors are built, and the array is kept.
-        let desc = unsafe { build::tuple(stored) };
-        let td = self.keep(desc);
-        self.tuples.insert(key, td);
-        td
-    }
-
-    fn keep(&mut self, tydesc: TyDesc) -> *const TyDesc {
-        self.tydescs.push(Box::new(tydesc));
-        &**self.tydescs.last().expect("just pushed") as *const TyDesc
-    }
-
-    /// A name kept for the life of the arena, for a descriptor to point at.
-    fn name(&mut self, name: &str) -> &str {
-        self.names.push(name.into());
-        self.names.last().expect("just pushed")
+        let fields = fields.iter().map(|&f| self.builder.intern(Shape::Desc(f))).collect();
+        let id = self.builder.intern(Shape::Tuple(fields));
+        self.builder.desc(id)
     }
 
     /// The descriptor of a type with no parts: a number, `int`, `string`,
     /// `data` or `error`.
     pub fn scalar(&mut self, t: TyTag) -> *const TyDesc {
-        if let Some(&td) = self.scalars.get(&(t as u8)) {
-            return td;
-        }
-        let td = self.keep(build::scalar(t));
-        self.scalars.insert(t as u8, td);
-        td
+        let id = self.builder.intern(Shape::Scalar(t));
+        self.builder.desc(id)
     }
 
-    fn build_in(&mut self, tree: &TyTree, env: &mut Vec<*const TyDesc>) -> *const TyDesc {
-        // SAFETY, for each constructor: the parts are built before what holds
-        // them, and the arrays and names are kept by the arena.
-        unsafe {
-            match tree {
-                TyTree::Scalar(t) => self.scalar(*t),
-                TyTree::Var(index) => env[env.len() - 1 - *index as usize],
-                TyTree::Rec(body) => self.build_rec(body, env),
-                TyTree::Tuple(fields) => {
-                    let tds: Vec<_> = fields.iter().map(|f| self.build_in(f, env)).collect();
-                    self.tuple(&tds)
-                }
-                TyTree::Struct(fields) => {
-                    let info: Vec<_> = fields.iter()
-                        .map(|(n, f)| {
-                            let td = self.build_in(f, env);
-                            build::struct_field(self.name(n), td)
-                        })
-                        .collect();
-                    self.struct_fields.push(info);
-                    let stored = self.struct_fields.last_mut().expect("just pushed");
-                    let desc = build::struct_(stored);
-                    self.keep(desc)
-                }
-                TyTree::Enum(variants) => {
-                    let info: Vec<_> = variants.iter()
-                        .map(|(n, p)| {
-                            let td = p.as_ref().map_or(std::ptr::null(), |p| self.build_in(p, env));
-                            build::enum_variant(self.name(n), td)
-                        })
-                        .collect();
-                    self.enum_variants.push(info);
-                    let stored = self.enum_variants.last_mut().expect("just pushed");
-                    let desc = build::enum_(stored);
-                    self.keep(desc)
-                }
-                TyTree::Atom(name) => {
-                    let desc = build::atom(self.name(name));
-                    self.keep(desc)
-                }
-                TyTree::Term(name, payload) => {
-                    let payload = self.build_in(payload, env);
-                    let desc = build::term(self.name(name), payload);
-                    self.keep(desc)
-                }
-                TyTree::List(element) => {
-                    let element = self.build_in(element, env);
-                    self.keep(build::list(element))
-                }
-                TyTree::Set(element) => {
-                    let element = self.build_in(element, env);
-                    self.keep(build::set(element))
-                }
-                TyTree::Map(key, value) => {
-                    let key = self.build_in(key, env);
-                    let value = self.build_in(value, env);
-                    self.keep(build::map(key, value))
-                }
-                TyTree::Tensor(element, rank) => {
-                    let element = self.build_in(element, env);
-                    self.keep(build::tensor(element, *rank))
-                }
-                TyTree::Table(columns) => {
-                    let info: Vec<_> = columns.iter()
-                        .map(|(n, c)| {
-                            let td = self.build_in(c, env);
-                            build::table_column(self.name(n), td)
-                        })
-                        .collect();
-                    self.table_columns.push(info);
-                    let desc = build::table(self.table_columns.last().expect("just pushed"));
-                    self.keep(desc)
-                }
-                TyTree::Option(inner) => {
-                    let inner = self.build_in(inner, env);
-                    self.keep(build::option(inner))
-                }
-                TyTree::Result(ok) => {
-                    let ok = self.build_in(ok, env);
-                    self.keep(build::result(ok))
-                }
-            }
-        }
-    }
-
-    /// The descriptor of a recursive type, which its body's descriptors point
-    /// back to.
-    ///
-    /// As in datalit's `TyDescTable::create_rec`: the descriptor is a copy of
-    /// its body's, made before the body is so that the body can point at it,
-    /// and written after. In between, what is built reads its size and
-    /// alignment, so it stands as the body built once already with the binder
-    /// a stand-in. That first build is right about both: the type recurs only
-    /// inside collections, whose size does not depend on what they hold.
-    fn build_rec(&mut self, body: &TyTree, env: &mut Vec<*const TyDesc>) -> *const TyDesc {
-        let stand_in = self.tuple(&[]);
-        env.push(stand_in);
-        let first = self.build_in(body, env);
-        env.pop();
-
-        // SAFETY: `first` is a live descriptor of this arena, and a descriptor
-        // owns nothing, so a copy of its bits is a descriptor too.
-        self.rec_tydescs.push(Box::new(UnsafeCell::new(unsafe { std::ptr::read(first) })));
-        let cell = self.rec_tydescs.last().expect("just pushed").get();
-
-        env.push(cell as *const TyDesc);
-        let built = self.build_in(body, env);
-        env.pop();
-        // SAFETY: both are live descriptors of this arena, and nothing holds a
-        // reference to the cell, only pointers.
-        unsafe { std::ptr::copy_nonoverlapping(built, cell, 1) };
-        cell as *const TyDesc
+    fn intern(&mut self, tree: &TyTree) -> ShapeId {
+        let shape = match tree {
+            TyTree::Scalar(t) => Shape::Scalar(*t),
+            TyTree::Var(index) => Shape::Var(*index),
+            TyTree::Rec(body) => Shape::Rec(self.intern(body)),
+            TyTree::Tuple(fields) => Shape::Tuple(fields.iter().map(|f| self.intern(f)).collect()),
+            TyTree::Struct(fields) => Shape::Struct(fields.iter().map(|(n, f)| (n.as_str().into(), self.intern(f))).collect()),
+            TyTree::Enum(variants) => Shape::Enum(
+                variants.iter().map(|(n, p)| (n.as_str().into(), p.as_ref().map(|p| self.intern(p)))).collect(),
+            ),
+            TyTree::Atom(name) => Shape::Atom(name.as_str().into()),
+            TyTree::Term(name, payload) => Shape::Term(name.as_str().into(), self.intern(payload)),
+            TyTree::List(element) => Shape::List(self.intern(element)),
+            TyTree::Set(element) => Shape::Set(self.intern(element)),
+            TyTree::Map(key, value) => Shape::Map(self.intern(key), self.intern(value)),
+            TyTree::Tensor(element, rank) => Shape::Tensor(self.intern(element), *rank),
+            TyTree::Table(columns) => Shape::Table(columns.iter().map(|(n, c)| (n.as_str().into(), self.intern(c))).collect()),
+            TyTree::Option(inner) => Shape::Option(self.intern(inner)),
+            TyTree::Result(ok) => Shape::Result(self.intern(ok)),
+        };
+        self.builder.intern(shape)
     }
 }
 
@@ -433,36 +316,57 @@ impl TyArena {
 /// For the conformance tests that hold the descriptor builders to each other,
 /// since a value made with one is read with another. The error says where they
 /// first differ.
+///
+/// Pairs found alike are merged in a union-find and not looked at again, as
+/// in [`datalove_rtdt::tyenc::same_type`], so the walk is near linear in the
+/// two graphs. Each pair queued keeps the step to it from the pair that
+/// queued it, for the path an error names.
 pub fn layouts_agree(a: TyDescRef<'_>, b: TyDescRef<'_>) -> Result<(), String> {
-    agree_in(a, b, &mut Vec::new(), "root")
+    let mut sets = UnionFind::default();
+    let mut steps: Vec<(usize, String)> = vec![(usize::MAX, "root".to_string())];
+    let mut work = vec![(a, b, 0usize)];
+    while let Some((x, y, at)) = work.pop() {
+        let (rx, ry) = (sets.find_ptr(x.as_ptr()), sets.find_ptr(y.as_ptr()));
+        if rx == ry {
+            continue;
+        }
+        let parts = agree_node(x, y).map_err(|what| format!("{}: {what}", path(&steps, at)))?;
+        sets.union(rx, ry);
+        for (step, px, py) in parts {
+            steps.push((at, step));
+            work.push((px, py, steps.len() - 1));
+        }
+    }
+    Ok(())
 }
 
-fn agree_in(a: TyDescRef<'_>, b: TyDescRef<'_>, assumed: &mut Vec<(usize, usize)>, path: &str) -> Result<(), String> {
-    if std::ptr::eq(a.as_ptr(), b.as_ptr()) {
-        return Ok(());
+fn path(steps: &[(usize, String)], mut at: usize) -> String {
+    let mut parts = Vec::new();
+    while at != usize::MAX {
+        parts.push(steps[at].1.as_str());
+        at = steps[at].0;
     }
-    let pair = (a.as_ptr() as usize, b.as_ptr() as usize);
-    if assumed.contains(&pair) {
-        return Ok(());
-    }
+    parts.reverse();
+    parts.concat()
+}
+
+type AgreeParts<'a> = Vec<(String, TyDescRef<'a>, TyDescRef<'a>)>;
+
+/// Check one pair of nodes, and give the pairs of their parts, each with the
+/// step to it.
+fn agree_node<'a>(a: TyDescRef<'a>, b: TyDescRef<'a>) -> Result<AgreeParts<'a>, String> {
     let (da, db) = (a.as_ref(), b.as_ref());
-    let head = |what: &str, x: &dyn std::fmt::Debug, y: &dyn std::fmt::Debug| {
-        format!("{path}: {what} {x:?} against {y:?}")
-    };
     if da.type_tag != db.type_tag {
-        return Err(head("tag", &da.type_tag, &db.type_tag));
+        return Err(format!("tag {:?} against {:?}", da.type_tag, db.type_tag));
     }
     if (da.size, da.align, da.flags) != (db.size, db.align, db.flags) {
-        return Err(head("size, align and flags", &(da.size, da.align, da.flags), &(db.size, db.align, db.flags)));
+        return Err(format!(
+            "size, align and flags {:?} against {:?}",
+            (da.size, da.align, da.flags), (db.size, db.align, db.flags),
+        ));
     }
-    assumed.push(pair);
-    let result = agree_parts(a, b, assumed, path);
-    assumed.pop();
-    result
-}
-
-fn agree_parts(a: TyDescRef<'_>, b: TyDescRef<'_>, assumed: &mut Vec<(usize, usize)>, path: &str) -> Result<(), String> {
-    let mismatch = |what: &str| Err(format!("{path}: {what} differ"));
+    let mismatch = |what: &str| Err(format!("{what} differ"));
+    let mut parts = Vec::new();
     match a.type_tag() {
         TyTag::Tuple => {
             let (fa, fb): (Vec<_>, Vec<_>) = (a.iter_tuple_fields().collect(), b.iter_tuple_fields().collect());
@@ -473,9 +377,8 @@ fn agree_parts(a: TyDescRef<'_>, b: TyDescRef<'_>, assumed: &mut Vec<(usize, usi
                 if x.offset() != y.offset() {
                     return mismatch(&format!("offsets of field {i}"));
                 }
-                agree_in(x.tydesc(), y.tydesc(), assumed, &format!("{path}.{i}"))?;
+                parts.push((format!(".{i}"), x.tydesc(), y.tydesc()));
             }
-            Ok(())
         }
         TyTag::Struct => {
             let (fa, fb): (Vec<_>, Vec<_>) = (a.iter_struct_fields().collect(), b.iter_struct_fields().collect());
@@ -486,9 +389,8 @@ fn agree_parts(a: TyDescRef<'_>, b: TyDescRef<'_>, assumed: &mut Vec<(usize, usi
                 if x.name() != y.name() || x.offset() != y.offset() {
                     return mismatch(&format!("fields {} and {}", x.name(), y.name()));
                 }
-                agree_in(x.tydesc(), y.tydesc(), assumed, &format!("{path}.{}", x.name()))?;
+                parts.push((format!(".{}", x.name()), x.tydesc(), y.tydesc()));
             }
-            Ok(())
         }
         TyTag::Enum => {
             let (va, vb): (Vec<_>, Vec<_>) = (a.iter_enum_variants().collect(), b.iter_enum_variants().collect());
@@ -501,38 +403,41 @@ fn agree_parts(a: TyDescRef<'_>, b: TyDescRef<'_>, assumed: &mut Vec<(usize, usi
                 }
                 match (x.payload(), y.payload()) {
                     (None, None) => {}
-                    (Some(px), Some(py)) => agree_in(px, py, assumed, &format!("{path}.{}", x.name()))?,
+                    (Some(px), Some(py)) => parts.push((format!(".{}", x.name()), px, py)),
                     _ => return mismatch(&format!("payloads of {}", x.name())),
                 }
             }
-            Ok(())
         }
-        TyTag::Atom => if a.atom_info().0 == b.atom_info().0 { Ok(()) } else { mismatch("atom names") },
+        TyTag::Atom => {
+            if a.atom_info().0 != b.atom_info().0 {
+                return mismatch("atom names");
+            }
+        }
         TyTag::Term => {
             if a.term_info().0 != b.term_info().0 {
                 return mismatch("term names");
             }
-            agree_in(a.term_info().1, b.term_info().1, assumed, &format!("{path}.term"))
+            parts.push((".term".to_string(), a.term_info().1, b.term_info().1));
         }
-        TyTag::List => agree_in(a.list_element_ty(), b.list_element_ty(), assumed, &format!("{path}[]")),
+        TyTag::List => parts.push(("[]".to_string(), a.list_element_ty(), b.list_element_ty())),
         TyTag::Set => {
             if (a.set_leaf_layout(), a.set_internal_layout()) != (b.set_leaf_layout(), b.set_internal_layout()) {
                 return mismatch("set node layouts");
             }
-            agree_in(a.set_element_ty(), b.set_element_ty(), assumed, &format!("{path}#{{}}"))
+            parts.push(("#{}".to_string(), a.set_element_ty(), b.set_element_ty()));
         }
         TyTag::Map => {
             if (a.map_leaf_layout(), a.map_internal_layout()) != (b.map_leaf_layout(), b.map_internal_layout()) {
                 return mismatch("map node layouts");
             }
-            agree_in(a.map_key_ty(), b.map_key_ty(), assumed, &format!("{path}.key"))?;
-            agree_in(a.map_value_ty(), b.map_value_ty(), assumed, &format!("{path}.value"))
+            parts.push((".key".to_string(), a.map_key_ty(), b.map_key_ty()));
+            parts.push((".value".to_string(), a.map_value_ty(), b.map_value_ty()));
         }
         TyTag::Tensor => {
             if a.tensor_rank() != b.tensor_rank() {
                 return mismatch("tensor ranks");
             }
-            agree_in(a.tensor_element_ty(), b.tensor_element_ty(), assumed, &format!("{path}[||]"))
+            parts.push(("[||]".to_string(), a.tensor_element_ty(), b.tensor_element_ty()));
         }
         TyTag::Table => {
             let (ca, cb): (Vec<_>, Vec<_>) = (a.table_column_tydescs().collect(), b.table_column_tydescs().collect());
@@ -543,14 +448,14 @@ fn agree_parts(a: TyDescRef<'_>, b: TyDescRef<'_>, assumed: &mut Vec<(usize, usi
                 if x.name() != y.name() {
                     return mismatch("column names");
                 }
-                agree_in(x.tydesc(), y.tydesc(), assumed, &format!("{path}.{}", x.name()))?;
+                parts.push((format!(".{}", x.name()), x.tydesc(), y.tydesc()));
             }
-            Ok(())
         }
-        TyTag::Option => agree_in(a.option_inner_ty(), b.option_inner_ty(), assumed, &format!("{path}?")),
-        TyTag::Result => agree_in(a.result_ok_ty(), b.result_ok_ty(), assumed, &format!("{path}!")),
-        _ => Ok(()),
+        TyTag::Option => parts.push(("?".to_string(), a.option_inner_ty(), b.option_inner_ty())),
+        TyTag::Result => parts.push(("!".to_string(), a.result_ok_ty(), b.result_ok_ty())),
+        _ => {}
     }
+    Ok(parts)
 }
 
 #[cfg(test)]

@@ -149,11 +149,15 @@ unfolded at its head, and at the head of what a `Ref` points at. So anything
 that takes a value apart by its type finds the parts without unfolding, in
 lowering and in every backend. A `Rec` is left only where it recurs, inside a
 collection, which is where a backend meets it: as the element type of a
-descriptor it builds. The descriptor builders (`IrTyDescTable`, the
-Cranelift emitter, C AOT, datalit's `TyDescTable` and the binary decoder's
-`TyArena`) each tie the knot their own way; see
-`botdocs/plan-recursive-types.md`. Those that build in memory, and the
-runtime's template instantiation, make each kind of descriptor with
+descriptor it builds. The in-memory builders (`IrTyDescTable`, datalit's
+`TyDescTable` and the binary decoder's `TyArena`) write a type into an
+`rtdt::shapes::TyBuilder` part by part, each part named by the id of an equal
+one, and the builder makes the descriptors and ties the knot of each
+recursive type in one pass; see its module docs. That costs time linear in
+the type, however deep it is or however its recursive types nest. The
+Cranelift emitter and C AOT tie the knot their own way, keyed by whole
+`IrType`s; see `botdocs/plan-recursive-types.md`. The builder and the
+runtime's template instantiation make each kind of descriptor with
 `rtdt::build`, so its size, offsets and flags are worked out in one place. A constant's value is walked
 against its type, so the two constant writers unfold at each level.
 

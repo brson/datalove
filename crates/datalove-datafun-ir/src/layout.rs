@@ -14,7 +14,6 @@
 //! `layout_conformance_tests` checks the walk against the descriptors' over a
 //! corpus of types.
 
-use rmx::prelude::*;
 use datalove_rtdt as rtdt;
 
 use rtdt::layout as rtl;
@@ -41,63 +40,98 @@ pub fn dynamic_layout() -> TypeLayout {
 /// to say, and the helpers below that give an offset within a type refuse a
 /// dynamic one rather than give an answer for the pointer.
 pub fn layout_of(ty: &IrType) -> TypeLayout {
-    if ty.is_dynamic() {
-        return dynamic_layout();
+    match walk(ty) {
+        Walked { dynamic: true, .. } => dynamic_layout(),
+        Walked { layout, .. } => layout.expect("a recursive type's use is inside a collection"),
     }
+}
+
+/// What one walk of a type finds: whether it is dynamic, and its layout if
+/// it is not and it has one of its own.
+struct Walked {
+    dynamic: bool,
+    /// None for a dynamic type, and for a recursive type's use and what
+    /// holds one up to the collection it is inside, whose layout does not
+    /// depend on it.
+    layout: Option<TypeLayout>,
+}
+
+/// Find a type's layout and whether it is dynamic in one walk, so that the
+/// work is linear in the type: asking `is_dynamic` at each part would walk
+/// what is below it again.
+fn walk(ty: &IrType) -> Walked {
+    let fixed = |layout: TypeLayout| Walked { dynamic: false, layout: Some(layout) };
+    // A container's layout is its header's, whatever it holds; it is dynamic
+    // if what it holds is.
+    let container = |layout: TypeLayout, parts: &mut dyn Iterator<Item = &IrType>| Walked {
+        dynamic: parts.fold(false, |d, p| walk(p).dynamic || d),
+        layout: Some(layout),
+    };
+    // A form laid out from its parts' layouts, by `f`, unless one is dynamic.
+    let composite = |parts: &mut dyn Iterator<Item = &IrType>, f: &dyn Fn(Vec<TypeLayout>) -> TypeLayout| {
+        let walked: Vec<Walked> = parts.map(walk).collect();
+        if walked.iter().any(|w| w.dynamic) {
+            return Walked { dynamic: true, layout: None };
+        }
+        // A part with no layout of its own is a recursive type's use, which
+        // leaves this without one too: it is inside a collection, which does
+        // not ask.
+        let layouts: Option<Vec<TypeLayout>> = walked.into_iter().map(|w| w.layout).collect();
+        Walked { dynamic: false, layout: layouts.map(f) }
+    };
     match ty {
-        IrType::Param(_) => unreachable!("a type parameter is dynamic"),
+        IrType::Param(_) => Walked { dynamic: true, layout: None },
+        IrType::RecVar(_) => Walked { dynamic: false, layout: None },
 
         // Zero-sized types.
-        IrType::Unit => TypeLayout { size: 0, align: 1 },
-        IrType::Atom(_) => TypeLayout { size: 0, align: 1 },
+        IrType::Unit | IrType::Atom(_) => fixed(TypeLayout { size: 0, align: 1 }),
 
         // Scalars.
-        IrType::Bool | IrType::U8 | IrType::I8 => TypeLayout { size: 1, align: 1 },
-        IrType::U16 | IrType::I16 => TypeLayout { size: 2, align: 2 },
-        IrType::U32 | IrType::I32 | IrType::F32 => TypeLayout { size: 4, align: 4 },
-        IrType::U64 | IrType::I64 | IrType::F64 => TypeLayout { size: 8, align: 8 },
-        IrType::Index | IrType::Offset => TypeLayout {
+        IrType::Bool | IrType::U8 | IrType::I8 => fixed(TypeLayout { size: 1, align: 1 }),
+        IrType::U16 | IrType::I16 => fixed(TypeLayout { size: 2, align: 2 }),
+        IrType::U32 | IrType::I32 | IrType::F32 => fixed(TypeLayout { size: 4, align: 4 }),
+        IrType::U64 | IrType::I64 | IrType::F64 => fixed(TypeLayout { size: 8, align: 8 }),
+        IrType::Index | IrType::Offset => fixed(TypeLayout {
             size: rtdt::INDEX_SIZE,
             align: rtdt::INDEX_ALIGN,
-        },
+        }),
 
         // Runtime structs with a fixed shape.
-        IrType::Int => struct_layout::<rtdt::Int>(),
-        IrType::String => struct_layout::<rtdt::String>(),
-        IrType::Data => struct_layout::<rtdt::Data>(),
-        IrType::Error => struct_layout::<rtdt::Error>(),
-        IrType::List(_) => struct_layout::<rtdt::List>(),
-        IrType::Set(_) => struct_layout::<rtdt::Set>(),
-        IrType::Map(_, _) => struct_layout::<rtdt::Map>(),
-        IrType::Tensor(_, _) => struct_layout::<rtdt::Tensor>(),
-        IrType::Table(_) => struct_layout::<rtdt::Table>(),
-        IrType::Cursor(CursorKind::Stride) => struct_layout::<rtdt::StrideCursor>(),
-        IrType::Cursor(CursorKind::Row) => struct_layout::<rtdt::RowCursor>(),
-        IrType::Cursor(CursorKind::Tree) => struct_layout::<rtdt::TreeCursor>(),
+        IrType::Int => fixed(struct_layout::<rtdt::Int>()),
+        IrType::String => fixed(struct_layout::<rtdt::String>()),
+        IrType::Data => fixed(struct_layout::<rtdt::Data>()),
+        IrType::Error => fixed(struct_layout::<rtdt::Error>()),
+        IrType::List(e) => container(struct_layout::<rtdt::List>(), &mut std::iter::once(&**e)),
+        IrType::Set(e) => container(struct_layout::<rtdt::Set>(), &mut std::iter::once(&**e)),
+        IrType::Map(k, v) => container(struct_layout::<rtdt::Map>(), &mut [&**k, &**v].into_iter()),
+        IrType::Tensor(e, _) => container(struct_layout::<rtdt::Tensor>(), &mut std::iter::once(&**e)),
+        IrType::Table(columns) => container(struct_layout::<rtdt::Table>(), &mut columns.iter().map(|(_, c)| &**c)),
+        IrType::Cursor(CursorKind::Stride) => fixed(struct_layout::<rtdt::StrideCursor>()),
+        IrType::Cursor(CursorKind::Row) => fixed(struct_layout::<rtdt::RowCursor>()),
+        IrType::Cursor(CursorKind::Tree) => fixed(struct_layout::<rtdt::TreeCursor>()),
 
-        // A reference is a pointer to the referent.
-        IrType::Ref(_) => TypeLayout {
-            size: std::mem::size_of::<*const u8>() as u32,
-            align: std::mem::align_of::<*const u8>() as u32,
-        },
+        // A reference is a pointer to the referent, and dynamic if it is.
+        IrType::Ref(inner) => Walked { dynamic: walk(inner).dynamic, layout: Some(dynamic_layout()) },
 
         // Composites.
-        IrType::Tuple(fields) => aggregate_layout(fields),
-        IrType::Struct(fields) => {
-            let field_types: Vec<IrType> = fields.iter().map(|(_, ty)| ty.C()).collect();
-            aggregate_layout(&field_types)
-        }
+        IrType::Tuple(fields) => composite(&mut fields.iter(), &|ls| rtl::sequence_layout(ls.into_iter(), |_| ())),
+        IrType::Struct(fields) => composite(
+            &mut fields.iter().map(|(_, f)| f),
+            &|ls| rtl::sequence_layout(ls.into_iter(), |_| ()),
+        ),
         // A term is transparent over its payload.
-        IrType::Term(_, payload) => layout_of(payload),
-        IrType::Enum(variants) => enum_layout(variants),
-        IrType::Option(inner) => option_layout(inner),
-        IrType::Result(ok_ty) => result_layout(ok_ty),
+        IrType::Term(_, payload) => walk(payload),
+        IrType::Enum(variants) => composite(
+            &mut variants.iter().filter_map(|(_, p)| p.as_ref()),
+            &|ls| rtl::enum_layout_of(ls.into_iter()).layout,
+        ),
+        IrType::Option(inner) => composite(&mut std::iter::once(&**inner), &|ls| rtl::option_layout_of(ls[0]).layout),
+        IrType::Result(ok) => composite(&mut std::iter::once(&**ok), &|ls| rtl::result_layout_of(ls[0]).layout),
 
         // A recursive type is laid out as its body. The body refers to the
         // whole only inside collections, whose layouts do not depend on what
-        // they hold, so the walk never reaches a use.
-        IrType::Rec(body) => layout_of(body),
-        IrType::RecVar(_) => unreachable!("a recursive type's use is inside a collection"),
+        // they hold, so the walk never needs a use's layout.
+        IrType::Rec(body) => walk(body),
     }
 }
 
@@ -184,6 +218,7 @@ pub fn result_layout(ok_ty: &IrType) -> TypeLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rmx::prelude::*;
 
     /// A container's layout does not depend on its element type.
     ///

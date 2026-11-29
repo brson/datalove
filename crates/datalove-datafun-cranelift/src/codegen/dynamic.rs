@@ -269,8 +269,8 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
     /// The descriptor table entry for dynamic type `ty`.
     pub(super) fn table_entry(&self, ty: &IrType) -> Result<cl_ir::Value, CraneliftError> {
-        match self.func_ctx.descriptor_table.iter().position(|t| t == ty) {
-            Some(i) => self.table_values.get(i).copied().ok_or_else(|| CraneliftError::Codegen(
+        match self.table_index.entry(ty) {
+            Some(i) => self.table_values.get(i as usize).copied().ok_or_else(|| CraneliftError::Codegen(
                 format!("descriptor table entry {i} read before the table was filled"))),
             None => Err(CraneliftError::Codegen(format!("{ty} is not in the descriptor table"))),
         }

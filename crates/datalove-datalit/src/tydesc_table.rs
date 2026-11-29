@@ -5,128 +5,39 @@
 //! by the runtime to understand the layout and structure of values.
 
 use rmx::prelude::*;
+use std::rc::Rc;
+
 use bct::lookup::LookupMap;
 use crate::tycheck::*;
 use datalove_rtdt as rtdt;
+use rtdt::shapes::{Shape, ShapeId};
 
 /// Table of type descriptors with deduplication.
 ///
 /// TyDescs contain raw pointers to each other, so must outlive all value access.
+/// They are made by an [`rtdt::shapes::TyBuilder`], which a type is written
+/// into part by part, so that making one costs its size whatever its depth.
 pub struct TyDescTable<'db> {
     db: &'db dyn crate::Db,
-    /// Deduplication map: Type → TyDesc pointer.
-    cache: bct::lookup::LookupMap<Type<'db>, *const rtdt::TyDesc>,
-    /// Runtime-constructed Option cache: inner_tydesc → Option<T> tydesc.
-    runtime_option_cache: LookupMap<*const rtdt::TyDesc, *const rtdt::TyDesc>,
-    /// Runtime-constructed Result cache: inner_tydesc → Result<T> tydesc.
-    runtime_result_cache: LookupMap<*const rtdt::TyDesc, *const rtdt::TyDesc>,
-    /// Runtime-constructed List cache: element_tydesc → List<T> tydesc.
-    runtime_list_cache: LookupMap<*const rtdt::TyDesc, *const rtdt::TyDesc>,
-    /// Runtime-constructed Map cache: (key_tydesc, value_tydesc) → Map<K, V> tydesc.
-    runtime_map_cache: LookupMap<(*const rtdt::TyDesc, *const rtdt::TyDesc), *const rtdt::TyDesc>,
-    /// Runtime-constructed Set cache: element_tydesc → Set<T> tydesc.
-    runtime_set_cache: LookupMap<*const rtdt::TyDesc, *const rtdt::TyDesc>,
-    /// Storage for TyDesc allocations.
-    tydescs: Vec<Box<rtdt::TyDesc>>,
-    /// Storage for the descriptors of recursive types, which are written
-    /// after what points to them is made; see `create_rec`.
-    rec_tydescs: Vec<Box<std::cell::UnsafeCell<rtdt::TyDesc>>>,
-    /// The recursive types whose descriptors are being made, outermost
-    /// first.
-    recs_in_progress: Vec<Type<'db>>,
-    /// Storage for flexible array members.
-    tuple_fields: Vec<Vec<rtdt::TyInfoTupleField>>,
-    struct_fields: Vec<Vec<rtdt::TyInfoStructField>>,
-    enum_variants: Vec<Vec<rtdt::TyInfoEnumVariant>>,
-    table_columns: Vec<Vec<rtdt::TyInfoTableColumn>>,
+    /// Each whole type asked for, to its descriptor: one lookup for a type
+    /// asked for again.
+    cache: LookupMap<Type<'db>, *const rtdt::TyDesc>,
+    builder: rtdt::shapes::TyBuilder,
 }
 
 impl<'db> TyDescTable<'db> {
     pub fn new(db: &'db dyn crate::Db) -> Self {
-        Self {
-            db,
-            cache: bct::lookup::LookupMap::new(),
-            runtime_option_cache: LookupMap::default(),
-            runtime_result_cache: LookupMap::default(),
-            runtime_list_cache: LookupMap::default(),
-            runtime_map_cache: LookupMap::default(),
-            runtime_set_cache: LookupMap::default(),
-            tydescs: Vec::new(),
-            rec_tydescs: Vec::new(),
-            recs_in_progress: Vec::new(),
-            tuple_fields: Vec::new(),
-            struct_fields: Vec::new(),
-            enum_variants: Vec::new(),
-            table_columns: Vec::new(),
-        }
+        Self { db, cache: LookupMap::new(), builder: rtdt::shapes::TyBuilder::new() }
     }
 
-    /// Get or create a TyDesc for the given type.
-    /// Keep a descriptor, filling in its flags first: the descriptors it points
-    /// to are made before it is.
-    fn keep(&mut self, mut tydesc: Box<rtdt::TyDesc>) {
-        tydesc.flags = tydesc.computed_flags();
-        self.tydescs.push(tydesc);
-    }
-
+    /// Get or create a TyDesc for the given type, which must be closed.
     pub fn get_or_create(&mut self, ty: &Type<'db>) -> *const rtdt::TyDesc {
         if let Some(&ptr) = self.cache.get(ty) {
             return ptr;
         }
-        if let Type::Rec(rec) = ty {
-            return self.create_rec(ty, rec);
-        }
-
-        let tydesc = self.create_tydesc(ty);
-        self.keep(tydesc);
-        let ptr = &**self.tydescs.last().X() as *const rtdt::TyDesc;
+        let id = self.intern(ty);
+        let ptr = self.builder.desc(id);
         self.cache.insert(ty.C(), ptr);
-        ptr
-    }
-
-    /// The descriptor of a recursive type, which the body's descriptors point
-    /// back to.
-    ///
-    /// A `rec` type and its unfolding have one layout, so the type's
-    /// descriptor is a copy of its unfolding's. It is filed before the
-    /// unfolding is made, for the uses of the type in it to find, and written
-    /// after. In between, what is made may read it: an option of the type
-    /// reads its size and whether it is plain, and a map of it its size to lay
-    /// out its nodes. So it stands as the unfolding made once already, in a
-    /// table of its own where the type is a stand-in. That copy is right
-    /// about everything read of it here: the type recurs only inside
-    /// collections, whose sizes do not depend on what they hold.
-    fn create_rec(&mut self, ty: &Type<'db>, rec: &TypeRec<'db>) -> *const rtdt::TyDesc {
-        let unfolded = rec.unfold();
-
-        let mut scratch = TyDescTable::new(self.db);
-        let stand_in = scratch.get_or_create(&unit_type());
-        scratch.recs_in_progress = self.recs_in_progress.C();
-        scratch.recs_in_progress.push(ty.C());
-        for in_progress in &scratch.recs_in_progress {
-            scratch.cache.insert(in_progress.C(), stand_in);
-        }
-        let first = scratch.get_or_create(&unfolded);
-
-        // SAFETY: `first` is a live descriptor of `scratch`, and a descriptor
-        // owns nothing, so a copy of its bits is a descriptor too.
-        let cell = Box::new(std::cell::UnsafeCell::new(unsafe { std::ptr::read(first) }));
-        self.rec_tydescs.push(cell);
-        // Taken from the box where it is kept: moving a box asserts it is the
-        // only way to what it holds, so a pointer taken before the move would
-        // be invalidated by it, and the write through it below with it.
-        let ptr = self.rec_tydescs.last().expect("just pushed").get();
-        self.cache.insert(ty.C(), ptr as *const rtdt::TyDesc);
-
-        self.recs_in_progress.push(ty.C());
-        let body = self.get_or_create(&unfolded);
-        self.recs_in_progress.pop();
-        // SAFETY: both are live descriptors, and nothing holds a reference to
-        // the one written, only pointers.
-        unsafe { std::ptr::copy_nonoverlapping(body, ptr, 1) };
-
-        // The copy pointed into `scratch`, which can go now that it does not.
-        drop(scratch);
         ptr
     }
 
@@ -136,10 +47,64 @@ impl<'db> TyDescTable<'db> {
         unsafe { rtdt::TyDescRef::from_ptr(ptr) }
     }
 
-    /// Keep a descriptor made by `rtdt::build` and return where it is.
-    fn kept(&mut self, tydesc: rtdt::TyDesc) -> *const rtdt::TyDesc {
-        self.keep(Box::new(tydesc));
-        &**self.tydescs.last().X() as *const rtdt::TyDesc
+    /// Write a type into the builder, part by part.
+    fn intern(&mut self, ty: &Type<'db>) -> ShapeId {
+        let db = self.db;
+        let name = |n: &bct::text::InternedText<'db>| -> Rc<str> { n.as_str(db).into() };
+        let scalar = Shape::Scalar;
+        let shape = match ty {
+            Type::Var(name) => unreachable!(
+                "type parameter {name:?} reached tydesc construction; \
+                 a generic's descriptors are built at run time",
+            ),
+            Type::Rec(rec) => Shape::Rec(self.intern(&rec.body)),
+            Type::RecVar(index) => Shape::Var(*index),
+            Type::Bool => scalar(rtdt::TyTag::Bool),
+            Type::U8 => scalar(rtdt::TyTag::U8),
+            Type::I8 => scalar(rtdt::TyTag::I8),
+            Type::U16 => scalar(rtdt::TyTag::U16),
+            Type::I16 => scalar(rtdt::TyTag::I16),
+            Type::U32 => scalar(rtdt::TyTag::U32),
+            Type::I32 => scalar(rtdt::TyTag::I32),
+            Type::U64 => scalar(rtdt::TyTag::U64),
+            Type::I64 => scalar(rtdt::TyTag::I64),
+            Type::Index => scalar(rtdt::TyTag::Index),
+            Type::Offset => scalar(rtdt::TyTag::Offset),
+            Type::F32 => scalar(rtdt::TyTag::F32),
+            Type::F64 => scalar(rtdt::TyTag::F64),
+            Type::Int => scalar(rtdt::TyTag::Int),
+            Type::String => scalar(rtdt::TyTag::String),
+            Type::Data => scalar(rtdt::TyTag::Data),
+            Type::Error => scalar(rtdt::TyTag::Error),
+            Type::AnonTuple(t) => Shape::Tuple(t.fields.iter().map(|f| self.intern(f)).collect()),
+            Type::AnonStruct(s) => Shape::Struct(s.fields.iter().map(|f| (name(&f.name), self.intern(&f.ty))).collect()),
+            Type::List(l) => Shape::List(self.intern(&l.element_type)),
+            Type::Set(s) => Shape::Set(self.intern(&s.element_type)),
+            Type::Map(m) => Shape::Map(self.intern(&m.key_type), self.intern(&m.value_type)),
+            Type::Option(o) => Shape::Option(self.intern(&o.inner_type)),
+            Type::Result(r) => Shape::Result(self.intern(&r.inner_type)),
+            Type::Tensor(t) => Shape::Tensor(self.intern(&t.element_type), t.rank),
+            Type::Table(t) => Shape::Table(t.columns.iter().map(|c| (name(&c.name), self.intern(&c.ty))).collect()),
+            Type::Atom(a) => Shape::Atom(name(&a.name)),
+            Type::Term(t) => Shape::Term(name(&t.name), self.intern(&t.payload)),
+            // The variants are in name order, as the type holds them, so a
+            // variant's discriminant is its place in that order.
+            Type::Enum(e) => Shape::Enum(
+                e.variants.iter().map(|v| (name(&v.name), v.payload.as_ref().map(|p| self.intern(p)))).collect(),
+            ),
+        };
+        self.builder.intern(shape)
+    }
+
+    /// The descriptor of a shape whose parts are descriptors made already.
+    fn from_descs(&mut self, shape: impl FnOnce(&mut Self) -> Shape) -> *const rtdt::TyDesc {
+        let shape = shape(self);
+        let id = self.builder.intern(shape);
+        self.builder.desc(id)
+    }
+
+    fn desc_part(&mut self, td: *const rtdt::TyDesc) -> ShapeId {
+        self.builder.intern(Shape::Desc(td))
     }
 
     /// Create a tuple type descriptor from raw element type descriptors.
@@ -147,10 +112,7 @@ impl<'db> TyDescTable<'db> {
     /// This is used when building tuples from datafun expressions where we
     /// already have the runtime type descriptors for each element.
     pub fn get_or_create_tuple(&mut self, element_tydescs: &[*const rtdt::TyDesc]) -> *const rtdt::TyDesc {
-        self.tuple_fields.push(element_tydescs.iter().map(|&t| rtdt::build::tuple_field(t)).collect());
-        // SAFETY: the elements' descriptors are made, and the array is kept.
-        let desc = unsafe { rtdt::build::tuple(self.tuple_fields.last_mut().X()) };
-        self.kept(desc)
+        self.from_descs(|t| Shape::Tuple(element_tydescs.iter().map(|&e| t.desc_part(e)).collect()))
     }
 
     /// Create a struct type descriptor from field names and type descriptors.
@@ -163,111 +125,16 @@ impl<'db> TyDescTable<'db> {
         field_names_and_tydescs: &[(bct::text::InternedText<'db>, *const rtdt::TyDesc)],
     ) -> *const rtdt::TyDesc {
         let db = self.db;
-        self.struct_fields.push(field_names_and_tydescs.iter()
-            .map(|(name, tydesc)| rtdt::build::struct_field(name.as_str(db), *tydesc))
-            .collect());
-        // SAFETY: the fields' descriptors are made, the array is kept, and the
-        // names are the database's.
-        let desc = unsafe { rtdt::build::struct_(self.struct_fields.last_mut().X()) };
-        self.kept(desc)
-    }
-
-    /// Create a new TyDesc for the given type.
-    fn create_tydesc(&mut self, ty: &Type<'db>) -> Box<rtdt::TyDesc> {
-        use rtdt::build;
-        let scalar = |tag| Box::new(build::scalar(tag));
-        let db = self.db;
-        // SAFETY, for each constructor: the parts are made before what holds
-        // them, the arrays are kept by the table, and the names are the
-        // database's.
-        unsafe {
-            match ty {
-                Type::Var(name) => unreachable!(
-                    "type parameter {name:?} reached tydesc construction; \
-                     a generic's descriptors are built at run time",
-                ),
-                Type::Rec(_) => unreachable!("a recursive type's descriptor is made by create_rec"),
-                Type::RecVar(index) => unreachable!(
-                    "rec index {index} reached tydesc construction; a type taken out of a rec body is unfolded",
-                ),
-                Type::Bool => scalar(rtdt::TyTag::Bool),
-                Type::U8 => scalar(rtdt::TyTag::U8),
-                Type::I8 => scalar(rtdt::TyTag::I8),
-                Type::U16 => scalar(rtdt::TyTag::U16),
-                Type::I16 => scalar(rtdt::TyTag::I16),
-                Type::U32 => scalar(rtdt::TyTag::U32),
-                Type::I32 => scalar(rtdt::TyTag::I32),
-                Type::U64 => scalar(rtdt::TyTag::U64),
-                Type::I64 => scalar(rtdt::TyTag::I64),
-                Type::Index => scalar(rtdt::TyTag::Index),
-                Type::Offset => scalar(rtdt::TyTag::Offset),
-                Type::F32 => scalar(rtdt::TyTag::F32),
-                Type::F64 => scalar(rtdt::TyTag::F64),
-                Type::Int => scalar(rtdt::TyTag::Int),
-                Type::String => scalar(rtdt::TyTag::String),
-                Type::Data => scalar(rtdt::TyTag::Data),
-                Type::Error => scalar(rtdt::TyTag::Error),
-                Type::AnonTuple(t) => {
-                    let info = t.fields.iter().map(|f| build::tuple_field(self.get_or_create(f))).collect();
-                    self.tuple_fields.push(info);
-                    Box::new(build::tuple(self.tuple_fields.last_mut().X()))
-                }
-                Type::AnonStruct(s) => {
-                    let info = s.fields.iter()
-                        .map(|f| build::struct_field(f.name.as_str(db), self.get_or_create(&f.ty)))
-                        .collect();
-                    self.struct_fields.push(info);
-                    Box::new(build::struct_(self.struct_fields.last_mut().X()))
-                }
-                Type::List(l) => Box::new(build::list(self.get_or_create(&l.element_type))),
-                Type::Set(s) => Box::new(build::set(self.get_or_create(&s.element_type))),
-                Type::Map(m) => {
-                    let key = self.get_or_create(&m.key_type);
-                    let value = self.get_or_create(&m.value_type);
-                    Box::new(build::map(key, value))
-                }
-                Type::Option(o) => Box::new(build::option(self.get_or_create(&o.inner_type))),
-                Type::Result(r) => Box::new(build::result(self.get_or_create(&r.inner_type))),
-                Type::Tensor(t) => Box::new(build::tensor(self.get_or_create(&t.element_type), t.rank)),
-                Type::Table(t) => {
-                    let info = t.columns.iter()
-                        .map(|c| build::table_column(c.name.as_str(db), self.get_or_create(&c.ty)))
-                        .collect();
-                    self.table_columns.push(info);
-                    Box::new(build::table(self.table_columns.last().X()))
-                }
-                Type::Atom(a) => Box::new(build::atom(a.name.as_str(db))),
-                Type::Term(t) => {
-                    let payload = self.get_or_create(&t.payload);
-                    Box::new(build::term(t.name.as_str(db), payload))
-                }
-                // The variants are in name order, as the type holds them, so a
-                // variant's discriminant is its place in that order.
-                Type::Enum(e) => {
-                    let info = e.variants.iter()
-                        .map(|v| {
-                            let payload = v.payload.as_ref().map_or(std::ptr::null(), |p| self.get_or_create(p));
-                            build::enum_variant(v.name.as_str(db), payload)
-                        })
-                        .collect();
-                    self.enum_variants.push(info);
-                    Box::new(build::enum_(self.enum_variants.last_mut().X()))
-                }
-            }
-        }
+        self.from_descs(|t| Shape::Struct(
+            field_names_and_tydescs.iter().map(|(name, td)| (name.as_str(db).into(), t.desc_part(*td))).collect(),
+        ))
     }
 
     /// Create TyDesc for Option<T> from an existing inner tydesc pointer.
     ///
     /// This is useful for runtime construction of Option types without going through salsa.
     pub fn create_option_from_inner_tydesc(&mut self, inner_tydesc: *const rtdt::TyDesc) -> *const rtdt::TyDesc {
-        if let Some(&cached) = self.runtime_option_cache.get(&inner_tydesc) {
-            return cached;
-        }
-        // SAFETY: the caller's inner descriptor is made.
-        let ptr = self.kept(unsafe { rtdt::build::option(inner_tydesc) });
-        self.runtime_option_cache.insert(inner_tydesc, ptr);
-        ptr
+        self.from_descs(|t| Shape::Option(t.desc_part(inner_tydesc)))
     }
 
     /// Create TyDesc for Option<T> from an existing inner tydesc, returning a safe TyDescRef.
@@ -281,13 +148,7 @@ impl<'db> TyDescTable<'db> {
     ///
     /// This is useful for runtime construction of Result types without going through salsa.
     pub fn create_result_from_inner_tydesc(&mut self, inner_tydesc: *const rtdt::TyDesc) -> *const rtdt::TyDesc {
-        if let Some(&cached) = self.runtime_result_cache.get(&inner_tydesc) {
-            return cached;
-        }
-        // SAFETY: the caller's inner descriptor is made.
-        let ptr = self.kept(unsafe { rtdt::build::result(inner_tydesc) });
-        self.runtime_result_cache.insert(inner_tydesc, ptr);
-        ptr
+        self.from_descs(|t| Shape::Result(t.desc_part(inner_tydesc)))
     }
 
     /// Create TyDesc for Result<T> from an existing inner tydesc, returning a safe TyDescRef.
@@ -302,12 +163,7 @@ impl<'db> TyDescTable<'db> {
     /// Used when building lists from datafun expressions where we already have
     /// the runtime type descriptor for the element type.
     pub fn create_list_from_element_tydesc(&mut self, element_tydesc: *const rtdt::TyDesc) -> *const rtdt::TyDesc {
-        if let Some(&cached) = self.runtime_list_cache.get(&element_tydesc) {
-            return cached;
-        }
-        let ptr = self.kept(rtdt::build::list(element_tydesc));
-        self.runtime_list_cache.insert(element_tydesc, ptr);
-        ptr
+        self.from_descs(|t| Shape::List(t.desc_part(element_tydesc)))
     }
 
     /// Create TyDesc for Map<K, V> from existing key and value tydescs.
@@ -319,14 +175,7 @@ impl<'db> TyDescTable<'db> {
         key_tydesc: *const rtdt::TyDesc,
         value_tydesc: *const rtdt::TyDesc,
     ) -> *const rtdt::TyDesc {
-        let cache_key = (key_tydesc, value_tydesc);
-        if let Some(&cached) = self.runtime_map_cache.get(&cache_key) {
-            return cached;
-        }
-        // SAFETY: the caller's key and value descriptors are made.
-        let ptr = self.kept(unsafe { rtdt::build::map(key_tydesc, value_tydesc) });
-        self.runtime_map_cache.insert(cache_key, ptr);
-        ptr
+        self.from_descs(|t| Shape::Map(t.desc_part(key_tydesc), t.desc_part(value_tydesc)))
     }
 
     /// Create TyDesc for Set<T> from an existing element tydesc.
@@ -334,13 +183,7 @@ impl<'db> TyDescTable<'db> {
     /// Used when building sets from datafun expressions where we already have
     /// the runtime type descriptor for the element type.
     pub fn create_set_from_element_tydesc(&mut self, element_tydesc: *const rtdt::TyDesc) -> *const rtdt::TyDesc {
-        if let Some(&cached) = self.runtime_set_cache.get(&element_tydesc) {
-            return cached;
-        }
-        // SAFETY: the caller's element descriptor is made.
-        let ptr = self.kept(unsafe { rtdt::build::set(element_tydesc) });
-        self.runtime_set_cache.insert(element_tydesc, ptr);
-        ptr
+        self.from_descs(|t| Shape::Set(t.desc_part(element_tydesc)))
     }
 }
 

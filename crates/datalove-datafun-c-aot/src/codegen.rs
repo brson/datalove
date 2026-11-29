@@ -13,6 +13,7 @@ use datalove_datafun_ir::{
 };
 
 use datalove_datafun_ir::frame_layout::FrameLayout;
+use datalove_datafun_ir::TableIndex;
 use crate::types::{self, CRepr};
 use crate::{CAotCompiler, CAotError};
 
@@ -61,7 +62,7 @@ pub fn emit_static_lifecycle(
         registry,
         uses_sret: false,
         const_scratch: 0,
-        table: Vec::new(),
+        table: TableIndex::default(),
         takes_shadow: false,
     };
 
@@ -150,7 +151,7 @@ pub fn emit_function(
         registry,
         uses_sret,
         const_scratch: 0,
-        table: func_ctx.descriptor_table.C(),
+        table: TableIndex::new(&func_ctx.descriptor_table),
         takes_shadow,
     };
 
@@ -215,12 +216,13 @@ fn emit_dynamic_prologue(
         }
         writeln!(out, "    }}").X();
     }
-    let places: Vec<(u32, usize)> = unit.value_types.iter().enumerate()
+    let index = TableIndex::new(table);
+    let places: Vec<(u32, u32)> = unit.value_types.iter().enumerate()
         .filter(|(_, ty)| FunctionCodegenContext::is_dynamic_value(ty))
-        .map(|(v, ty)| (layout.value_offset(v as u32), table.iter().position(|t| t == ty).expect("in the table")))
+        .map(|(v, ty)| (layout.value_offset(v as u32), index.entry(ty).expect("in the table")))
         .chain(unit.slot_types.iter().enumerate()
             .filter(|(_, ty)| FunctionCodegenContext::is_dynamic_value(ty))
-            .map(|(s, ty)| (layout.slot_offset(s as u32), table.iter().position(|t| t == ty).expect("in the table"))))
+            .map(|(s, ty)| (layout.slot_offset(s as u32), index.entry(ty).expect("in the table"))))
         .collect();
     if places.is_empty() {
         return false;
@@ -413,7 +415,7 @@ pub fn emit_script_body(
         registry,
         uses_sret: false,
         const_scratch: 0,
-        table: Vec::new(),
+        table: TableIndex::default(),
         takes_shadow: false,
     };
 
@@ -448,9 +450,9 @@ struct FunctionCodegenContext<'a> {
     /// into the list being built, and came out empty. The count makes each
     /// name its own.
     const_scratch: u32,
-    /// In a generic, the descriptor table: entry `i` is in the
-    /// local `__t{i}`, filled in the prologue.
-    table: Vec<IrType>,
+    /// In a generic, where each type is in the descriptor table: entry `i`
+    /// is in the local `__t{i}`, filled in the prologue.
+    table: TableIndex,
     /// Whether the function takes shadow stack space on entry, which every
     /// return gives back.
     takes_shadow: bool,
@@ -459,7 +461,7 @@ struct FunctionCodegenContext<'a> {
 impl<'a> FunctionCodegenContext<'a> {
     /// The local a dynamic type's descriptor is in.
     fn table_local(&self, ty: &IrType) -> String {
-        match self.table.iter().position(|t| t == ty) {
+        match self.table.entry(ty) {
             Some(i) => format!("__t{}", i),
             None => panic!("{ty} is not in the descriptor table of {}", self.unit.name),
         }

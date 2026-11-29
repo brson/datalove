@@ -1,9 +1,10 @@
 //! Making type descriptors: one constructor for each kind of type.
 //!
-//! Every descriptor builder -- datalit's `TyDescTable`, the interpreter's
-//! `IrTyDescTable`, the binary decoder's `TyArena`, and the runtime's template
-//! instantiation -- makes descriptors from these, so each kind is laid out in
-//! one place. A builder keeps what it makes wherever it keeps things, and
+//! Every in-memory descriptor builder makes descriptors from these: the
+//! shared [`crate::shapes::TyBuilder`], which datalit's `TyDescTable`, the
+//! interpreter's `IrTyDescTable` and the binary decoder's `TyArena` write
+//! types into, and the runtime's template instantiation. So each kind is laid
+//! out in one place. A builder keeps what it makes wherever it keeps things, and
 //! these only fill in a descriptor from its parts.
 //!
 //! A descriptor holds raw pointers: to the descriptors of its parts, to the

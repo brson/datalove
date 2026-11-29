@@ -168,8 +168,9 @@ In `datalove-datalit-bin`:
   second builds the value at its final sizes.
 - `TyArena` (`tybuild`) decodes types into descriptors,
   owning them and their names, and deduplicates them by encoding. It needs
-  no salsa database. It makes descriptors with `rtdt::build`, as the other
-  in-memory builders do, and
+  no salsa database. It makes descriptors with an `rtdt::shapes::TyBuilder`,
+  as the other in-memory builders do, so that decoding a type costs time
+  linear in its encoding however its recursive types nest, and
   `tybuild::layouts_agree` holds them to datalit's `TyDescTable` and the
   interpreter's `IrTyDescTable` in the tests.
 

@@ -432,6 +432,9 @@ through the runtime. What differed from the plan, or was found on the way:
   map of the type reads its size from while it is made. Nested binders pass
   the types in progress down to the scratch tables, which otherwise recursed
   without end. Each `rec` is made twice, and each nested one twice more.
+  Since replaced: `TyDescTable` now makes descriptors with
+  `rtdt::shapes::TyBuilder`, whose stand-in is the body laid out with what
+  collections hold left out, worked out once, so each `rec` is made once.
 - **Miri found a fault.** The descriptor's pointer was taken from its box
   before the box was moved into storage, and moving a box invalidates such a
   pointer, so the write through it and the box's free were undefined.

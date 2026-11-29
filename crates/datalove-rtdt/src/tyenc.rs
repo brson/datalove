@@ -14,8 +14,11 @@
 //! binder before it. A recursive type and any unfolding of it, at any depth,
 //! encode alike.
 
-use crate::ordered::{write_str, write_varint};
+use crate::bisim::{Graph, GraphPiece};
+use crate::ordered::write_varint;
 use crate::{TyDescRef, TyTag};
+
+pub use crate::bisim::same_type;
 
 /// The tag bytes of the type encoding.
 ///
@@ -59,14 +62,30 @@ pub mod tag {
 
 /// Append the encoding of a type.
 ///
+/// The descriptor's graph is numbered by bisimilarity class first, so that
+/// finding whether a type equals one of its ancestors is a lookup by class.
+/// The work is that of the classes, O(m log n) for a graph of n nodes and m
+/// parts, and then a step per byte written.
+///
 /// # Panics
 ///
 /// On a template's type parameter, which is never the type of a value.
 pub fn encode_type(td: TyDescRef<'_>, out: &mut Vec<u8>) {
-    let mut ancestors = Vec::new();
-    let tree = fold(td, &mut ancestors);
-    let mut binders = Vec::new();
-    write_tree(&tree, &mut binders, out);
+    let graph = Graph::new(td);
+    assert!(
+        graph.nodes.iter().all(|n| n.td.type_tag() != TyTag::Param),
+        "a template's parameter is not the type of a value",
+    );
+    let classes = graph.classes();
+    let mut fold = Fold {
+        graph: &graph,
+        classes: &classes,
+        on_path: vec![NOT_ON_PATH; graph.nodes.len()],
+        referred_to: Vec::new(),
+    };
+    let tree = fold.fold(0);
+    let mut binders = Binders { written: Vec::new(), before: vec![0] };
+    write_tree(&graph, &tree, &mut binders, out);
 }
 
 /// The encoding of a type.
@@ -84,88 +103,6 @@ pub fn cmp_types(a: TyDescRef<'_>, b: TyDescRef<'_>) -> std::cmp::Ordering {
     type_bytes(a).cmp(&type_bytes(b))
 }
 
-/// Whether two descriptors describe the same type: whether they unfold to the
-/// same tree.
-///
-/// Sizes and offsets are not compared, as they follow from the structure.
-pub fn same_type(a: TyDescRef<'_>, b: TyDescRef<'_>) -> bool {
-    same_in(a, b, &mut Vec::new())
-}
-
-fn same_in(a: TyDescRef<'_>, b: TyDescRef<'_>, assumed: &mut Vec<(usize, usize)>) -> bool {
-    if std::ptr::eq(a.as_ptr(), b.as_ptr()) {
-        return true;
-    }
-    if a.type_tag() != b.type_tag() {
-        return false;
-    }
-    // A pair met again inside its own comparison has matched on every step
-    // since, and from here would only go round again.
-    let pair = (a.as_ptr() as usize, b.as_ptr() as usize);
-    if assumed.contains(&pair) {
-        return true;
-    }
-    assumed.push(pair);
-    let same = same_parts(a, b, assumed);
-    assumed.pop();
-    same
-}
-
-fn same_parts(a: TyDescRef<'_>, b: TyDescRef<'_>, assumed: &mut Vec<(usize, usize)>) -> bool {
-    match a.type_tag() {
-        TyTag::Bool | TyTag::U8 | TyTag::I8 | TyTag::U16 | TyTag::I16 | TyTag::U32
-        | TyTag::I32 | TyTag::U64 | TyTag::I64 | TyTag::Index | TyTag::Offset | TyTag::F32
-        | TyTag::F64 | TyTag::Int | TyTag::String | TyTag::Data | TyTag::Error => true,
-        TyTag::Param => unreachable!("a template's parameter is not the type of a value"),
-        TyTag::Atom => a.atom_info().0 == b.atom_info().0,
-        TyTag::Term => {
-            let (name_a, payload_a) = a.term_info();
-            let (name_b, payload_b) = b.term_info();
-            name_a == name_b && same_in(payload_a, payload_b, assumed)
-        }
-        TyTag::Tuple => {
-            let (fa, fb) = (a.tuple_info(), b.tuple_info());
-            fa.num_fields() == fb.num_fields()
-                && a.iter_tuple_fields().zip(b.iter_tuple_fields())
-                    .all(|(x, y)| same_in(x.tydesc(), y.tydesc(), assumed))
-        }
-        TyTag::Struct => {
-            let (fa, fb) = (a.struct_info(), b.struct_info());
-            fa.num_fields() == fb.num_fields()
-                && a.iter_struct_fields().zip(b.iter_struct_fields())
-                    .all(|(x, y)| x.name() == y.name() && same_in(x.tydesc(), y.tydesc(), assumed))
-        }
-        TyTag::Enum => {
-            let (va, vb) = (sorted_variants(a), sorted_variants(b));
-            va.len() == vb.len()
-                && va.iter().zip(&vb).all(|((na, pa), (nb, pb))| {
-                    na == nb && match (pa, pb) {
-                        (None, None) => true,
-                        (Some(pa), Some(pb)) => same_in(*pa, *pb, assumed),
-                        _ => false,
-                    }
-                })
-        }
-        TyTag::Table => {
-            a.table_num_columns() == b.table_num_columns()
-                && a.table_column_tydescs().zip(b.table_column_tydescs())
-                    .all(|(x, y)| x.name() == y.name() && same_in(x.tydesc(), y.tydesc(), assumed))
-        }
-        TyTag::List => same_in(a.list_element_ty(), b.list_element_ty(), assumed),
-        TyTag::Set => same_in(a.set_element_ty(), b.set_element_ty(), assumed),
-        TyTag::Map => {
-            same_in(a.map_key_ty(), b.map_key_ty(), assumed)
-                && same_in(a.map_value_ty(), b.map_value_ty(), assumed)
-        }
-        TyTag::Tensor => {
-            a.tensor_rank() == b.tensor_rank()
-                && same_in(a.tensor_element_ty(), b.tensor_element_ty(), assumed)
-        }
-        TyTag::Option => same_in(a.option_inner_ty(), b.option_inner_ty(), assumed),
-        TyTag::Result => same_in(a.result_ok_ty(), b.result_ok_ty(), assumed),
-    }
-}
-
 /// An enum's variants in name order, the order the encoding writes them in.
 pub fn sorted_variants<'a>(td: TyDescRef<'a>) -> Vec<(&'a str, Option<TyDescRef<'a>>)> {
     let mut variants: Vec<_> = td.iter_enum_variants().map(|v| (v.name(), v.payload())).collect();
@@ -175,160 +112,87 @@ pub fn sorted_variants<'a>(td: TyDescRef<'a>) -> Vec<(&'a str, Option<TyDescRef<
 
 /// A type as it will be written, with its recursion folded.
 enum Folded {
-    Node { parts: Vec<Part>, referred_to: bool },
+    /// A node of the graph, and the trees of its parts in order.
+    Node { node: u32, parts: Vec<Folded>, referred_to: bool },
     /// A reference back to the ancestor at this depth.
     Back(usize),
 }
 
-enum Part {
-    Bytes(Vec<u8>),
-    Type(Folded),
+const NOT_ON_PATH: u32 = u32::MAX;
+
+struct Fold<'g, 'a> {
+    graph: &'g Graph<'a>,
+    classes: &'g [u32],
+    /// For each class, the depth of the ancestor of that class on the path
+    /// from the root, if there is one. There is at most one: had there been
+    /// two, the lower would have been folded into the upper.
+    on_path: Vec<u32>,
+    /// For each ancestor on the path, whether something below refers to it.
+    referred_to: Vec<bool>,
 }
 
-fn fold<'a>(td: TyDescRef<'a>, ancestors: &mut Vec<(TyDescRef<'a>, bool)>) -> Folded {
-    // At most one ancestor can be equal: had two been, the lower would have
-    // been found equal to the upper and folded already.
-    if let Some(depth) = ancestors.iter().position(|(a, _)| same_type(*a, td)) {
-        ancestors[depth].1 = true;
-        return Folded::Back(depth);
+impl Fold<'_, '_> {
+    fn fold(&mut self, node: u32) -> Folded {
+        let class = self.classes[node as usize] as usize;
+        let depth = self.on_path[class];
+        if depth != NOT_ON_PATH {
+            self.referred_to[depth as usize] = true;
+            return Folded::Back(depth as usize);
+        }
+        self.on_path[class] = self.referred_to.len() as u32;
+        self.referred_to.push(false);
+        let parts = self.graph.nodes[node as usize].pieces.iter()
+            .filter_map(|piece| match piece {
+                GraphPiece::Part(p) => Some(*p),
+                GraphPiece::Bytes(_) => None,
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|p| self.fold(p))
+            .collect();
+        let referred_to = self.referred_to.pop().expect("pushed above");
+        self.on_path[class] = NOT_ON_PATH;
+        Folded::Node { node, parts, referred_to }
     }
-    ancestors.push((td, false));
-    let mut parts = Vec::new();
-    let bytes = |parts: &mut Vec<Part>, f: &dyn Fn(&mut Vec<u8>)| {
-        let mut b = Vec::new();
-        f(&mut b);
-        parts.push(Part::Bytes(b));
-    };
-    let tag_byte = |t: u8| move |b: &mut Vec<u8>| b.push(t);
-    match td.type_tag() {
-        TyTag::Bool => bytes(&mut parts, &tag_byte(tag::BOOL)),
-        TyTag::U8 => bytes(&mut parts, &tag_byte(tag::U8)),
-        TyTag::I8 => bytes(&mut parts, &tag_byte(tag::I8)),
-        TyTag::U16 => bytes(&mut parts, &tag_byte(tag::U16)),
-        TyTag::I16 => bytes(&mut parts, &tag_byte(tag::I16)),
-        TyTag::U32 => bytes(&mut parts, &tag_byte(tag::U32)),
-        TyTag::I32 => bytes(&mut parts, &tag_byte(tag::I32)),
-        TyTag::U64 => bytes(&mut parts, &tag_byte(tag::U64)),
-        TyTag::I64 => bytes(&mut parts, &tag_byte(tag::I64)),
-        TyTag::Index => bytes(&mut parts, &tag_byte(tag::INDEX)),
-        TyTag::Offset => bytes(&mut parts, &tag_byte(tag::OFFSET)),
-        TyTag::F32 => bytes(&mut parts, &tag_byte(tag::F32)),
-        TyTag::F64 => bytes(&mut parts, &tag_byte(tag::F64)),
-        TyTag::Int => bytes(&mut parts, &tag_byte(tag::INT)),
-        TyTag::String => bytes(&mut parts, &tag_byte(tag::STRING)),
-        TyTag::Data => bytes(&mut parts, &tag_byte(tag::DATA)),
-        TyTag::Error => bytes(&mut parts, &tag_byte(tag::ERROR)),
-        TyTag::Param => unreachable!("a template's parameter is not the type of a value"),
-        TyTag::Atom => bytes(&mut parts, &|b| {
-            b.push(tag::ATOM);
-            write_str(b, td.atom_info().0);
-        }),
-        TyTag::Term => {
-            let (name, payload) = td.term_info();
-            bytes(&mut parts, &|b| {
-                b.push(tag::TERM);
-                write_str(b, name);
-            });
-            parts.push(Part::Type(fold(payload, ancestors)));
-        }
-        TyTag::Tuple => {
-            bytes(&mut parts, &|b| {
-                b.push(tag::TUPLE);
-                write_varint(b, td.tuple_info().num_fields() as u64);
-            });
-            for field in td.iter_tuple_fields() {
-                parts.push(Part::Type(fold(field.tydesc(), ancestors)));
-            }
-        }
-        TyTag::Struct => {
-            bytes(&mut parts, &|b| {
-                b.push(tag::STRUCT);
-                write_varint(b, td.struct_info().num_fields() as u64);
-            });
-            for field in td.iter_struct_fields() {
-                bytes(&mut parts, &|b| write_str(b, field.name()));
-                parts.push(Part::Type(fold(field.tydesc(), ancestors)));
-            }
-        }
-        TyTag::Enum => {
-            let variants = sorted_variants(td);
-            bytes(&mut parts, &|b| {
-                b.push(tag::ENUM);
-                write_varint(b, variants.len() as u64);
-            });
-            for (name, payload) in variants {
-                bytes(&mut parts, &|b| {
-                    write_str(b, name);
-                    b.push(payload.is_some() as u8);
-                });
-                if let Some(payload) = payload {
-                    parts.push(Part::Type(fold(payload, ancestors)));
-                }
-            }
-        }
-        TyTag::Table => {
-            bytes(&mut parts, &|b| {
-                b.push(tag::TABLE);
-                write_varint(b, td.table_num_columns() as u64);
-            });
-            for column in td.table_column_tydescs() {
-                bytes(&mut parts, &|b| write_str(b, column.name()));
-                parts.push(Part::Type(fold(column.tydesc(), ancestors)));
-            }
-        }
-        TyTag::List => {
-            bytes(&mut parts, &tag_byte(tag::LIST));
-            parts.push(Part::Type(fold(td.list_element_ty(), ancestors)));
-        }
-        TyTag::Set => {
-            bytes(&mut parts, &tag_byte(tag::SET));
-            parts.push(Part::Type(fold(td.set_element_ty(), ancestors)));
-        }
-        TyTag::Map => {
-            bytes(&mut parts, &tag_byte(tag::MAP));
-            parts.push(Part::Type(fold(td.map_key_ty(), ancestors)));
-            parts.push(Part::Type(fold(td.map_value_ty(), ancestors)));
-        }
-        TyTag::Tensor => {
-            bytes(&mut parts, &tag_byte(tag::TENSOR));
-            parts.push(Part::Type(fold(td.tensor_element_ty(), ancestors)));
-            bytes(&mut parts, &|b| write_varint(b, td.tensor_rank() as u64));
-        }
-        TyTag::Option => {
-            bytes(&mut parts, &tag_byte(tag::OPTION));
-            parts.push(Part::Type(fold(td.option_inner_ty(), ancestors)));
-        }
-        TyTag::Result => {
-            bytes(&mut parts, &tag_byte(tag::RESULT));
-            parts.push(Part::Type(fold(td.result_ok_ty(), ancestors)));
-        }
-    }
-    let (_, referred_to) = ancestors.pop().expect("pushed above");
-    Folded::Node { parts, referred_to }
 }
 
-/// Write a folded type. `binders` holds, for each ancestor, whether it was
-/// written with a binder.
-fn write_tree(tree: &Folded, binders: &mut Vec<bool>, out: &mut Vec<u8>) {
+/// The ancestors of what is being written, and which were written with a
+/// binder.
+struct Binders {
+    written: Vec<bool>,
+    /// How many of the ancestors above each depth have a binder: `before[d]`
+    /// counts those above depth `d`, so a reference's de Bruijn index is a
+    /// subtraction.
+    before: Vec<u32>,
+}
+
+fn write_tree(graph: &Graph<'_>, tree: &Folded, binders: &mut Binders, out: &mut Vec<u8>) {
     match tree {
         Folded::Back(depth) => {
-            debug_assert!(binders[*depth], "a reference is to a binder");
-            let index = binders[depth + 1..].iter().filter(|&&b| b).count();
+            debug_assert!(binders.written[*depth], "a reference is to a binder");
+            let index = binders.before[binders.written.len()] - binders.before[depth + 1];
             out.push(tag::VAR);
             write_varint(out, index as u64);
         }
-        Folded::Node { parts, referred_to } => {
+        Folded::Node { node, parts, referred_to } => {
             if *referred_to {
                 out.push(tag::REC);
             }
-            binders.push(*referred_to);
-            for part in parts {
-                match part {
-                    Part::Bytes(b) => out.extend_from_slice(b),
-                    Part::Type(t) => write_tree(t, binders, out),
+            let above = binders.before[binders.written.len()];
+            binders.written.push(*referred_to);
+            binders.before.push(above + *referred_to as u32);
+            let mut parts = parts.iter();
+            for piece in &graph.nodes[*node as usize].pieces {
+                match piece {
+                    GraphPiece::Bytes(b) => out.extend_from_slice(b),
+                    GraphPiece::Part(_) => {
+                        let part = parts.next().expect("a tree for each part");
+                        write_tree(graph, part, binders, out);
+                    }
                 }
             }
-            binders.pop();
+            binders.written.pop();
+            binders.before.pop();
         }
     }
 }

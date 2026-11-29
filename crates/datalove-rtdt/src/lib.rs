@@ -7,7 +7,9 @@ pub mod anypack;
 pub mod tydesc_ref;
 pub mod ordered;
 pub mod tyenc;
+pub mod bisim;
 pub mod build;
+pub mod shapes;
 
 pub use any::{AnyMut, AnyOut, AnyOwned, AnyRef};
 
@@ -1026,18 +1028,23 @@ impl TyDesc {
     /// it does nothing. `IrType::is_copy`, carried to run time.
     pub const PLAIN: u8 = 1;
 
-    /// The flags this descriptor's type has, worked out from its structure.
+    /// The flags this descriptor's type has, worked out from its own form and
+    /// the flags of its parts.
     ///
     /// For a producer to fill `flags` with once the descriptors it points to
-    /// are built.
+    /// are built. The parts' flags are read, not worked out again, so this
+    /// costs a step per part however deep the type is. A part whose producer
+    /// left its flags clear makes this one clear too, which is slow rather
+    /// than wrong.
     pub fn computed_flags(&self) -> u8 {
         if is_plain(self) { TyDesc::PLAIN } else { 0 }
     }
 }
 
-/// Whether a value of this type owns nothing, from the type's structure.
+/// Whether a value of this type owns nothing, from its form and its parts'
+/// flags.
 fn is_plain(td: &TyDesc) -> bool {
-    let component = |ptr: *const TyDesc| ptr.is_null() || is_plain(unsafe { &*ptr });
+    let component = |ptr: *const TyDesc| ptr.is_null() || unsafe { (*ptr).flags } & TyDesc::PLAIN != 0;
     match td.type_tag {
         TyTag::Bool | TyTag::U8 | TyTag::I8 | TyTag::U16 | TyTag::I16 | TyTag::U32
         | TyTag::I32 | TyTag::U64 | TyTag::I64 | TyTag::Index | TyTag::Offset
@@ -1264,7 +1271,7 @@ impl DynUnOp {
 }
 
 #[repr(u8)]
-#[derive(Debug, PartialEq, Eq, Copy, Clone)]
+#[derive(Debug, PartialEq, Eq, Hash, Copy, Clone)]
 pub enum TyTag {
     Bool = 0x01,
 

@@ -7,7 +7,7 @@
 
 use rmx::prelude::*;
 use serde::{Deserialize, Serialize};
-use bct::lookup::LookupMap;
+use bct::lookup::{LookupMap, LookupSet};
 
 pub mod dense;
 pub mod drop_check;
@@ -345,34 +345,12 @@ impl IrType {
     }
 
     /// Every dynamic type within this one, itself included, parts before
-    /// what holds them.
+    /// what holds them, added to `out` where it is not there already.
     ///
     /// A `Ref` is left out: a reference to a dynamic type is described by what
     /// it points at, which is in.
-    pub fn dynamic_parts(&self, out: &mut Vec<IrType>) {
-        if !self.is_dynamic() {
-            return;
-        }
-        match self {
-            IrType::Tuple(fields) => fields.iter().for_each(|t| t.dynamic_parts(out)),
-            IrType::Struct(fields) => fields.iter().for_each(|(_, t)| t.dynamic_parts(out)),
-            IrType::Enum(variants) => variants.iter().filter_map(|(_, p)| p.as_ref()).for_each(|t| t.dynamic_parts(out)),
-            IrType::Table(columns) => columns.iter().for_each(|(_, t)| t.dynamic_parts(out)),
-            IrType::Term(_, inner) | IrType::List(inner) | IrType::Set(inner) | IrType::Option(inner)
-            | IrType::Result(inner) | IrType::Tensor(inner, _) => inner.dynamic_parts(out),
-            IrType::Map(k, v) => {
-                k.dynamic_parts(out);
-                v.dynamic_parts(out);
-            }
-            IrType::Ref(inner) => {
-                inner.dynamic_parts(out);
-                return;
-            }
-            _ => {}
-        }
-        if !out.contains(self) {
-            out.push(self.C());
-        }
+    pub fn dynamic_parts(&self, out: &mut DynamicParts) {
+        out.add(self);
     }
 
     /// Returns enum variants for Enum types only.
@@ -2762,6 +2740,54 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+/// Dynamic types gathered without repeats, each after its dynamic parts:
+/// what a descriptor table is made of.
+///
+/// Each type is walked once to find whether it is dynamic and to gather its
+/// parts, and kept in a set, so gathering costs the size of what is gathered
+/// rather than a comparison against everything gathered before.
+#[derive(Default)]
+pub struct DynamicParts {
+    parts: Vec<IrType>,
+    seen: LookupSet<IrType>,
+}
+
+impl DynamicParts {
+    pub fn into_vec(self) -> Vec<IrType> {
+        self.parts
+    }
+
+    /// Gather a type's dynamic parts and the type, and say whether it is
+    /// dynamic.
+    fn add(&mut self, ty: &IrType) -> bool {
+        let dynamic = match ty {
+            IrType::Param(_) => true,
+            IrType::Unit | IrType::Bool | IrType::U8 | IrType::U16 | IrType::U32 | IrType::U64
+            | IrType::I8 | IrType::I16 | IrType::I32 | IrType::I64 | IrType::Index | IrType::Offset
+            | IrType::Int | IrType::F32 | IrType::F64 | IrType::String | IrType::Data
+            | IrType::Error | IrType::Atom(_) | IrType::Cursor(_) | IrType::RecVar(_) => false,
+            // A recursive type's body has no type parameter in it (T066), and
+            // its parts are not gathered.
+            IrType::Rec(body) => body.is_dynamic(),
+            IrType::Tuple(fields) => fields.iter().fold(false, |d, t| self.add(t) || d),
+            IrType::Struct(fields) => fields.iter().fold(false, |d, (_, t)| self.add(t) || d),
+            IrType::Enum(variants) => variants.iter().filter_map(|(_, p)| p.as_ref()).fold(false, |d, t| self.add(t) || d),
+            IrType::Table(columns) => columns.iter().fold(false, |d, (_, t)| self.add(t) || d),
+            IrType::Term(_, inner) | IrType::List(inner) | IrType::Set(inner) | IrType::Option(inner)
+            | IrType::Result(inner) | IrType::Tensor(inner, _) => self.add(inner),
+            IrType::Map(k, v) => {
+                let k = self.add(k);
+                self.add(v) || k
+            }
+            IrType::Ref(inner) => return self.add(inner),
+        };
+        if dynamic && self.seen.insert(ty.C()) {
+            self.parts.push(ty.C());
+        }
+        dynamic
+    }
+}
+
 /// The descriptor table of a function: every dynamic type it uses.
 ///
 /// Read off the function's parameters, return type, values and slots, and the
@@ -2771,7 +2797,7 @@ fn is_false(b: &bool) -> bool {
 /// result is a value with a type of its own, so the parts the body reaches
 /// into are in already.
 pub fn descriptor_table(unit: &IrCodeUnit) -> Vec<IrType> {
-    let mut table = Vec::new();
+    let mut table = DynamicParts::default();
     if let CodeUnitContext::Function(ctx) = &unit.context {
         for ty in ctx.param_types.iter().chain(std::iter::once(&ctx.return_type)) {
             ty.dynamic_parts(&mut table);
@@ -2789,7 +2815,23 @@ pub fn descriptor_table(unit: &IrCodeUnit) -> Vec<IrType> {
             }
         }
     }
-    table
+    table.into_vec()
+}
+
+/// Where each type is in a descriptor table, to look entries up by type
+/// without comparing against every entry.
+#[derive(Default)]
+pub struct TableIndex(LookupMap<IrType, u32>);
+
+impl TableIndex {
+    pub fn new(table: &[IrType]) -> TableIndex {
+        TableIndex(table.iter().enumerate().map(|(i, ty)| (ty.C(), i as u32)).collect())
+    }
+
+    /// The entry of a type, if the table has one.
+    pub fn entry(&self, ty: &IrType) -> Option<u32> {
+        self.0.get(ty).copied()
+    }
 }
 
 /// Whether a unit is a generic, or calls one: either way it takes or hands

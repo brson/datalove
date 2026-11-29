@@ -216,6 +216,8 @@ pub struct FunctionCompiler<'a, M: Module> {
     type_param_values: Vec<cl_ir::Value>,
     /// The descriptor table, filled on entry; see `dynamic`.
     table_values: Vec<cl_ir::Value>,
+    /// Where each type is in the descriptor table.
+    table_index: datalove_datafun_ir::TableIndex,
     /// Where each dynamic value is kept, on the shadow stack.
     dyn_storage: LookupMap<ValueId, cl_ir::Value>,
     /// Where each dynamic slot is kept, on the shadow stack.
@@ -318,6 +320,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             const_scratch: constants::ConstScratchArea::default(),
             type_param_values: Vec::new(),
             table_values: Vec::new(),
+            table_index: datalove_datafun_ir::TableIndex::new(&func_ctx.descriptor_table),
             dyn_storage: LookupMap::default(),
             dyn_slot_storage: LookupMap::default(),
             shadow_mark: None,

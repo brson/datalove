@@ -237,9 +237,10 @@ impl IrLayout {
             .collect();
         let return_tydesc = return_type.map(|ty| static_tydesc(tydesc_table, ty));
 
+        let table_index = datalove_datafun_ir::TableIndex::new(extras.descriptor_table);
         let entry_of = |ty: &IrType| -> u32 {
-            match extras.descriptor_table.iter().position(|t| t == ty) {
-                Some(i) => i as u32,
+            match table_index.entry(ty) {
+                Some(i) => i,
                 None => panic!("{ty} is not in the descriptor table"),
             }
         };
