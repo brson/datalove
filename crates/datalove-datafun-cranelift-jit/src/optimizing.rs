@@ -338,6 +338,10 @@ impl CallDispatcher for OptimizingDispatcher {
         self.jit.unit_bodies_replaced(unit);
     }
 
+    fn code_memory(&self) -> Option<std::rc::Rc<dyn std::any::Any>> {
+        self.jit().code_memory()
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }

@@ -2,6 +2,9 @@
 
 use rmx::prelude::*;
 use std::any::Any;
+use std::cell::RefCell;
+use std::mem::ManuallyDrop;
+use std::rc::Rc;
 use bct::lookup::{LookupMap, LookupSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -105,10 +108,39 @@ fn codegen_err(context: &str, err: CraneliftError) -> JitError {
     }
 }
 
+/// The memory a compiler's code and data are in, freed when the compiler
+/// and every interpreter it was installed in are gone.
+///
+/// cranelift-jit frees a module's memory only when asked, by the unsafe
+/// `JITModule::free_memory`, and otherwise leaks it on drop so that pointers
+/// into it stay good: a 64 MB arena reserved, and what was compiled into it,
+/// for every compiler. So the compiler hands its module here when it is
+/// dropped, and the module is freed when the last share of this goes. The
+/// compiler holds one and each interpreter it is installed in another; see
+/// `CallDispatcher::code_memory` for why that is when no pointer into the
+/// memory is left.
+#[derive(Default)]
+pub struct CodeMemory(RefCell<Option<JITModule>>);
+
+impl Drop for CodeMemory {
+    fn drop(&mut self) {
+        if let Some(module) = self.0.get_mut().take() {
+            // SAFETY: the compiler is gone, so nothing compiles into the
+            // memory or enters its code, and so is every interpreter it ran
+            // in, and with their runtimes every value that could point at a
+            // descriptor in it.
+            unsafe { module.free_memory() };
+        }
+    }
+}
+
 /// JIT compiler using Cranelift.
 pub struct JitCompiler {
-    /// JIT module for in-memory code generation.
-    jit_module: JITModule,
+    /// JIT module for in-memory code generation, handed to `memory` when the
+    /// compiler is dropped.
+    jit_module: ManuallyDrop<JITModule>,
+    /// Where `jit_module` goes when the compiler is dropped.
+    memory: Rc<CodeMemory>,
     /// Target ISA.
     isa: Arc<dyn TargetIsa>,
     /// Runtime function imports.
@@ -178,7 +210,21 @@ pub struct CompiledCode {
     pub internal: *const u8,
 }
 
+impl Drop for JitCompiler {
+    fn drop(&mut self) {
+        // SAFETY: `jit_module` is not used again.
+        let module = unsafe { ManuallyDrop::take(&mut self.jit_module) };
+        *self.memory.0.borrow_mut() = Some(module);
+    }
+}
+
 impl JitCompiler {
+    /// A share of the memory this compiler's code and data are in; see
+    /// [`CodeMemory`].
+    pub fn code_memory(&self) -> Rc<dyn Any> {
+        self.memory.C()
+    }
+
     /// Create a new JIT compiler for the host target.
     pub fn new(opt_level: crate::JitOptLevel) -> Result<Self, JitError> {
         use cranelift_codegen::ir::{self as cl_ir, types as cl_types, AbiParam};
@@ -261,7 +307,8 @@ impl JitCompiler {
         let tydesc_emitter = TyDescEmitter::new();
 
         Ok(Self {
-            jit_module,
+            jit_module: ManuallyDrop::new(jit_module),
+            memory: Rc::default(),
             isa,
             runtime,
             tydesc_emitter,
@@ -433,7 +480,7 @@ impl JitCompiler {
         let mut compiler = codegen::FunctionCompiler::new(
             func,
             self.isa.as_ref(),
-            &mut self.jit_module,
+            &mut *self.jit_module,
             self.runtime.C(),
             &mut self.tydesc_emitter,
             Some(registry),
@@ -458,7 +505,7 @@ impl JitCompiler {
             None
         } else {
             Some(codegen::define_entry_adapter(
-                &mut self.jit_module, self.isa.as_ref(), func, defined.id, &format!("{symbol}$entry"))
+                &mut *self.jit_module, self.isa.as_ref(), func, defined.id, &format!("{symbol}$entry"))
                 .map_err(|e| codegen_err("compile entry", e))?)
         };
 

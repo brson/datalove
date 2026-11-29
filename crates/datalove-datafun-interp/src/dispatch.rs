@@ -214,6 +214,21 @@ pub trait CallDispatcher {
         let _ = (symbols, owner);
     }
 
+    /// A share of the memory the dispatcher's compiled code and its data are
+    /// in, which an interpreter it is installed in holds until the
+    /// interpreter's runtime has shut down.
+    ///
+    /// Values compiled code makes can point into that memory, at the type
+    /// descriptors it emitted, and they can outlive the dispatcher: one can be
+    /// taken out of the interpreter, or replaced, and dropped, while the
+    /// session's bindings stay. Every such value is gone once the runtime it
+    /// was allocated from has shut down, since the runtime's leak check
+    /// holds them to that, so only then can the memory be freed. The default
+    /// compiles nothing and has none.
+    fn code_memory(&self) -> Option<std::rc::Rc<dyn Any>> {
+        None
+    }
+
     /// Convert to Any for downcasting.
     ///
     /// Used to access dispatcher-specific state (like JIT stats) after execution.

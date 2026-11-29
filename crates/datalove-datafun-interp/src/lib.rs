@@ -185,6 +185,12 @@ pub struct IrInterpreter {
     bc_stats: bytecode::BcStats,
     /// The consts `StaticRef` names, each built once.
     static_pool: StaticPool,
+    /// The memory of every dispatcher installed here, by its share; see
+    /// `CallDispatcher::code_memory`.
+    ///
+    /// Last, so that it is dropped after `runtime`, which shuts down when it
+    /// is dropped, and with it the last value compiled code may have made.
+    code_memory: RefCell<Vec<std::rc::Rc<dyn std::any::Any>>>,
 }
 
 /// Consts of non-copy types, each built once and kept until the interpreter
@@ -254,6 +260,7 @@ impl IrInterpreter {
             code_epoch: 0,
             frame_stack: FrameStack::new(),
             retired_call_caches: Vec::new(),
+            code_memory: RefCell::new(call_dispatcher.iter().filter_map(|d| d.code_memory()).collect()),
             call_dispatcher: RefCell::new(call_dispatcher),
             dispatcher_epoch: std::cell::Cell::new(0),
             call_weight: 1,
@@ -323,6 +330,12 @@ impl IrInterpreter {
 
     /// Set or replace the call dispatcher.
     pub fn set_dispatcher(&self, dispatcher: Box<dyn CallDispatcher>) {
+        if let Some(memory) = dispatcher.code_memory() {
+            let mut held = self.code_memory.borrow_mut();
+            if !held.iter().any(|m| std::rc::Rc::ptr_eq(m, &memory)) {
+                held.push(memory);
+            }
+        }
         self.dispatcher_epoch.set(self.dispatcher_epoch.get() + 1);
         *self.call_dispatcher.borrow_mut() = Some(dispatcher);
     }

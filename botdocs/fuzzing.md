@@ -147,30 +147,37 @@ Built that way, `engines -jobs=3 -workers=3` for 900 seconds ran 6.3k
 executions per job, about 3k of them mutations after loading. It found no
 failure, and coverage rose from 70.1k to 70.8k. Each job's RSS grew from 300 to 550 MB over the run.
 
-That growth is JIT code that is never freed. Running the same 150 worlds
-four times in a plain release build, with one engine enabled at a time,
-gives these results:
+That growth was JIT memory that was never freed, and it has since been
+fixed. Running the same 150 worlds four times in a plain release build,
+with one engine at a time, `jit` and `chaos` grew by 5 MB a round and 1.2k
+memory mappings, about 33 KB and 8 mappings a world. `osr` grew less, and
+the engines without a JIT not at all.
 
-- `jit` and `chaos` grow by about 5 MB a round, about 33 KB a world.
-- `osr` grows by about 1 MB a round.
-- The walker, `bytecode`, `spec`, and `worldgen` alone stay flat.
+cranelift-jit leaks on purpose. Its memory providers leak whatever has been
+finalized when they are dropped, so that function pointers stay valid. Only
+the unsafe `JITModule::free_memory` frees it, and nothing called it. So
+every `JitEngine` leaked its 64 MB arena reservation and all it had
+compiled, including the type descriptors `TyDescEmitter` writes there.
 
-cranelift-jit leaks on purpose. Its `SystemMemoryProvider` `mem::forget`s
-every finalized allocation when it is dropped, so that function pointers
-stay valid for the rest of the process. Memory is freed only by the unsafe
-`JITModule::free_memory`, which `JitCompiler` never calls. So every
-`JitEngine` and `OptimizingDispatcher` leaks all it compiled: the code, and
-the type descriptors `TyDescEmitter` writes into JIT data memory.
+It could not be freed when the engine drops. Values made by compiled code
+point at those descriptors: `data` constants and `AnyPack`s, for example.
+Such values outlive the dispatcher when it is taken out of a session that
+goes on: the engines harness does this to read stats, `script-engine`'s
+`take_dispatcher` does it, and so does `generative_reactive_tests`. What
+does hold is that every such value is gone once the interpreter's runtime
+shuts down, as the leak check confirms.
 
-For one engine per process, as in the CLI or the REPL, this does not
-matter. It matters for something that makes an engine per program for
-hours, as this target does. Freeing on drop would need a guarantee that no
-pointer into that memory outlives the engine, for example a type
-descriptor held by a value or a retired code cell. Nobody has audited
-that. Until then, `-fork=<n>` is the way to run `engines` for long, since
-it restarts its child processes. It is untried past startup: it merges the
-whole corpus first, and at 6 executions a second, merging 7.7k inputs
-took longer than the 400 seconds it was given. Minimize the corpus first.
+So the compiler now gives its module, when dropped, to a shared
+`CodeMemory`. Every interpreter the dispatcher is installed in holds a
+share, through `CallDispatcher::code_memory`, in its last field, which is
+dropped after the runtime. When the last share goes, the memory is freed.
+Compiled code is never entered after that: a call site enters it only
+under the dispatcher epoch it was planned in, and taking or replacing the
+dispatcher changes the epoch. After the fix, all three engines stay flat,
+at 26 MB and 58 mappings. Freed arenas are unmapped, so a stale pointer
+into one faults. `just test` passed, as did the extended worldgen-engines
+and generative-reactive runs.
+
 With `-jobs`, libFuzzer writes
 `fuzz-<n>.log` in the current directory.
 

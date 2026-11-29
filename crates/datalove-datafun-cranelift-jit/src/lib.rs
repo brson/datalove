@@ -945,6 +945,10 @@ impl CallDispatcher for JitEngine {
         self.forget(|f| matches!(f, FuncIdentity::Unit { unit: u, .. } if *u == unit));
     }
 
+    fn code_memory(&self) -> Option<std::rc::Rc<dyn std::any::Any>> {
+        Some(self.compiler.code_memory())
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }
