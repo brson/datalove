@@ -49,6 +49,7 @@
 - [An Ordered Binary Encoding for Datalit](plan-datalit-binary.md)
 - [Generated Programs on Every Engine](plan-worldgen-engines.md)
 - [Tables: What the Type System Is Missing](design-table-rows.md)
+- [Wrapping and Saturating Operators](plan-wrapping-saturating.md)
 
 ---
 
