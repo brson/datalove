@@ -145,10 +145,33 @@ stands out.
 
 Built that way, `engines -jobs=3 -workers=3` for 900 seconds ran 6.3k
 executions per job, about 3k of them mutations after loading. It found no
-failure, and coverage rose from 70.1k to 70.8k. Each job's RSS grew from
-300 to 550 MB over the run. That may be a leak, for example JIT code that
-is never freed. It has not been looked into. At that rate a job reaches
-the 4 GB `-rss_limit_mb` after a few hours. With `-jobs`, libFuzzer writes
+failure, and coverage rose from 70.1k to 70.8k. Each job's RSS grew from 300 to 550 MB over the run.
+
+That growth is JIT code that is never freed. Running the same 150 worlds
+four times in a plain release build, with one engine enabled at a time,
+gives these results:
+
+- `jit` and `chaos` grow by about 5 MB a round, about 33 KB a world.
+- `osr` grows by about 1 MB a round.
+- The walker, `bytecode`, `spec`, and `worldgen` alone stay flat.
+
+cranelift-jit leaks on purpose. Its `SystemMemoryProvider` `mem::forget`s
+every finalized allocation when it is dropped, so that function pointers
+stay valid for the rest of the process. Memory is freed only by the unsafe
+`JITModule::free_memory`, which `JitCompiler` never calls. So every
+`JitEngine` and `OptimizingDispatcher` leaks all it compiled: the code, and
+the type descriptors `TyDescEmitter` writes into JIT data memory.
+
+For one engine per process, as in the CLI or the REPL, this does not
+matter. It matters for something that makes an engine per program for
+hours, as this target does. Freeing on drop would need a guarantee that no
+pointer into that memory outlives the engine, for example a type
+descriptor held by a value or a retired code cell. Nobody has audited
+that. Until then, `-fork=<n>` is the way to run `engines` for long, since
+it restarts its child processes. It is untried past startup: it merges the
+whole corpus first, and at 6 executions a second, merging 7.7k inputs
+took longer than the 400 seconds it was given. Minimize the corpus first.
+With `-jobs`, libFuzzer writes
 `fuzz-<n>.log` in the current directory.
 
 ## Choice of engine
