@@ -312,6 +312,20 @@ fuzz TARGET SECS="600" *ARGS:
         "$dir/corpus/{{TARGET}}" "${seeds[@]}" -- \
         -max_total_time={{SECS}} -timeout=20 -rss_limit_mb=4096 "${len[@]}" {{ARGS}}
 
+# Shrink the world a failing worldgen or engines input makes, as
+# worldgen_engine_tests shrinks a failing seed's: sections, then blocks,
+# then lines dropped while it fails the same way. Writes the world and the
+# shrunk world under the target directory and prints where; the shrunk one
+# is for making an engine_tests fixture of. Fails while the world does.
+fuzz-shrink INPUT:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    world="$(mktemp -d)/$(basename "{{INPUT}}").world"
+    cargo run -q -p datalove-fuzz --bin world -- "{{INPUT}}" > "$world"
+    echo "the input's world: $world"
+    WORLDGEN_ENGINES_SHRINK="$world" DATALOVE_LEAK_CHECK={{LEAK_CHECK}} \
+        cargo test -q -p datalove-datafun --test worldgen_engine_tests
+
 # Install the `datalove` binary from this working copy.
 install:
     cargo install --path crates/datalove-cli --locked

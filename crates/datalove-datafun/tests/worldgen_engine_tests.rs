@@ -34,6 +34,10 @@
 //!   `just test-worldgen-engines` runs more.
 //! - `WORLDGEN_ENGINES_WORLD`: a worldfile to check, rather than any seed, as
 //!   a failing seed prints. Checked in this process.
+//! - `WORLDGEN_ENGINES_SHRINK`: a worldfile to shrink, rather than any
+//!   seed: checked in a process of its own and, if it fails, shrunk and
+//!   written out, as a failing seed's world is. For a world from anywhere
+//!   else, such as the one a fuzzer's input makes; see `just fuzz-shrink`.
 //! - `WORLDGEN_ENGINES_WRITE`: when set, every world is written out where a
 //!   failing one is, passing or not, to be read.
 //! - `WORLDGEN_ENGINES_NO_SHRINK`: write failing worlds out unshrunk.
@@ -553,6 +557,27 @@ fn shrink(world: &str, signature_of_failure: &str, name: &str) -> String {
     }
 }
 
+/// Shrink the world at `path`, if it fails, and write the shrunk world out
+/// beside the failing worlds of seeds.
+///
+/// Exits with failure if the world failed, since it still does, shrunk.
+fn shrink_one(path: &Path) {
+    let world = std::fs::read_to_string(path).expect("a readable worldfile");
+    let Some(error) = check_apart(path) else {
+        println!("{PASS} {}: nothing to shrink", path.display());
+        return;
+    };
+    println!("{FAIL} {}\n{error}", path.display());
+    let name = path.file_stem().map_or("world".S(), |stem| stem.to_string_lossy().into_owned());
+    let shrunk = shrink(&world, &signature(&error), &name);
+    let out = write_out(&format!("{name}.shrunk.world"), &shrunk);
+    println!(
+        "shrunk to {} lines of {}: WORLDGEN_ENGINES_WORLD={}",
+        shrunk.lines().count(), world.lines().count(), out.display(),
+    );
+    std::process::exit(1);
+}
+
 // ============================================================================
 // Running
 // ============================================================================
@@ -571,6 +596,11 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        return;
+    }
+
+    if let Some(path) = std::env::var_os("WORLDGEN_ENGINES_SHRINK") {
+        shrink_one(Path::new(&path));
         return;
     }
 

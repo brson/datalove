@@ -10,6 +10,7 @@ prototype.
 - [The targets](#the-targets)
 - [Running them](#running-them)
 - [Worldgen as a fuzz target](#worldgen-as-a-fuzz-target)
+- [Shrinking a failure](#shrinking-a-failure)
 - [Regressions](#regressions)
 - [What it found](#what-it-found)
 - [Choice of engine](#choice-of-engine)
@@ -100,6 +101,47 @@ The fuzzer cannot steer what comes after its input, so the recipe gives
 `worldgen` full-length inputs from the start (`-max_len=2048
 -len_control=0`). Without these flags, libFuzzer starts with inputs a few
 bytes long, and the hash-seeded generator makes nearly every choice.
+
+## Shrinking a failure
+
+A failing `worldgen` or `engines` input is a few hundred bytes of
+generator choices. libFuzzer's `-minimize_crash` shrinks those bytes, but a
+shorter input is a different world, not a smaller one. Shrink the world
+instead:
+
+```
+just fuzz-shrink crates/datalove-fuzz/artifacts/engines/crash-<hash>
+```
+
+The `world` binary in `datalove-fuzz` prints the world the input makes,
+through `world_of`, the same function both targets call.
+`worldgen_engine_tests` with `WORLDGEN_ENGINES_SHRINK` set checks that
+world in a process of its own. If the world fails, the test shrinks it
+with the shrinker it uses for failing seeds: sections, then blocks, then
+lines are dropped while it still fails the same way. The shrunk world is
+written under `target/tmp/worldgen-engines/`. Make it an `engine_tests`
+fixture with a comment saying what it shows, and fix the bug. Then save
+the input under `regressions/` too.
+
+The check is the test's, not the target's. It runs every engine,
+including the AOT backends where they apply, and requires every unit to
+compile. That is at least as strict as either target, so a world that
+fails a target also fails here.
+
+The recipe was tried on a planted fault. The bytecode's `CmpI64` was made
+to give the wrong answer when its left operand is odd. A corpus input
+whose world caught it, as `plain` differing from the reference, shrank
+from 195 lines to 14 in 26 seconds:
+
+```
+require module sys/std/i64
+fun sf0(p0: u64, p1: %{bool -> #{i32}})
+  debuglog p0
+end fun
+call sf0(i64.abs_diff(: i64 / 53, -!(: i64 / 119)), %{})
+```
+
+(Section headers are left out here.)
 
 ## Regressions
 
@@ -198,12 +240,20 @@ do not depend on libFuzzer, so they can move:
 
 ## Next steps
 
-- Shrink a failing `engines` input the way `worldgen_engine_tests` shrinks a
-  world, and write the shrunk world out as a fixture. libFuzzer's
-  `-minimize_crash` shrinks the bytes, which is not the same thing.
+- Run `engines` for hours, with `-jobs`, after `cargo fuzz cmin` has
+  minimized the corpus. The leak that limited long runs is fixed.
+- A reactive-sessions target. It would drive `generative_reactive_tests`'
+  edits, deletes, reorders and module edits from the input, and check
+  every step against a fresh run.
+- Stable choices from bytes. Each `random_range` now takes a 4-byte draw,
+  with rejection sampling, so one mutated byte can move every choice after
+  it. Drawing small choices from a byte each, as Hypothesis does, would
+  keep a mutation local.
+- Nearly valid programs for `compile`. Generate a world from the start of
+  the input, then make text edits from the rest. That would reach the error
+  paths of the type checker, ownership and lowering, which neither text
+  mutation nor worldgen reaches.
 - Move `tests/engines/mod.rs` into a library crate, instead of including it
   by path.
 - Run `worldgen` with `WorldGenConfig`s other than `engines()`.
-- Try ziggy, and run the fuzzer for hours instead of minutes.
-- A structured `compile` target. It would take an `Arbitrary` AST and print
-  it as source, so that most inputs get past the parser.
+- Try ziggy.

@@ -75,10 +75,18 @@ fn system() -> Arc<SystemLibrary> {
     SYSTEM.with(Arc::clone)
 }
 
+/// The world `worldgen` and `engines` make of an input: the input as
+/// worldgen's choices.
+///
+/// Printed by the `world` binary, for `just fuzz-shrink`.
+pub fn world_of(data: &[u8]) -> String {
+    gen_worldfile_with(SeededRng::from_bytes(data), WorldGenConfig::engines())
+}
+
 /// Generate a world with the input as worldgen's choices, and run it on the
 /// IR walker; every unit of it must compile.
 pub fn worldgen(data: &[u8]) {
-    let world = gen_worldfile_with(SeededRng::from_bytes(data), WorldGenConfig::engines());
+    let world = world_of(data);
     let parsed = parse_worldfile_sections(world.as_bytes()).expect("a generated world parses as a worldfile");
     let db = datafun::Database::default();
     let options = AnalysisOptions { system: Some(system()), ..AnalysisOptions::default() };
@@ -105,7 +113,7 @@ pub fn worldgen(data: &[u8]) {
 /// executable with a C compiler, never apply: they would cost a process or
 /// two an input.
 pub fn engines(data: &[u8]) {
-    let world = gen_worldfile_with(SeededRng::from_bytes(data), WorldGenConfig::engines());
+    let world = world_of(data);
     let (reference, _) = harness::check(&world)
         .unwrap_or_else(|e| panic!("a generated world failed on the engines: {e}\n\n{world}"));
     assert!(harness::compiled_cleanly(&reference), "a unit of a generated world did not compile\n\n{world}");

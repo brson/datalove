@@ -39,6 +39,15 @@ serde = { version = "1", features = ["derive"] }
 ron = "0.8"
 libfuzzer-sys = { version = "0.4", optional = true }
 
+# The world a worldgen or engines input makes, printed; see `just
+# fuzz-shrink`. Not a fuzz target, so built without libFuzzer.
+[[bin]]
+name = "world"
+path = "src/bin/world.rs"
+test = false
+doc = false
+bench = false
+
 [[bin]]
 name = "parse"
 path = "fuzz_targets/parse.rs"
