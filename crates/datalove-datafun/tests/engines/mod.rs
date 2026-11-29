@@ -518,6 +518,17 @@ fn c_build_and_run(unit: &IrCodeUnit, registry: &FunctionRegistry, libs: &[PathB
 /// The preamble is read from the program's text, and the seeds of the
 /// engines that draw are derived from the text too.
 pub fn check(source: &str) -> Result<(Analysis, String), String> {
+    check_with(source, false)
+}
+
+/// [`check`], failing as soon as the reference has run if, with
+/// `compiled`, a unit of the program did not compile.
+///
+/// For a generated program, every unit of which has to compile, so that a
+/// failure to is what it fails with, before any engine runs: a world
+/// shrunk while an engine crashes on it then keeps compiling, since a
+/// candidate that does not fails otherwise.
+pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), String> {
     let preamble = preamble(source)?;
     let skip = &preamble.opt_outs;
     let parsed = package_load_worldfile::parse_worldfile_sections(source.as_bytes())
@@ -525,6 +536,9 @@ pub fn check(source: &str) -> Result<(Analysis, String), String> {
 
     let base = AnalysisOptions { system: system_for(source), ..AnalysisOptions::default() };
     let (reference, rendered) = analyze(&parsed, base.C(), Setup { engine: Engine::IrWalker, dispatcher: None, differential: None })?;
+    if compiled && !compiled_cleanly(&reference) {
+        return Err(format!("a unit did not compile:\n{}", compile_errors(&reference)));
+    }
 
     let seed = seed_of(source);
 
@@ -618,6 +632,24 @@ pub fn check(source: &str) -> Result<(Analysis, String), String> {
     }
 
     Ok((reference, rendered))
+}
+
+/// What went wrong compiling each unit that did not compile.
+///
+/// Only those that failed a phase, and not those whose later phases were
+/// skipped for it, which every unit's are where one fails: the first line is
+/// then the first failure, which a shrink keeps to.
+pub fn compile_errors(reference: &Analysis) -> String {
+    reference.sections.iter()
+        .enumerate()
+        .filter(|(_, s)| {
+            matches!(s.typecheck, TypecheckResult::Error { .. })
+                || matches!(s.ownership, OwnershipResult::Error { .. })
+                || matches!(s.lowering, LoweringResult::Error { .. })
+                || matches!(s.typecheck, TypecheckResult::ParseError { .. })
+        })
+        .map(|(i, s)| format!("  section {} ({}): {:?} {:?} {:?}\n", i + 1, s.section_type, s.typecheck, s.ownership, s.lowering))
+        .collect()
 }
 
 /// Report what each engine did over the programs `tally` counted; and, with

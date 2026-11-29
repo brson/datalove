@@ -123,6 +123,18 @@ written under `target/tmp/worldgen-engines/`. Make it an `engine_tests`
 fixture with a comment saying what it shows, and fix the bug. Then save
 the input under `regressions/` too.
 
+Two things make a shrink faster and smaller. First, set
+`DATALOVE_TEST_ENGINES` to the engine that failed, which each candidate's
+process inherits: otherwise every candidate runs every engine, the AOT
+backends' C builds included. Second, expect a failure that needs `chaos`
+to shrink poorly. Its draws are seeded from the program's text, so most
+cuts change which functions it compiles and stop the failure, whether or
+not the cut code mattered. Finish such a world by hand.
+
+A candidate has to keep compiling. The check fails a world with a unit
+that does not compile as soon as the reference has run, before any engine
+does, so an engine's crash cannot hide that a cut broke a unit.
+
 The check is the test's, not the target's. It runs every engine,
 including the AOT backends where they apply, and requires every unit to
 compile. That is at least as strict as either target, so a world that
@@ -222,6 +234,28 @@ and generative-reactive runs.
 
 With `-jobs`, libFuzzer writes
 `fuzz-<n>.log` in the current directory.
+
+The first long run, `engines` in fork mode with 3 workers, found a real
+bug in 18 minutes: `regressions/engines/copied-value-twice-into-compiled-code`.
+
+- **The bug.** A copied value passed twice, as `pair(a, b)` with `a` and
+  `b` both copies of one `bool`, is read from its one place in the frame
+  for both arguments. When the bytecode made that call into compiled code,
+  through a planned call under `chaos`, both parameters got one address.
+- **Why it matters.** Compiled code takes its arguments as its own, and
+  passed both to `dtlv_rti_btreemap_insert_local`. That function's
+  disjointness check aborted: "`key_in` overlaps `value_in`".
+- **The fix.** A compiled caller already copies a repeated argument
+  (`FunctionCompiler::arg_ptr`), and the bytecode's planned calls now do
+  too (`own_repeat`). That includes planned calls to rider functions: the
+  std rider takes such an argument as `AnyOwned`, and nothing checks it
+  there.
+- **Fixture:** `dual_1018_copied_value_twice_into_compiled_code`. It
+  depends on the chaos seed its text makes, so an edit can lose the
+  failure; see the fixture's comment.
+- **How it was found.** The trail went from the abort's backtrace to an
+  anonymous JIT frame, then through `DATALOVE_PERF_MAP` to compiled
+  `gen0_0`, entered by `call_planned_jit`.
 
 ## Choice of engine
 

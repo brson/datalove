@@ -114,7 +114,6 @@ pub fn worldgen(data: &[u8]) {
 /// two an input.
 pub fn engines(data: &[u8]) {
     let world = world_of(data);
-    let (reference, _) = harness::check(&world)
+    harness::check_with(&world, true)
         .unwrap_or_else(|e| panic!("a generated world failed on the engines: {e}\n\n{world}"));
-    assert!(harness::compiled_cleanly(&reference), "a unit of a generated world did not compile\n\n{world}");
 }

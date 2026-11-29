@@ -194,10 +194,7 @@ impl Shown {
 ///
 /// A panic is a failure like any other, so that the world is written out.
 fn check(source: &str) -> Result<Analysis, String> {
-    let (reference, _) = caught(|| engines::check(source), "panicked")??;
-    if !engines::compiled_cleanly(&reference) {
-        return Err(format!("a unit did not compile:\n{}", compile_errors(&reference)));
-    }
+    let (reference, _) = caught(|| engines::check_with(source, true), "panicked")??;
     Ok(reference)
 }
 
@@ -214,24 +211,6 @@ fn caught<T>(f: impl FnOnce() -> T, what: &str) -> Result<T, String> {
 /// The world a seed makes, or how the generator failed to make it.
 fn generate(seed: u64) -> Result<String, String> {
     caught(|| gen_worldfile_seeded(seed, config(seed)), "the generator panicked")
-}
-
-/// What went wrong compiling each unit that did not compile.
-///
-/// Only those that failed a phase, and not those whose later phases were
-/// skipped for it, which every unit's are where one fails: the first line is
-/// then the first failure, which a shrink keeps to.
-fn compile_errors(reference: &Analysis) -> String {
-    reference.sections.iter()
-        .enumerate()
-        .filter(|(_, s)| {
-            matches!(s.typecheck, TypecheckResult::Error { .. })
-                || matches!(s.ownership, OwnershipResult::Error { .. })
-                || matches!(s.lowering, LoweringResult::Error { .. })
-                || matches!(s.typecheck, TypecheckResult::ParseError { .. })
-        })
-        .map(|(i, s)| format!("  section {} ({}): {:?} {:?} {:?}\n", i + 1, s.section_type, s.typecheck, s.ownership, s.lowering))
-        .collect()
 }
 
 /// Where failing worlds, and every world with `WORLDGEN_ENGINES_WRITE`, are
