@@ -195,9 +195,10 @@ fn float_bits(value: Num) -> u64 {
 /// Both operands are the same type: the call site was told so, because a bound
 /// gives one type parameter one type.
 ///
-/// Only the comparisons and the float arithmetic get here. A fixed-width
-/// integer has no bare `+`, so a `T is fixedint` cannot ask for one either, and
-/// its arithmetic goes through `dyn_binop_checked` instead.
+/// The comparisons, the float arithmetic, and the fixed-width integers'
+/// wrapping and saturating arithmetic get here. A fixed-width integer has no
+/// bare `+`, so a `T is fixedint` cannot ask for one either, and its checked
+/// arithmetic goes through `dyn_binop_checked` instead.
 pub unsafe fn dyn_binop(
     op: DynOp,
     lhs: *const u8,
@@ -226,6 +227,34 @@ pub unsafe fn dyn_binop(
             };
             *(out as *mut bool) = answer;
             return RtStatus::Ok;
+        }
+
+        if let core::option::Option::Some((base, saturate)) = wrap_sat_base(op) {
+            let bits = match (lhs, rhs) {
+                (Num::Signed(a), Num::Signed(b)) => {
+                    let wide = arithmetic(base, a, b);
+                    if saturate {
+                        let (lo, hi) = signed_bounds(tag);
+                        pack_signed(wide.clamp(lo, hi), tag).0
+                    } else {
+                        pack_signed(wide, tag).0
+                    }
+                }
+                (Num::Unsigned(a), Num::Unsigned(b)) => {
+                    // Taken signed, so that a difference below zero is one.
+                    // Two operands of at most 64 bits multiply into 128
+                    // without overflowing either way.
+                    let wide = arithmetic(base, a as i128, b as i128);
+                    if saturate {
+                        pack_unsigned_wide(wide.clamp(0, unsigned_max(tag)), tag).0
+                    } else {
+                        pack_unsigned_wide(wide, tag).0
+                    }
+                }
+                // Wrapping and saturating are for the fixed-width integers alone.
+                _ => return RtStatus::Error,
+            };
+            return place_bits(bits, tag, out);
         }
 
         let answer = match (lhs, rhs) {
@@ -293,6 +322,44 @@ pub unsafe fn dyn_binop_checked(
     }
 }
 
+/// The arithmetic a wrapping or saturating operator does before it brings the
+/// answer into range, and whether it saturates rather than wraps.
+fn wrap_sat_base(op: DynOp) -> core::option::Option<(DynOp, bool)> {
+    core::option::Option::Some(match op {
+        DynOp::AddWrap => (DynOp::Add, false),
+        DynOp::SubWrap => (DynOp::Sub, false),
+        DynOp::MulWrap => (DynOp::Mul, false),
+        DynOp::AddSat => (DynOp::Add, true),
+        DynOp::SubSat => (DynOp::Sub, true),
+        DynOp::MulSat => (DynOp::Mul, true),
+        _ => return core::option::Option::None,
+    })
+}
+
+/// The most negative and most positive values of a signed tag.
+fn signed_bounds(tag: TyTag) -> (i128, i128) {
+    match tag {
+        TyTag::I8 => (i8::MIN as i128, i8::MAX as i128),
+        TyTag::I16 => (i16::MIN as i128, i16::MAX as i128),
+        TyTag::I32 => (i32::MIN as i128, i32::MAX as i128),
+        TyTag::I64 => (i64::MIN as i128, i64::MAX as i128),
+        TyTag::Offset => (rtdt::OffsetRepr::MIN as i128, rtdt::OffsetRepr::MAX as i128),
+        _ => unreachable!("{:?} is not a signed integer", tag),
+    }
+}
+
+/// The most positive value of an unsigned tag.
+fn unsigned_max(tag: TyTag) -> i128 {
+    match tag {
+        TyTag::U8 => u8::MAX as i128,
+        TyTag::U16 => u16::MAX as i128,
+        TyTag::U32 => u32::MAX as i128,
+        TyTag::U64 => u64::MAX as i128,
+        TyTag::Index => rtdt::IndexRepr::MAX as i128,
+        _ => unreachable!("{:?} is not an unsigned integer", tag),
+    }
+}
+
 fn arithmetic<T>(op: DynOp, lhs: T, rhs: T) -> T
 where
     T: std::ops::Add<Output = T>
@@ -334,10 +401,27 @@ pub unsafe fn dyn_unop(
         let core::option::Option::Some((x, tag)) = read_num(value, value_tydesc) else {
             return RtStatus::Error;
         };
+        if matches!(op, DynUnOp::NegWrap | DynUnOp::NegSat) {
+            let saturate = op == DynUnOp::NegSat;
+            let bits = match x {
+                Num::Signed(v) if saturate => {
+                    let (lo, hi) = signed_bounds(tag);
+                    pack_signed((-v).clamp(lo, hi), tag).0
+                }
+                Num::Signed(v) => pack_signed(-v, tag).0,
+                // Every negative value is below an unsigned type's range.
+                Num::Unsigned(_) if saturate => 0,
+                Num::Unsigned(v) => pack_unsigned_wide(-(v as i128), tag).0,
+                // Wrapping and saturating are for the fixed-width integers alone.
+                _ => return RtStatus::Error,
+            };
+            return place_bits(bits, tag, out);
+        }
         let answer = match x {
             Num::F32(v) => Num::F32(unary_f32(op, v)),
             Num::F64(v) => Num::F64(unary_f64(op, v)),
-            // An integer's one-operand work is the rider's, not an operator's.
+            // An integer's other one-operand work is the rider's, not an
+            // operator's.
             _ => return RtStatus::Error,
         };
         place_bits(float_bits(answer), tag, out)
@@ -347,10 +431,10 @@ pub unsafe fn dyn_unop(
 /// Negate an integer whose type is read off its descriptor, reporting whether
 /// the answer fit.
 ///
-/// This is the whole of `dyn_unop`'s integer half: the only one-operand
-/// operator a fixed-width integer has is negation, and it is always checked
-/// because the most negative value has no counterpart and zero is the only
-/// unsigned value that survives.
+/// The checked half of integer negation; `dyn_unop` has the wrapping and
+/// saturating halves, which cannot fail. Checked negation fails because the
+/// most negative value has no counterpart and zero is the only unsigned value
+/// that survives.
 pub unsafe fn dyn_neg_checked(
     value: *const u8,
     value_tydesc: &rtdt::TyDesc,
@@ -521,6 +605,7 @@ fn unary_f32(op: DynUnOp, x: f32) -> f32 {
         DynUnOp::Recip => x.recip(),
         DynUnOp::Signum => x.signum(),
         DynUnOp::Neg => -x,
+        DynUnOp::NegWrap | DynUnOp::NegSat => unreachable!("an integer negation, which `dyn_unop` answers before here"),
     }
 }
 
@@ -536,6 +621,7 @@ fn unary_f64(op: DynUnOp, x: f64) -> f64 {
         DynUnOp::Recip => x.recip(),
         DynUnOp::Signum => x.signum(),
         DynUnOp::Neg => -x,
+        DynUnOp::NegWrap | DynUnOp::NegSat => unreachable!("an integer negation, which `dyn_unop` answers before here"),
     }
 }
 

@@ -1,0 +1,432 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = const 255u8
+                        v1 = const 1u8
+                        v2 = call u0(v0, v1)
+                        debuglog v2
+                        v3 = const 255u8
+                        v4 = const 255u8
+                        v5 = call u0(v3, v4)
+                        debuglog v5
+                        v6 = const 0u8
+                        v7 = const 1u8
+                        v8 = call u0(v6, v7)
+                        debuglog v8
+                        v9 = const 0u8
+                        v10 = const 0u8
+                        v11 = call u0(v9, v10)
+                        debuglog v11
+                        v12 = const 255u8
+                        v13 = const 0u8
+                        v14 = call u0(v12, v13)
+                        debuglog v14
+                        v15 = const 3u8
+                        v16 = const 5u8
+                        v17 = call u0(v15, v16)
+                        debuglog v17
+                        v18 = const 128u8
+                        v19 = const 2u8
+                        v20 = call u0(v18, v19)
+                        debuglog v20
+                        v21 = const 65535u16
+                        v22 = const 1u16
+                        v23 = call u1(v21, v22)
+                        debuglog v23
+                        v24 = const 65535u16
+                        v25 = const 65535u16
+                        v26 = call u1(v24, v25)
+                        debuglog v26
+                        v27 = const 0u16
+                        v28 = const 1u16
+                        v29 = call u1(v27, v28)
+                        debuglog v29
+                        v30 = const 0u16
+                        v31 = const 0u16
+                        v32 = call u1(v30, v31)
+                        debuglog v32
+                        v33 = const 65535u16
+                        v34 = const 0u16
+                        v35 = call u1(v33, v34)
+                        debuglog v35
+                        v36 = const 3u16
+                        v37 = const 5u16
+                        v38 = call u1(v36, v37)
+                        debuglog v38
+                        v39 = const 32768u16
+                        v40 = const 2u16
+                        v41 = call u1(v39, v40)
+                        debuglog v41
+                        v42 = const 4294967295u32
+                        v43 = const 1u32
+                        v44 = call u2(v42, v43)
+                        debuglog v44
+                        v45 = const 4294967295u32
+                        v46 = const 4294967295u32
+                        v47 = call u2(v45, v46)
+                        debuglog v47
+                        v48 = const 0u32
+                        v49 = const 1u32
+                        v50 = call u2(v48, v49)
+                        debuglog v50
+                        v51 = const 0u32
+                        v52 = const 0u32
+                        v53 = call u2(v51, v52)
+                        debuglog v53
+                        v54 = const 4294967295u32
+                        v55 = const 0u32
+                        v56 = call u2(v54, v55)
+                        debuglog v56
+                        v57 = const 3u32
+                        v58 = const 5u32
+                        v59 = call u2(v57, v58)
+                        debuglog v59
+                        v60 = const 2147483648u32
+                        v61 = const 2u32
+                        v62 = call u2(v60, v61)
+                        debuglog v62
+                        v63 = const 18446744073709551615u64
+                        v64 = const 1u64
+                        v65 = call u3(v63, v64)
+                        debuglog v65
+                        v66 = const 18446744073709551615u64
+                        v67 = const 18446744073709551615u64
+                        v68 = call u3(v66, v67)
+                        debuglog v68
+                        v69 = const 0u64
+                        v70 = const 1u64
+                        v71 = call u3(v69, v70)
+                        debuglog v71
+                        v72 = const 0u64
+                        v73 = const 0u64
+                        v74 = call u3(v72, v73)
+                        debuglog v74
+                        v75 = const 18446744073709551615u64
+                        v76 = const 0u64
+                        v77 = call u3(v75, v76)
+                        debuglog v77
+                        v78 = const 3u64
+                        v79 = const 5u64
+                        v80 = call u3(v78, v79)
+                        debuglog v80
+                        v81 = const 9223372036854775808u64
+                        v82 = const 2u64
+                        v83 = call u3(v81, v82)
+                        debuglog v83
+                        v84 = const 127i8
+                        v85 = const 1i8
+                        v86 = call u4(v84, v85)
+                        debuglog v86
+                        v87 = const 127i8
+                        v88 = const 127i8
+                        v89 = call u4(v87, v88)
+                        debuglog v89
+                        v90 = const -128i8
+                        v91 = const 1i8
+                        v92 = call u4(v90, v91)
+                        debuglog v92
+                        v93 = const -128i8
+                        v94 = const -128i8
+                        v95 = call u4(v93, v94)
+                        debuglog v95
+                        v96 = const 127i8
+                        v97 = const -128i8
+                        v98 = call u4(v96, v97)
+                        debuglog v98
+                        v99 = const 3i8
+                        v100 = const 5i8
+                        v101 = call u4(v99, v100)
+                        debuglog v101
+                        v102 = const 64i8
+                        v103 = const 2i8
+                        v104 = call u4(v102, v103)
+                        debuglog v104
+                        v105 = const -128i8
+                        v106 = const -1i8
+                        v107 = call u4(v105, v106)
+                        debuglog v107
+                        v108 = const -3i8
+                        v109 = const 5i8
+                        v110 = call u4(v108, v109)
+                        debuglog v110
+                        v111 = const 5i8
+                        v112 = const -3i8
+                        v113 = call u4(v111, v112)
+                        debuglog v113
+                        v114 = const 127i8
+                        v115 = const -1i8
+                        v116 = call u4(v114, v115)
+                        debuglog v116
+                        v117 = const -128i8
+                        v118 = const 127i8
+                        v119 = call u4(v117, v118)
+                        debuglog v119
+                        v120 = const -65i8
+                        v121 = const 2i8
+                        v122 = call u4(v120, v121)
+                        debuglog v122
+                        v123 = const 32767i16
+                        v124 = const 1i16
+                        v125 = call u5(v123, v124)
+                        debuglog v125
+                        v126 = const 32767i16
+                        v127 = const 32767i16
+                        v128 = call u5(v126, v127)
+                        debuglog v128
+                        v129 = const -32768i16
+                        v130 = const 1i16
+                        v131 = call u5(v129, v130)
+                        debuglog v131
+                        v132 = const -32768i16
+                        v133 = const -32768i16
+                        v134 = call u5(v132, v133)
+                        debuglog v134
+                        v135 = const 32767i16
+                        v136 = const -32768i16
+                        v137 = call u5(v135, v136)
+                        debuglog v137
+                        v138 = const 3i16
+                        v139 = const 5i16
+                        v140 = call u5(v138, v139)
+                        debuglog v140
+                        v141 = const 16384i16
+                        v142 = const 2i16
+                        v143 = call u5(v141, v142)
+                        debuglog v143
+                        v144 = const -32768i16
+                        v145 = const -1i16
+                        v146 = call u5(v144, v145)
+                        debuglog v146
+                        v147 = const -3i16
+                        v148 = const 5i16
+                        v149 = call u5(v147, v148)
+                        debuglog v149
+                        v150 = const 5i16
+                        v151 = const -3i16
+                        v152 = call u5(v150, v151)
+                        debuglog v152
+                        v153 = const 32767i16
+                        v154 = const -1i16
+                        v155 = call u5(v153, v154)
+                        debuglog v155
+                        v156 = const -32768i16
+                        v157 = const 32767i16
+                        v158 = call u5(v156, v157)
+                        debuglog v158
+                        v159 = const -16385i16
+                        v160 = const 2i16
+                        v161 = call u5(v159, v160)
+                        debuglog v161
+                        v162 = const 2147483647i32
+                        v163 = const 1i32
+                        v164 = call u6(v162, v163)
+                        debuglog v164
+                        v165 = const 2147483647i32
+                        v166 = const 2147483647i32
+                        v167 = call u6(v165, v166)
+                        debuglog v167
+                        v168 = const -2147483648i32
+                        v169 = const 1i32
+                        v170 = call u6(v168, v169)
+                        debuglog v170
+                        v171 = const -2147483648i32
+                        v172 = const -2147483648i32
+                        v173 = call u6(v171, v172)
+                        debuglog v173
+                        v174 = const 2147483647i32
+                        v175 = const -2147483648i32
+                        v176 = call u6(v174, v175)
+                        debuglog v176
+                        v177 = const 3i32
+                        v178 = const 5i32
+                        v179 = call u6(v177, v178)
+                        debuglog v179
+                        v180 = const 1073741824i32
+                        v181 = const 2i32
+                        v182 = call u6(v180, v181)
+                        debuglog v182
+                        v183 = const -2147483648i32
+                        v184 = const -1i32
+                        v185 = call u6(v183, v184)
+                        debuglog v185
+                        v186 = const -3i32
+                        v187 = const 5i32
+                        v188 = call u6(v186, v187)
+                        debuglog v188
+                        v189 = const 5i32
+                        v190 = const -3i32
+                        v191 = call u6(v189, v190)
+                        debuglog v191
+                        v192 = const 2147483647i32
+                        v193 = const -1i32
+                        v194 = call u6(v192, v193)
+                        debuglog v194
+                        v195 = const -2147483648i32
+                        v196 = const 2147483647i32
+                        v197 = call u6(v195, v196)
+                        debuglog v197
+                        v198 = const -1073741825i32
+                        v199 = const 2i32
+                        v200 = call u6(v198, v199)
+                        debuglog v200
+                        v201 = const 9223372036854775807i64
+                        v202 = const 1i64
+                        v203 = call u7(v201, v202)
+                        debuglog v203
+                        v204 = const 9223372036854775807i64
+                        v205 = const 9223372036854775807i64
+                        v206 = call u7(v204, v205)
+                        debuglog v206
+                        v207 = const -9223372036854775808i64
+                        v208 = const 1i64
+                        v209 = call u7(v207, v208)
+                        debuglog v209
+                        v210 = const -9223372036854775808i64
+                        v211 = const -9223372036854775808i64
+                        v212 = call u7(v210, v211)
+                        debuglog v212
+                        v213 = const 9223372036854775807i64
+                        v214 = const -9223372036854775808i64
+                        v215 = call u7(v213, v214)
+                        debuglog v215
+                        v216 = const 3i64
+                        v217 = const 5i64
+                        v218 = call u7(v216, v217)
+                        debuglog v218
+                        v219 = const 4611686018427387904i64
+                        v220 = const 2i64
+                        v221 = call u7(v219, v220)
+                        debuglog v221
+                        v222 = const -9223372036854775808i64
+                        v223 = const -1i64
+                        v224 = call u7(v222, v223)
+                        debuglog v224
+                        v225 = const -3i64
+                        v226 = const 5i64
+                        v227 = call u7(v225, v226)
+                        debuglog v227
+                        v228 = const 5i64
+                        v229 = const -3i64
+                        v230 = call u7(v228, v229)
+                        debuglog v230
+                        v231 = const 9223372036854775807i64
+                        v232 = const -1i64
+                        v233 = call u7(v231, v232)
+                        debuglog v233
+                        v234 = const -9223372036854775808i64
+                        v235 = const 9223372036854775807i64
+                        v236 = call u7(v234, v235)
+                        debuglog v236
+                        v237 = const -4611686018427387905i64
+                        v238 = const 2i64
+                        v239 = call u7(v237, v238)
+                        debuglog v239
+                        unit_end
+                    
+                    fn ops_u8(p0, p1):
+                    block0:
+                        v0 = add.wrap p0, p1
+                        v1 = sub.wrap p0, p1
+                        v2 = mul.wrap p0, p1
+                        v3 = add.sat p0, p1
+                        v4 = sub.sat p0, p1
+                        v5 = mul.sat p0, p1
+                        v6 = pack tuple/6 {v0, v1, v2, v3, v4, v5}
+                        return v6
+                    
+                    fn ops_u16(p0, p1):
+                    block0:
+                        v0 = add.wrap p0, p1
+                        v1 = sub.wrap p0, p1
+                        v2 = mul.wrap p0, p1
+                        v3 = add.sat p0, p1
+                        v4 = sub.sat p0, p1
+                        v5 = mul.sat p0, p1
+                        v6 = pack tuple/6 {v0, v1, v2, v3, v4, v5}
+                        return v6
+                    
+                    fn ops_u32(p0, p1):
+                    block0:
+                        v0 = add.wrap p0, p1
+                        v1 = sub.wrap p0, p1
+                        v2 = mul.wrap p0, p1
+                        v3 = add.sat p0, p1
+                        v4 = sub.sat p0, p1
+                        v5 = mul.sat p0, p1
+                        v6 = pack tuple/6 {v0, v1, v2, v3, v4, v5}
+                        return v6
+                    
+                    fn ops_u64(p0, p1):
+                    block0:
+                        v0 = add.wrap p0, p1
+                        v1 = sub.wrap p0, p1
+                        v2 = mul.wrap p0, p1
+                        v3 = add.sat p0, p1
+                        v4 = sub.sat p0, p1
+                        v5 = mul.sat p0, p1
+                        v6 = pack tuple/6 {v0, v1, v2, v3, v4, v5}
+                        return v6
+                    
+                    fn ops_i8(p0, p1):
+                    block0:
+                        v0 = add.wrap p0, p1
+                        v1 = sub.wrap p0, p1
+                        v2 = mul.wrap p0, p1
+                        v3 = add.sat p0, p1
+                        v4 = sub.sat p0, p1
+                        v5 = mul.sat p0, p1
+                        v6 = pack tuple/6 {v0, v1, v2, v3, v4, v5}
+                        return v6
+                    
+                    fn ops_i16(p0, p1):
+                    block0:
+                        v0 = add.wrap p0, p1
+                        v1 = sub.wrap p0, p1
+                        v2 = mul.wrap p0, p1
+                        v3 = add.sat p0, p1
+                        v4 = sub.sat p0, p1
+                        v5 = mul.sat p0, p1
+                        v6 = pack tuple/6 {v0, v1, v2, v3, v4, v5}
+                        return v6
+                    
+                    fn ops_i32(p0, p1):
+                    block0:
+                        v0 = add.wrap p0, p1
+                        v1 = sub.wrap p0, p1
+                        v2 = mul.wrap p0, p1
+                        v3 = add.sat p0, p1
+                        v4 = sub.sat p0, p1
+                        v5 = mul.sat p0, p1
+                        v6 = pack tuple/6 {v0, v1, v2, v3, v4, v5}
+                        return v6
+                    
+                    fn ops_i64(p0, p1):
+                    block0:
+                        v0 = add.wrap p0, p1
+                        v1 = sub.wrap p0, p1
+                        v2 = mul.wrap p0, p1
+                        v3 = add.sat p0, p1
+                        v4 = sub.sat p0, p1
+                        v5 = mul.sat p0, p1
+                        v6 = pack tuple/6 {v0, v1, v2, v3, v4, v5}
+                        return v6
+                """,
+            ),
+            output: "(fragment executed)",
+            debug_output: Some("(0, 254, 255, 255, 254, 255)\n(254, 0, 1, 255, 0, 255)\n(1, 255, 0, 1, 0, 0)\n(0, 0, 0, 0, 0, 0)\n(255, 255, 0, 255, 255, 0)\n(8, 254, 15, 8, 0, 15)\n(130, 126, 0, 130, 126, 255)\n(0, 65534, 65535, 65535, 65534, 65535)\n(65534, 0, 1, 65535, 0, 65535)\n(1, 65535, 0, 1, 0, 0)\n(0, 0, 0, 0, 0, 0)\n(65535, 65535, 0, 65535, 65535, 0)\n(8, 65534, 15, 8, 0, 15)\n(32770, 32766, 0, 32770, 32766, 65535)\n(0, 4294967294, 4294967295, 4294967295, 4294967294, 4294967295)\n(4294967294, 0, 1, 4294967295, 0, 4294967295)\n(1, 4294967295, 0, 1, 0, 0)\n(0, 0, 0, 0, 0, 0)\n(4294967295, 4294967295, 0, 4294967295, 4294967295, 0)\n(8, 4294967294, 15, 8, 0, 15)\n(2147483650, 2147483646, 0, 2147483650, 2147483646, 4294967295)\n(0, 18446744073709551614, 18446744073709551615, 18446744073709551615, 18446744073709551614, 18446744073709551615)\n(18446744073709551614, 0, 1, 18446744073709551615, 0, 18446744073709551615)\n(1, 18446744073709551615, 0, 1, 0, 0)\n(0, 0, 0, 0, 0, 0)\n(18446744073709551615, 18446744073709551615, 0, 18446744073709551615, 18446744073709551615, 0)\n(8, 18446744073709551614, 15, 8, 0, 15)\n(9223372036854775810, 9223372036854775806, 0, 9223372036854775810, 9223372036854775806, 18446744073709551615)\n(-128, 126, 127, 127, 126, 127)\n(-2, 0, 1, 127, 0, 127)\n(-127, 127, -128, -127, -128, -128)\n(0, 0, 0, -128, 0, 127)\n(-1, -1, -128, -1, 127, -128)\n(8, -2, 15, 8, -2, 15)\n(66, 62, -128, 66, 62, 127)\n(127, -127, -128, -128, -127, 127)\n(2, -8, -15, 2, -8, -15)\n(2, 8, -15, 2, 8, -15)\n(126, -128, -127, 126, 127, -127)\n(-1, 1, -128, -1, -128, -128)\n(-63, -67, 126, -63, -67, -128)\n(-32768, 32766, 32767, 32767, 32766, 32767)\n(-2, 0, 1, 32767, 0, 32767)\n(-32767, 32767, -32768, -32767, -32768, -32768)\n(0, 0, 0, -32768, 0, 32767)\n(-1, -1, -32768, -1, 32767, -32768)\n(8, -2, 15, 8, -2, 15)\n(16386, 16382, -32768, 16386, 16382, 32767)\n(32767, -32767, -32768, -32768, -32767, 32767)\n(2, -8, -15, 2, -8, -15)\n(2, 8, -15, 2, 8, -15)\n(32766, -32768, -32767, 32766, 32767, -32767)\n(-1, 1, -32768, -1, -32768, -32768)\n(-16383, -16387, 32766, -16383, -16387, -32768)\n(-2147483648, 2147483646, 2147483647, 2147483647, 2147483646, 2147483647)\n(-2, 0, 1, 2147483647, 0, 2147483647)\n(-2147483647, 2147483647, -2147483648, -2147483647, -2147483648, -2147483648)\n(0, 0, 0, -2147483648, 0, 2147483647)\n(-1, -1, -2147483648, -1, 2147483647, -2147483648)\n(8, -2, 15, 8, -2, 15)\n(1073741826, 1073741822, -2147483648, 1073741826, 1073741822, 2147483647)\n(2147483647, -2147483647, -2147483648, -2147483648, -2147483647, 2147483647)\n(2, -8, -15, 2, -8, -15)\n(2, 8, -15, 2, 8, -15)\n(2147483646, -2147483648, -2147483647, 2147483646, 2147483647, -2147483647)\n(-1, 1, -2147483648, -1, -2147483648, -2147483648)\n(-1073741823, -1073741827, 2147483646, -1073741823, -1073741827, -2147483648)\n(-9223372036854775808, 9223372036854775806, 9223372036854775807, 9223372036854775807, 9223372036854775806, 9223372036854775807)\n(-2, 0, 1, 9223372036854775807, 0, 9223372036854775807)\n(-9223372036854775807, 9223372036854775807, -9223372036854775808, -9223372036854775807, -9223372036854775808, -9223372036854775808)\n(0, 0, 0, -9223372036854775808, 0, 9223372036854775807)\n(-1, -1, -9223372036854775808, -1, 9223372036854775807, -9223372036854775808)\n(8, -2, 15, 8, -2, 15)\n(4611686018427387906, 4611686018427387902, -9223372036854775808, 4611686018427387906, 4611686018427387902, 9223372036854775807)\n(9223372036854775807, -9223372036854775807, -9223372036854775808, -9223372036854775808, -9223372036854775807, 9223372036854775807)\n(2, -8, -15, 2, -8, -15)\n(2, 8, -15, 2, 8, -15)\n(9223372036854775806, -9223372036854775808, -9223372036854775807, 9223372036854775806, 9223372036854775807, -9223372036854775807)\n(-1, 1, -9223372036854775808, -1, -9223372036854775808, -9223372036854775808)\n(-4611686018427387903, -4611686018427387907, 9223372036854775806, -4611686018427387903, -4611686018427387907, -9223372036854775808)\n"),
+        ),
+    ],
+)

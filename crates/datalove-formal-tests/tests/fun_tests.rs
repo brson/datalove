@@ -210,7 +210,7 @@ const TYPES: &[&str] = &[
 ];
 const VALUES: &[&str] = &["0", "1", "-1", "300", "true", "\"s\"", "1.5", "none", "some 1", "ok 1", "()", "[]"];
 const STEPS: &[&str] = &[".0", ".1", ".a", ".zz", "[0]?", "[0]!", "[0]", "[true]?", ".0[0]?", "[0]?.0", "[0]?[0]?", "[0]"];
-const OPS: &[&str] = &["+", "-", "*", "/", "+!", "-!", "*?", "/?", "==", ".<", "and"];
+const OPS: &[&str] = &["+", "-", "*", "/", "+!", "-!", "*?", "/?", "+%", "*%", "-|", "*|", "==", ".<", "and"];
 
 /// One random change to one line of a script.
 fn mutate(rng: &mut SeededRng, text: &str) -> String {
@@ -268,7 +268,8 @@ fn mutate(rng: &mut SeededRng, text: &str) -> String {
         // An operator swapped, not a hint's `/`.
         2 => {
             let to = pick(rng, OPS);
-            let found = [" + ", " - ", " * ", " / ", " +! ", " -! ", " *! ", " /! ", " +? ", " -? ", " *? ", " /? ", " == ", " .< "]
+            let found = [" + ", " - ", " * ", " / ", " +! ", " -! ", " *! ", " /! ", " +? ", " -? ", " *? ", " /? ",
+                " +% ", " -% ", " *% ", " +| ", " -| ", " *| ", " == ", " .< "]
                 .iter()
                 .flat_map(|op| line.match_indices(*op))
                 .filter(|(p, op)| *op != " / " || !ends_in_hint(&line[..*p]))
@@ -346,7 +347,7 @@ fn mutate(rng: &mut SeededRng, text: &str) -> String {
         // variable, so no literal is set.
         16 => {
             let (a, st) = (pick(rng, &["p0", "p1", "p2", "v0", "v1", "v2"]), step(rng));
-            let op = pick(rng, &["", "", "+", "+!", "*?"]);
+            let op = pick(rng, &["", "", "+", "+!", "*?", "+%", "*|"]);
             fmt!("{line}\n{indent}set {a}{st} {op}= {}", pick(rng, VALUES))
         }
         // A `match`'s case damaged: of the other kind, of a variant the
@@ -392,7 +393,7 @@ fn mutate(rng: &mut SeededRng, text: &str) -> String {
                     1 => fmt!("var w: %{{{} -> u8}}", pick(rng, &["T", "K", "V", "[T]", "?K"])),
                     2 => fmt!("let w: T = {a}"),
                     3 => fmt!("let w = {a} {} {b}", pick(rng, OPS)),
-                    4 => fmt!("let w = {}{a}", pick(rng, &["-", "-?", "-!", "not "])),
+                    4 => fmt!("let w = {}{a}", pick(rng, &["-", "-?", "-!", "-%", "-|", "not "])),
                     5 => fmt!("let w = {a} {} {b}", pick(rng, &[".<", "<=", "==", "!="])),
                     6 => fmt!("let w: {} = {a}", pick(rng, &["T", "?T", "[T]", "K", "V"])),
                     _ => fmt!("let w = gen0_{}({a})", rng.random_range(0..3)),
@@ -1044,6 +1045,9 @@ const RUN_CORPUS: &[&str] = &[
     "fun seti(mut i: index): index\n  set i = : index / 1\n  ret : index / 0\nend fun\nvar xss: [[u32]] = [[: u32 / 1, : u32 / 2], [: u32 / 3, : u32 / 4]]\nvar i: index = : index / 0\nset xss[i]![seti(mut i)]! = : u32 / 99\ndebuglog xss\nvar j: index = : index / 0\nset xss[j]![seti(mut j)]! +!= : u32 / 50\ndebuglog xss\nvar k: index = : index / 0\ndebuglog xss[k]![seti(mut k)]!\nvar xs: [int] = [1000000000000000000000000000001, 2]\ndebuglog (: [int] / xs)[(: index / 1)]!\ndebuglog xs\nvar s: string = \"a-long-heap-string-0123456789-abcdefghij\"\nlet t = (: string / s)@\ndebuglog t\ndebuglog s\n",
     "fun f(mut x: u8, y: u8): u8\n  set x = : u8 / 9\n  ret y\nend fun\nfun g(y: u8, mut x: u8): u8\n  set x = : u8 / 9\n  ret y\nend fun\nfun h(mut xs: [u8], y: u8): u8\n  set xs = [y, y]\n  ret y\nend fun\nvar a: u8 = : u8 / 1\ndebuglog f(mut a, a)\ndebuglog a\nset a = : u8 / 1\ndebuglog g(a, mut a)\ndebuglog a\nset a = : u8 / 1\ndebuglog f(mut a, : u8 / a) +! f(mut a, a)\ndebuglog a\nvar xs: [u8] = [: u8 / 3, : u8 / 4]\ndebuglog h(mut xs, xs[(: index / 1)]!)\ndebuglog xs\n",
     "fun set9(mut x: u8): u8\n  set x = : u8 / 9\n  ret : u8 / 0\nend fun\nfun put(out x: u8)\n  set x = : u8 / 7\nend fun\nfun bump(mut i: index): u8\n  set i = : index / 1\n  ret : u8 / 0\nend fun\nfun pair(mut a: u8, mut b: u8)\n  set a = : u8 / 1\n  set b = : u8 / 2\nend fun\nvar xs: [u8] = [: u8 / 3, : u8 / 4, : u8 / 5]\ndebuglog set9(mut xs[(: index / 1)]!)\ndebuglog xs\ncall put(out xs[(: index / 2)]!)\ndebuglog xs\nvar p: (u8, (u8, bool)) = (: u8 / 1, (: u8 / 2, true))\ndebuglog set9(mut p.1.0)\ndebuglog p\ncall pair(mut p.0, mut xs[(: index / 0)]!)\ndebuglog (p, xs)\nvar xss: [[u8]] = [[: u8 / 1, : u8 / 2], [: u8 / 3, : u8 / 4]]\nvar i: index = : index / 0\ndebuglog set9(mut xss[i]![(: index / 1)]!) +! bump(mut i)\ndebuglog (xss, i)\nvar ys: [u8] = [: u8 / 1]\ndebuglog set9(mut ys[(: index / 5)]!)\n",
+    // Wrapping and saturating arithmetic at the ends of the ranges, bare,
+    // compound and negated, and on a `fixedint` parameter.
+    "fun w(a: u8, b: u8): (u8, u8, u8, u8, u8, u8)\n  ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)\nend fun\nfun s(a: i8, b: i8): (i8, i8, i8, i8, i8, i8)\n  ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)\nend fun\nfun n(x: i16): (i16, i16, i16)\n  ret (-%x, -|x, -|(-|x))\nend fun\nfun g<T>(a: T, b: T): (T, T, T) where { T is fixedint, }\n  ret (a *% b, a +| b, -|a)\nend fun\ndebuglog w(: u8 / 250, : u8 / 10)\ndebuglog w(: u8 / 3, : u8 / 200)\ndebuglog s(: i8 / -128, : i8 / -1)\ndebuglog s(: i8 / 127, : i8 / 127)\ndebuglog s(: i8 / -100, : i8 / 100)\ndebuglog n(: i16 / -32768)\ndebuglog n(: i16 / 5)\ndebuglog g(: u32 / 4000000000, : u32 / 3)\ndebuglog g(: i64 / -9223372036854775808, : i64 / -1)\nvar a: u16 = : u16 / 65000\nset a +%= : u16 / 1000\ndebuglog a\nset a *|= : u16 / 100\ndebuglog a\nset a -|= : u16 / 65535\ndebuglog a\nvar b: offset = : offset / -5\nset b -%= : offset / 3\ndebuglog (b, -%b, -|b)\n",
 ];
 
 /// Literals of the types a driver can pass, each written with its type.

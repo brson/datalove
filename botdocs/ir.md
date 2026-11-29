@@ -491,9 +491,13 @@ ownership. "Borrows" means the operand survives; "consumes" means it does not.
 | `WidenFixed { dest, src }` | `v0 = widen_fixed v1` | Borrows; both copy |
 | `Clone { dest, src }` | `v0 = clone v1` | Borrows; deep copy, the `@` operator |
 
-`BinOp` covers `Add Sub Mul Div Mod Eq Ne Lt Le Gt Ge And Or BitAnd BitOr
-BitXor Shl Shr LogicAnd LogicOr LogicXor`; `UnaryOp` covers `Neg Not BitNot
-LogicNot`. The checked forms produce the result and a separate overflow flag,
+`BinOp` covers `Add Sub Mul Div Mod AddWrap SubWrap MulWrap AddSat SubSat
+MulSat Eq Ne Lt Le Gt Ge And Or BitAnd BitOr BitXor Shl Shr LogicAnd LogicOr
+LogicXor`; `UnaryOp` covers `Neg NegWrap NegSat Not BitNot LogicNot`. The
+wrapping and saturating ones, printed `add.wrap`, `add.sat`, `neg.sat` and so
+on, are the source's `+%` and `+|` families on the fixed-width integers; they
+cannot fail, so they are plain `BinOp`s and `UnaryOp`s, and on a dynamic type
+the runtime's `dyn_binop` and `dyn_unop` do them by descriptor. The checked forms produce the result and a separate overflow flag,
 and the branch on that flag is what the source's `+!` and `+?` become. The
 result holds a value only where the flag is false: an `int` or dynamic one
 is not written on overflow.
@@ -503,7 +507,8 @@ a slot, parameter or reference as for `RefStore`, is updated where it is. An
 `int` place is updated by the runtime, which reuses its buffer when it has room
 (`dtlv_rti_int_add_assign` and its siblings), and `rhs` may be the place itself.
 A checked update that fails leaves the place as it was. Their types are `f32`,
-`f64`, `int` and the fixed-width integers; a dynamic place's arithmetic goes
+`f64`, `int` and the fixed-width integers, the last under `OpAssign` only for
+the wrapping and saturating operators; a dynamic place's arithmetic goes
 through a `BinOp` and a store, since the runtime picks it by descriptor.
 
 `WidenFixed` zero-extends an unsigned source and sign-extends a signed one.

@@ -1,0 +1,59 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "module",
+            name: Some("local/test/limits"),
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    fn limits():
+                    block0:
+                        v0 = const 4u8
+                        v1 = const 255u8
+                        v2 = const 127i8
+                        v3 = const 32767i16
+                        v4 = pack tuple/4 {v0, v1, v2, v3}
+                        return v4
+                """,
+            ),
+            output: "",
+        ),
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = call m0.u0()
+                        debuglog v0
+                        v1 = call u0()
+                        debuglog v1
+                        unit_end
+                    
+                    fn local():
+                    block0:
+                        v1 = const 3705032704u32
+                        v4 = const -9223372036854775808i64
+                        v5 = pack tuple/2 {v1, v4}
+                        return v5
+                """,
+            ),
+            output: "(fragment executed)",
+            debug_output: Some("(4, 255, 127, 32767)\n(3705032704, -9223372036854775808)\n"),
+        ),
+    ],
+)

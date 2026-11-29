@@ -113,7 +113,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         );
         let is_float = matches!(type_to_check, IrType::F32 | IrType::F64);
 
-        let cl_val = if is_float {
+        let cl_val = if op.is_wrap_or_sat() {
+            Self::wrap_sat_value(builder, op, type_to_check, lhs_val, rhs_val)
+        } else if is_float {
             match op {
                 BinOp::Add => builder.ins().fadd(lhs_val, rhs_val),
                 BinOp::Sub => builder.ins().fsub(lhs_val, rhs_val),
@@ -149,6 +151,8 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                         "fixed-width arithmetic rejected by type checker"
                     )
                 }
+                BinOp::AddWrap | BinOp::SubWrap | BinOp::MulWrap
+                | BinOp::AddSat | BinOp::SubSat | BinOp::MulSat => unreachable!("handled above"),
                 BinOp::Eq => {
                     builder.ins().icmp(cl_ir::condcodes::IntCC::Equal, lhs_val, rhs_val)
                 }
@@ -247,6 +251,18 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                     builder.ins().fneg(val)
                 } else {
                     builder.ins().ineg(val)
+                }
+            }
+            UnaryOp::NegWrap => builder.ins().ineg(val),
+            UnaryOp::NegSat => {
+                let (is_signed, bits, cl_ty) = Self::int_shape(dest_ty);
+                if is_signed {
+                    let (min, max) = Self::signed_bounds(builder, bits, cl_ty);
+                    let is_min = builder.ins().icmp(cl_ir::condcodes::IntCC::Equal, val, min);
+                    let negated = builder.ins().ineg(val);
+                    builder.ins().select(is_min, max, negated)
+                } else {
+                    builder.ins().iconst(cl_ty, 0)
                 }
             }
             UnaryOp::Not | UnaryOp::LogicNot => {
@@ -565,24 +581,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         lhs_val: cl_ir::Value,
         rhs_val: cl_ir::Value,
     ) -> (cl_ir::Value, cl_ir::Value) {
-        let dest_ty = ty;
-        // Only supported for fixed-width integers.
-        let (is_signed, bits, cl_ty) = match dest_ty {
-            IrType::I8 => (true, 8, cl_types::I8),
-            IrType::I16 => (true, 16, cl_types::I16),
-            IrType::I32 => (true, 32, cl_types::I32),
-            IrType::I64 => (true, 64, cl_types::I64),
-            IrType::U8 => (false, 8, cl_types::I8),
-            IrType::U16 => (false, 16, cl_types::I16),
-            IrType::U32 => (false, 32, cl_types::I32),
-            IrType::U64 => (false, 64, cl_types::I64),
-            IrType::Index => (false, crate::index_types::INDEX_BITS, crate::index_types::INDEX_TYPE),
-            IrType::Offset => (true, crate::index_types::INDEX_BITS, crate::index_types::INDEX_TYPE),
-            _ => {
-                panic!("a checked operation on {:?}; lowering emits one only for a fixed-width \
-                    integer", dest_ty);
-            }
-        };
+        let (is_signed, bits, cl_ty) = Self::int_shape(ty);
 
         match op {
             BinOp::Add => {
@@ -697,9 +696,83 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         }
     }
 
+    /// Whether a fixed-width integer type is signed, its width in bits, and the
+    /// Cranelift type that holds it.
+    fn int_shape(ty: &IrType) -> (bool, u8, cl_ir::Type) {
+        match ty {
+            IrType::I8 => (true, 8, cl_types::I8),
+            IrType::I16 => (true, 16, cl_types::I16),
+            IrType::I32 => (true, 32, cl_types::I32),
+            IrType::I64 => (true, 64, cl_types::I64),
+            IrType::U8 => (false, 8, cl_types::I8),
+            IrType::U16 => (false, 16, cl_types::I16),
+            IrType::U32 => (false, 32, cl_types::I32),
+            IrType::U64 => (false, 64, cl_types::I64),
+            IrType::Index => (false, crate::index_types::INDEX_BITS, crate::index_types::INDEX_TYPE),
+            IrType::Offset => (true, crate::index_types::INDEX_BITS, crate::index_types::INDEX_TYPE),
+            _ => panic!("{:?} is not a fixed-width integer", ty),
+        }
+    }
+
+    /// The most negative and most positive values of a signed width.
+    fn signed_bounds(builder: &mut FunctionBuilder, bits: u8, cl_ty: cl_ir::Type) -> (cl_ir::Value, cl_ir::Value) {
+        let min = i64::MIN >> (64 - bits);
+        let min = builder.ins().iconst(cl_ty, min);
+        let max = builder.ins().bnot(min);
+        (min, max)
+    }
+
+    /// A wrapping or saturating operator applied to two fixed-width integers.
+    ///
+    /// Wrapping is the plain instruction. Saturating computes the wrapped
+    /// result and whether it overflowed, as the checked operators do, and on
+    /// overflow takes the end of the range the true result passed: for an
+    /// unsigned type the top for `+` and `*` and zero for `-`, and for a
+    /// signed one the end the sign of `rhs` points to for `+` and away from
+    /// for `-`, and for `*` the end the operands' signs give together.
+    fn wrap_sat_value(
+        builder: &mut FunctionBuilder,
+        op: BinOp,
+        ty: &IrType,
+        lhs_val: cl_ir::Value,
+        rhs_val: cl_ir::Value,
+    ) -> cl_ir::Value {
+        use cl_ir::condcodes::IntCC;
+        let base = match op {
+            BinOp::AddWrap => return builder.ins().iadd(lhs_val, rhs_val),
+            BinOp::SubWrap => return builder.ins().isub(lhs_val, rhs_val),
+            BinOp::MulWrap => return builder.ins().imul(lhs_val, rhs_val),
+            BinOp::AddSat => BinOp::Add,
+            BinOp::SubSat => BinOp::Sub,
+            BinOp::MulSat => BinOp::Mul,
+            _ => panic!("{:?} is neither wrapping nor saturating", op),
+        };
+        let (result, overflow) = Self::checked_values(builder, base, ty, lhs_val, rhs_val);
+        let (is_signed, bits, cl_ty) = Self::int_shape(ty);
+        let bound = if is_signed {
+            let (min, max) = Self::signed_bounds(builder, bits, cl_ty);
+            let toward_min = match base {
+                BinOp::Add => builder.ins().icmp_imm_s(IntCC::SignedLessThan, rhs_val, 0),
+                BinOp::Sub => builder.ins().icmp_imm_s(IntCC::SignedGreaterThanOrEqual, rhs_val, 0),
+                _ => {
+                    let signs = builder.ins().bxor(lhs_val, rhs_val);
+                    builder.ins().icmp_imm_s(IntCC::SignedLessThan, signs, 0)
+                }
+            };
+            builder.ins().select(toward_min, min, max)
+        } else {
+            match base {
+                BinOp::Sub => builder.ins().iconst(cl_ty, 0),
+                _ => builder.ins().iconst(cl_ty, -1),
+            }
+        };
+        builder.ins().select(overflow, bound, result)
+    }
+
     /// Compile `OpAssign`: update a place with an operator that can't fail.
     ///
-    /// A float is read, computed and stored back. An `int` is updated by the
+    /// A float, or a fixed-width integer under a wrapping or saturating
+    /// operator, is read, computed and stored back. An `int` is updated by the
     /// runtime, in its own buffer when it has room.
     pub(super) fn compile_op_assign(
         &mut self,
@@ -724,6 +797,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let old = self.get_operand_value(builder, place)?;
         let rhs_val = self.get_operand_value(builder, rhs)?;
         let new = match (op, &ty) {
+            (op, _) if op.is_wrap_or_sat() => Self::wrap_sat_value(builder, op, &ty, old, rhs_val),
             (BinOp::Add, IrType::F32 | IrType::F64) => builder.ins().fadd(old, rhs_val),
             (BinOp::Sub, IrType::F32 | IrType::F64) => builder.ins().fsub(old, rhs_val),
             (BinOp::Mul, IrType::F32 | IrType::F64) => builder.ins().fmul(old, rhs_val),
@@ -904,7 +978,8 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         Ok(())
     }
 
-    /// Negation of a value of a type parameter bounded to `float`.
+    /// Negation of a value of a bounded type parameter: bare for `float`,
+    /// wrapping or saturating for `fixedint`.
     fn compile_neg_dynamic(
         &mut self,
         builder: &mut FunctionBuilder,
@@ -912,10 +987,15 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         op: UnaryOp,
         operand: &Operand,
     ) -> Result<(), CraneliftError> {
-        assert_eq!(op, UnaryOp::Neg, "negation is the one operator a bounded type parameter has");
+        let code = match op {
+            UnaryOp::Neg => datalove_rtdt::DynUnOp::Neg,
+            UnaryOp::NegWrap => datalove_rtdt::DynUnOp::NegWrap,
+            UnaryOp::NegSat => datalove_rtdt::DynUnOp::NegSat,
+            _ => panic!("{:?} on a bounded type parameter, which has only negation", op),
+        };
         let (rt_handle, runtime) = self.dynamic_call_context("a dynamic negation")?;
 
-        let op_val = builder.ins().iconst(cl_types::I8, datalove_rtdt::DynUnOp::Neg as u8 as i64);
+        let op_val = builder.ins().iconst(cl_types::I8, code as u8 as i64);
         let value_ptr = self.get_operand_ptr(builder, operand)?;
         let value_td = self.operand_tydesc(builder, operand)?;
 

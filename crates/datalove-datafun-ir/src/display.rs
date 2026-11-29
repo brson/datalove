@@ -329,6 +329,12 @@ impl fmt::Display for BinOp {
             BinOp::Mul => "mul",
             BinOp::Div => "div",
             BinOp::Mod => "mod",
+            BinOp::AddWrap => "add.wrap",
+            BinOp::SubWrap => "sub.wrap",
+            BinOp::MulWrap => "mul.wrap",
+            BinOp::AddSat => "add.sat",
+            BinOp::SubSat => "sub.sat",
+            BinOp::MulSat => "mul.sat",
             BinOp::Eq => "eq",
             BinOp::Ne => "ne",
             BinOp::Lt => "lt",
@@ -354,6 +360,8 @@ impl fmt::Display for UnaryOp {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s = match self {
             UnaryOp::Neg => "neg",
+            UnaryOp::NegWrap => "neg.wrap",
+            UnaryOp::NegSat => "neg.sat",
             UnaryOp::Not => "not",
             UnaryOp::BitNot => "bitnot",
             UnaryOp::LogicNot => "logic_not",

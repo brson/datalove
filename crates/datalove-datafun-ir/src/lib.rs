@@ -1185,6 +1185,19 @@ pub enum BinOp {
     Mul,
     Div,
     Mod,
+    /// Fixed-width addition, wrapping around on overflow.
+    AddWrap,
+    /// Fixed-width subtraction, wrapping around on overflow.
+    SubWrap,
+    /// Fixed-width multiplication, wrapping around on overflow.
+    MulWrap,
+    /// Fixed-width addition, stopping at the end of the range on overflow.
+    AddSat,
+    /// Fixed-width subtraction, stopping at the end of the range on overflow.
+    SubSat,
+    /// Fixed-width multiplication, stopping at the end of the range on
+    /// overflow.
+    MulSat,
     Eq,
     Ne,
     Lt,
@@ -1206,10 +1219,28 @@ pub enum BinOp {
     LogicXor,
 }
 
+impl BinOp {
+    /// Whether this is one of the fixed-width wrapping or saturating operators.
+    pub fn is_wrap_or_sat(&self) -> bool {
+        matches!(
+            self,
+            BinOp::AddWrap | BinOp::SubWrap | BinOp::MulWrap
+                | BinOp::AddSat | BinOp::SubSat | BinOp::MulSat
+        )
+    }
+}
+
 /// Unary operator.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 pub enum UnaryOp {
     Neg,
+    /// Fixed-width negation, wrapping around: the most negative value
+    /// negates to itself, and an unsigned `x` to `0 - x` modulo the width.
+    NegWrap,
+    /// Fixed-width negation, stopping at the end of the range: the most
+    /// negative value negates to the most positive, and every unsigned value
+    /// to zero.
+    NegSat,
     Not,
     BitNot,
     /// Boolean logic NOT.
@@ -2684,6 +2715,12 @@ pub fn dyn_op_code(op: BinOp) -> Option<datalove_rtdt::DynOp> {
         BinOp::Le => DynOp::Le,
         BinOp::Gt => DynOp::Gt,
         BinOp::Ge => DynOp::Ge,
+        BinOp::AddWrap => DynOp::AddWrap,
+        BinOp::SubWrap => DynOp::SubWrap,
+        BinOp::MulWrap => DynOp::MulWrap,
+        BinOp::AddSat => DynOp::AddSat,
+        BinOp::SubSat => DynOp::SubSat,
+        BinOp::MulSat => DynOp::MulSat,
         _ => return None,
     })
 }

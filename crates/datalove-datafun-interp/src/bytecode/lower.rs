@@ -996,6 +996,9 @@ impl<'a> Lowering<'a> {
         if let Some(arith) = self.lower_float_arith(dest, op, lhs, rhs) {
             return arith;
         }
+        if let Some(wrap) = self.lower_wrapping_arith(dest, op, lhs, rhs) {
+            return wrap;
+        }
         let Some(cmp) = Cmp::of(op) else { return false };
         let (Some(lt), Some(a), Some(b)) = (self.typed(lhs), self.loc(lhs), self.loc(rhs)) else {
             return false;
@@ -1049,6 +1052,36 @@ impl<'a> Lowering<'a> {
             (BinOp::Sub, false) => Op::SubF32 { dst, a, b },
             (BinOp::Mul, false) => Op::MulF32 { dst, a, b },
             (BinOp::Div, false) => Op::DivF32 { dst, a, b },
+            _ => unreachable!("matched above"),
+        });
+        Some(true)
+    }
+
+    /// Wrapping `+% -% *%` on the widths the intrinsics' ops cover; `None` if
+    /// this is not that. Two's complement wraps a signed value to the same bits
+    /// as an unsigned one, so the signed types share the unsigned ops.
+    fn lower_wrapping_arith(&mut self, dest: ValueId, op: BinOp, lhs: &Operand, rhs: &Operand) -> Option<bool> {
+        if !matches!(op, BinOp::AddWrap | BinOp::SubWrap | BinOp::MulWrap) {
+            return None;
+        }
+        let ty = self.typed(lhs)?;
+        let index = match ty {
+            IrType::U32 | IrType::I32 => false,
+            IrType::Index | IrType::Offset => true,
+            _ => return None,
+        };
+        if self.typed(rhs) != Some(ty) {
+            return None;
+        }
+        let (Some(a), Some(b)) = (self.loc(lhs), self.loc(rhs)) else { return Some(false) };
+        let dst = self.value_loc(dest);
+        self.emit(match (op, index) {
+            (BinOp::AddWrap, false) => Op::AddWrapU32 { dst, a, b },
+            (BinOp::SubWrap, false) => Op::SubWrapU32 { dst, a, b },
+            (BinOp::MulWrap, false) => Op::MulWrapU32 { dst, a, b },
+            (BinOp::AddWrap, true) => Op::AddWrapIndex { dst, a, b },
+            (BinOp::SubWrap, true) => Op::SubWrapIndex { dst, a, b },
+            (BinOp::MulWrap, true) => Op::MulWrapIndex { dst, a, b },
             _ => unreachable!("matched above"),
         });
         Some(true)

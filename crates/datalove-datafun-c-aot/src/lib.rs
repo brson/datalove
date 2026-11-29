@@ -346,6 +346,8 @@ impl CAotCompiler {
             writeln!(out, "typedef int32_t offset_t;").X();
             writeln!(out, "#define DTLV_INDEX_BITS 32u").X();
             writeln!(out, "#define DTLV_OFFSET_MIN INT32_MIN").X();
+            writeln!(out, "#define DTLV_OFFSET_MAX INT32_MAX").X();
+            writeln!(out, "#define DTLV_INDEX_MAX UINT32_MAX").X();
         }
         #[cfg(feature = "index-64")]
         {
@@ -353,6 +355,8 @@ impl CAotCompiler {
             writeln!(out, "typedef int64_t offset_t;").X();
             writeln!(out, "#define DTLV_INDEX_BITS 64u").X();
             writeln!(out, "#define DTLV_OFFSET_MIN INT64_MIN").X();
+            writeln!(out, "#define DTLV_OFFSET_MAX INT64_MAX").X();
+            writeln!(out, "#define DTLV_INDEX_MAX UINT64_MAX").X();
         }
         writeln!(out).X();
 

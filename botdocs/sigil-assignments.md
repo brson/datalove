@@ -37,7 +37,7 @@ Sigils are defined in the `bcts` crate (`lexer.rs`).
 
 ### Percent
 - `%` - Percent
-  - Reserved alone, not yet used in parser. Part of the wrapping operators,
+  - Not used alone in the parser. Part of the wrapping operators,
     `+%` and its siblings. The `%{` map open is the longer match, so a `%`
     written against a `{` is still that.
 
@@ -150,16 +150,16 @@ Early-return an error on overflow or division by zero.
 - `/!` - SlashExclamation: Checked division
 
 ### Arithmetic Variants - Wrapping (%)
-Wrap around on overflow. Lexed, not yet read by the parser. There is no `/%`:
-a zero divisor has no wrapped answer.
+Wrap around on overflow. There is no `/%`: a zero divisor has no wrapped
+answer.
 
 - `+%` - PlusPercent: Wrapping addition
 - `-%` - MinusPercent: Wrapping subtraction / unary wrapping negation
 - `*%` - StarPercent: Wrapping multiplication
 
 ### Arithmetic Variants - Saturating (|)
-Stop at the end of the range on overflow. Lexed, not yet read by the parser.
-There is no `/|`, for the same reason as `/%`.
+Stop at the end of the range on overflow. There is no `/|`, for the same
+reason as `/%`.
 
 - `+|` - PlusBar: Saturating addition
 - `-|` - MinusBar: Saturating subtraction / unary saturating negation
@@ -212,16 +212,14 @@ The lexer takes the longest sigil, so `+!=` is one sigil rather than `+` and
 - `/!=` - SlashExclamationEquals
 
 ### Assignment Variants - Wrapping (%)
-Compound assignment in `set`, as wrapping arithmetic. Lexed, not yet read by
-the parser.
+Compound assignment in `set`, as wrapping arithmetic.
 
 - `+%=` - PlusPercentEquals
 - `-%=` - MinusPercentEquals
 - `*%=` - StarPercentEquals
 
 ### Assignment Variants - Saturating (|)
-Compound assignment in `set`, as saturating arithmetic. Lexed, not yet read by
-the parser.
+Compound assignment in `set`, as saturating arithmetic.
 
 - `+|=` - PlusBarEquals
 - `-|=` - MinusBarEquals

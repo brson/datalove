@@ -90,6 +90,12 @@ pub struct WorldGenConfig {
     /// nothing.
     pub compute_from_variables: bool,
 
+    /// Whether a fixed-width integer may be computed with the wrapping and
+    /// saturating operators, `+%` and `+|` and their siblings and prefix `-%`
+    /// and `-|`. They cannot fail, so unlike the checked forms they are open
+    /// to a body whatever it returns. Off draws nothing.
+    pub wrap_sat_arithmetic: bool,
+
     /// The chance a module's function whose parameters are all `in` recurses.
     ///
     /// It does so by a last parameter, `fuel: int`: the body returns early
@@ -197,6 +203,7 @@ impl WorldGenConfig {
             fallible_script: true,
             qualified_calls: true,
             compute_from_variables: true,
+            wrap_sat_arithmetic: true,
             recursion_probability: 30,
             binding_access_probability: 25,
             hex_probability: 15,
@@ -248,6 +255,7 @@ impl Default for WorldGenConfig {
             fallible_script: false,
             qualified_calls: false,
             compute_from_variables: false,
+            wrap_sat_arithmetic: false,
             recursion_probability: 0,
             hex_probability: 0,
             std_modules: (0, 0),

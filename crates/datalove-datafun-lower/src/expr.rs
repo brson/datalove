@@ -1225,10 +1225,13 @@ pub(crate) fn lower_binop_operands<'db>(
         ast::BinOp::DivOptional => {
             return lower_optional_binop(ctx, BinOp::Div, lhs, rhs, dest, expr_temp_mark);
         }
-        ast::BinOp::AddWrapping | ast::BinOp::SubWrapping | ast::BinOp::MulWrapping
-        | ast::BinOp::AddSaturating | ast::BinOp::SubSaturating | ast::BinOp::MulSaturating => {
-            todo!("lower {ast_op:?}")
-        }
+        // Wrapping and saturating ops cannot fail.
+        ast::BinOp::AddWrapping => BinOp::AddWrap,
+        ast::BinOp::SubWrapping => BinOp::SubWrap,
+        ast::BinOp::MulWrapping => BinOp::MulWrap,
+        ast::BinOp::AddSaturating => BinOp::AddSat,
+        ast::BinOp::SubSaturating => BinOp::SubSat,
+        ast::BinOp::MulSaturating => BinOp::MulSat,
     };
 
     ctx.emit(Instruction::BinOp {
@@ -1275,6 +1278,12 @@ pub(crate) fn lower_op_assign<'db>(
         ast::BinOp::SubOptional => (BinOp::Sub, Some(Failure::None)),
         ast::BinOp::MulOptional => (BinOp::Mul, Some(Failure::None)),
         ast::BinOp::DivOptional => (BinOp::Div, Some(Failure::None)),
+        ast::BinOp::AddWrapping => (BinOp::AddWrap, None),
+        ast::BinOp::SubWrapping => (BinOp::SubWrap, None),
+        ast::BinOp::MulWrapping => (BinOp::MulWrap, None),
+        ast::BinOp::AddSaturating => (BinOp::AddSat, None),
+        ast::BinOp::SubSaturating => (BinOp::SubSat, None),
+        ast::BinOp::MulSaturating => (BinOp::MulSat, None),
         other => panic!("{other:?} in a compound assignment, which typecheck refuses"),
     };
     // The runtime updates an `int` given the place to change and the value to
@@ -1356,7 +1365,13 @@ fn lower_unaryop<'db>(
             lower_checked_result_unaryop(ctx, UnaryOp::Neg, operand, dest, expr_temp_mark)
         }
         ast::UnaryOp::NegWrapping | ast::UnaryOp::NegSaturating => {
-            todo!("lower {:?}", unary.op)
+            let op = match unary.op {
+                ast::UnaryOp::NegWrapping => UnaryOp::NegWrap,
+                _ => UnaryOp::NegSat,
+            };
+            ctx.emit(Instruction::UnaryOp { dest, op, operand });
+            ctx.emit_expr_temp_drops_since(expr_temp_mark);
+            Ok(dest)
         }
         ast::UnaryOp::Not => {
             ctx.emit(Instruction::UnaryOp {

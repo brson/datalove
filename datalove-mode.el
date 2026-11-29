@@ -128,10 +128,11 @@ face in both positions.")
     ;; earmuffed brackets the lexer knows.
     ("%{\\|#{\\|{|\\||}\\|\\[|\\||\\]\\|(|\\||)\\|<|\\||>" . font-lock-builtin-face)
 
-    ;; Checked (`!') and optional (`?') arithmetic, and the comparisons. The
-    ;; lexer also knows a saturating `|' and a wrapping `%' form, but no
-    ;; parser reads either, so neither is an operator to highlight.
+    ;; Checked (`!'), optional (`?'), wrapping (`%') and saturating (`|')
+    ;; arithmetic, and the comparisons. There is no wrapping or saturating
+    ;; division.
     ("[-+*/][!?]" . font-lock-builtin-face)
+    ("[-+*][%|]" . font-lock-builtin-face)
     ("\\.<\\|\\.>\\|<=\\|>=\\|==\\|!=" . font-lock-builtin-face))
   "Font lock keywords for `datalove-mode'.")
 

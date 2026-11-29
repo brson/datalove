@@ -1,0 +1,33 @@
+----------
+module local/test/limits
+----------
+
+// Constants made with the wrapping and saturating operators, at module level
+// and folded where they are used.
+const WRAPPED: u8 = 250 +% 10
+const SATURATED: u8 = 250 +| 10
+const NEGATED: i8 = -|(: i8 / -128)
+const SCALED: i16 = 300 *| 300
+
+fun limits(): (u8, u8, i8, i16)
+    ret (WRAPPED, SATURATED, NEGATED, SCALED)
+end fun
+
+----------
+scriptunit-fragment
+----------
+
+require module local/test/limits
+import limits.limits
+
+// And in a function of the script, from constants of its own.
+fun local(): (u32, i64)
+    const A: u32 = 4000000000
+    const B: u32 = A +% A
+    const C: i64 = -9223372036854775808
+    const D: i64 = C -| 1
+    ret (B, D)
+end fun
+
+debuglog limits()
+debuglog local()

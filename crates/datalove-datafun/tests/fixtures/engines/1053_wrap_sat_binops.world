@@ -1,0 +1,119 @@
+----------
+scriptunit-fragment
+----------
+
+// Wrapping and saturating arithmetic on every fixed-width integer, at the
+// ends of its range.
+
+fun ops_u8(a: u8, b: u8): (u8, u8, u8, u8, u8, u8)
+    ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)
+end fun
+
+fun ops_u16(a: u16, b: u16): (u16, u16, u16, u16, u16, u16)
+    ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)
+end fun
+
+fun ops_u32(a: u32, b: u32): (u32, u32, u32, u32, u32, u32)
+    ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)
+end fun
+
+fun ops_u64(a: u64, b: u64): (u64, u64, u64, u64, u64, u64)
+    ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)
+end fun
+
+fun ops_i8(a: i8, b: i8): (i8, i8, i8, i8, i8, i8)
+    ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)
+end fun
+
+fun ops_i16(a: i16, b: i16): (i16, i16, i16, i16, i16, i16)
+    ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)
+end fun
+
+fun ops_i32(a: i32, b: i32): (i32, i32, i32, i32, i32, i32)
+    ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)
+end fun
+
+fun ops_i64(a: i64, b: i64): (i64, i64, i64, i64, i64, i64)
+    ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)
+end fun
+
+debuglog ops_u8(255, 1)
+debuglog ops_u8(255, 255)
+debuglog ops_u8(0, 1)
+debuglog ops_u8(0, 0)
+debuglog ops_u8(255, 0)
+debuglog ops_u8(3, 5)
+debuglog ops_u8(128, 2)
+debuglog ops_u16(65535, 1)
+debuglog ops_u16(65535, 65535)
+debuglog ops_u16(0, 1)
+debuglog ops_u16(0, 0)
+debuglog ops_u16(65535, 0)
+debuglog ops_u16(3, 5)
+debuglog ops_u16(32768, 2)
+debuglog ops_u32(4294967295, 1)
+debuglog ops_u32(4294967295, 4294967295)
+debuglog ops_u32(0, 1)
+debuglog ops_u32(0, 0)
+debuglog ops_u32(4294967295, 0)
+debuglog ops_u32(3, 5)
+debuglog ops_u32(2147483648, 2)
+debuglog ops_u64(18446744073709551615, 1)
+debuglog ops_u64(18446744073709551615, 18446744073709551615)
+debuglog ops_u64(0, 1)
+debuglog ops_u64(0, 0)
+debuglog ops_u64(18446744073709551615, 0)
+debuglog ops_u64(3, 5)
+debuglog ops_u64(9223372036854775808, 2)
+debuglog ops_i8(127, 1)
+debuglog ops_i8(127, 127)
+debuglog ops_i8(-128, 1)
+debuglog ops_i8(-128, -128)
+debuglog ops_i8(127, -128)
+debuglog ops_i8(3, 5)
+debuglog ops_i8(64, 2)
+debuglog ops_i8(-128, -1)
+debuglog ops_i8(-3, 5)
+debuglog ops_i8(5, -3)
+debuglog ops_i8(127, -1)
+debuglog ops_i8(-128, 127)
+debuglog ops_i8(-65, 2)
+debuglog ops_i16(32767, 1)
+debuglog ops_i16(32767, 32767)
+debuglog ops_i16(-32768, 1)
+debuglog ops_i16(-32768, -32768)
+debuglog ops_i16(32767, -32768)
+debuglog ops_i16(3, 5)
+debuglog ops_i16(16384, 2)
+debuglog ops_i16(-32768, -1)
+debuglog ops_i16(-3, 5)
+debuglog ops_i16(5, -3)
+debuglog ops_i16(32767, -1)
+debuglog ops_i16(-32768, 32767)
+debuglog ops_i16(-16385, 2)
+debuglog ops_i32(2147483647, 1)
+debuglog ops_i32(2147483647, 2147483647)
+debuglog ops_i32(-2147483648, 1)
+debuglog ops_i32(-2147483648, -2147483648)
+debuglog ops_i32(2147483647, -2147483648)
+debuglog ops_i32(3, 5)
+debuglog ops_i32(1073741824, 2)
+debuglog ops_i32(-2147483648, -1)
+debuglog ops_i32(-3, 5)
+debuglog ops_i32(5, -3)
+debuglog ops_i32(2147483647, -1)
+debuglog ops_i32(-2147483648, 2147483647)
+debuglog ops_i32(-1073741825, 2)
+debuglog ops_i64(9223372036854775807, 1)
+debuglog ops_i64(9223372036854775807, 9223372036854775807)
+debuglog ops_i64(-9223372036854775808, 1)
+debuglog ops_i64(-9223372036854775808, -9223372036854775808)
+debuglog ops_i64(9223372036854775807, -9223372036854775808)
+debuglog ops_i64(3, 5)
+debuglog ops_i64(4611686018427387904, 2)
+debuglog ops_i64(-9223372036854775808, -1)
+debuglog ops_i64(-3, 5)
+debuglog ops_i64(5, -3)
+debuglog ops_i64(9223372036854775807, -1)
+debuglog ops_i64(-9223372036854775808, 9223372036854775807)
+debuglog ops_i64(-4611686018427387905, 2)

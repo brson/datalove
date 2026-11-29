@@ -50,11 +50,48 @@ impl_checked_int_ops!(u32);
 impl_checked_int_ops!(u64);
 // OffsetRepr/IndexRepr are type aliases to i32/u32 or i64/u64 - covered above.
 
+/// Wrapping and saturating negation, which every fixed-width integer has.
+pub(crate) trait WrapSatNeg: Sized {
+    fn wrapping_neg_impl(self) -> Self;
+    fn saturating_neg_impl(self) -> Self;
+}
+
+macro_rules! impl_wrap_sat_neg_signed {
+    ($($ty:ty),+) => {$(
+        impl WrapSatNeg for $ty {
+            fn wrapping_neg_impl(self) -> Self {
+                self.wrapping_neg()
+            }
+            fn saturating_neg_impl(self) -> Self {
+                self.saturating_neg()
+            }
+        }
+    )+};
+}
+
+macro_rules! impl_wrap_sat_neg_unsigned {
+    ($($ty:ty),+) => {$(
+        impl WrapSatNeg for $ty {
+            fn wrapping_neg_impl(self) -> Self {
+                self.wrapping_neg()
+            }
+            // Every negative value is below an unsigned type's range.
+            fn saturating_neg_impl(self) -> Self {
+                0
+            }
+        }
+    )+};
+}
+
+impl_wrap_sat_neg_signed!(i8, i16, i32, i64);
+impl_wrap_sat_neg_unsigned!(u8, u16, u32, u64);
+
 /// Generate a binop function for a fixed-width integer type.
 ///
-/// Only comparisons and bitwise operations are valid here. Arithmetic operations
-/// (Add, Sub, Mul, Div, Mod) on fixed-width integers are rejected by the type checker.
-/// Checked arithmetic (+!, -!, etc.) is handled via BinOpChecked.
+/// Comparisons, bitwise operations, and the wrapping and saturating
+/// arithmetic. The bare arithmetic operations (Add, Sub, Mul, Div, Mod) on
+/// fixed-width integers are rejected by the type checker. Checked arithmetic
+/// (+!, -!, etc.) is handled via BinOpChecked.
 macro_rules! impl_int_binop {
     ($fname:ident, $ty:ty) => {
         fn $fname(
@@ -73,6 +110,12 @@ macro_rules! impl_int_binop {
                             "fixed-width arithmetic rejected by type checker"
                         )
                     }
+                    BinOp::AddWrap => *(dest.ptr as *mut $ty) = a.wrapping_add(b),
+                    BinOp::SubWrap => *(dest.ptr as *mut $ty) = a.wrapping_sub(b),
+                    BinOp::MulWrap => *(dest.ptr as *mut $ty) = a.wrapping_mul(b),
+                    BinOp::AddSat => *(dest.ptr as *mut $ty) = a.saturating_add(b),
+                    BinOp::SubSat => *(dest.ptr as *mut $ty) = a.saturating_sub(b),
+                    BinOp::MulSat => *(dest.ptr as *mut $ty) = a.saturating_mul(b),
                     // Comparisons are valid.
                     BinOp::Lt => *(dest.ptr as *mut bool) = a < b,
                     BinOp::Le => *(dest.ptr as *mut bool) = a <= b,
@@ -566,12 +609,14 @@ impl IrInterpreter {
         dest: Destination,
     )
     where
-        T: Copy + std::ops::Neg<Output = T> + std::ops::Not<Output = T>,
+        T: Copy + std::ops::Neg<Output = T> + std::ops::Not<Output = T> + WrapSatNeg,
     {
         unsafe {
             let a = *(src.ptr as *const T);
             match op {
                 UnaryOp::Neg => *(dest.ptr as *mut T) = -a,
+                UnaryOp::NegWrap => *(dest.ptr as *mut T) = a.wrapping_neg_impl(),
+                UnaryOp::NegSat => *(dest.ptr as *mut T) = a.saturating_neg_impl(),
                 UnaryOp::BitNot => *(dest.ptr as *mut T) = !a,
                 // Type checker ensures only valid ops reach here.
                 _ => unreachable!("unsupported signed int unaryop {:?}", op),
@@ -586,11 +631,13 @@ impl IrInterpreter {
         dest: Destination,
     )
     where
-        T: Copy + std::ops::Not<Output = T>,
+        T: Copy + std::ops::Not<Output = T> + WrapSatNeg,
     {
         unsafe {
             let a = *(src.ptr as *const T);
             match op {
+                UnaryOp::NegWrap => *(dest.ptr as *mut T) = a.wrapping_neg_impl(),
+                UnaryOp::NegSat => *(dest.ptr as *mut T) = a.saturating_neg_impl(),
                 UnaryOp::BitNot => *(dest.ptr as *mut T) = !a,
                 // Type checker ensures only valid ops reach here.
                 _ => unreachable!("unsupported unsigned int unaryop {:?}", op),
@@ -705,8 +752,9 @@ impl IrInterpreter {
 
     /// Update the value at `place` with `op` and `rhs`, which `set p op= v` runs.
     ///
-    /// An `int` is updated by the runtime in its own buffer. A float operator
-    /// reads both operands before writing, so the place is its own destination.
+    /// An `int` is updated by the runtime in its own buffer. A float operator,
+    /// and a fixed-width integer's wrapping or saturating one, reads both
+    /// operands before writing, so the place is its own destination.
     pub(crate) fn execute_op_assign(&mut self, op: BinOp, place: &Value, rhs: &Value) {
         use datalove_rt::c::RtStatus;
 

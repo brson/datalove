@@ -1421,6 +1421,13 @@ impl<'a> FunctionCodegenContext<'a> {
         let lhs_c_ty = types::ir_type_to_c(lhs_ty);
         let dest_c_ty = types::ir_type_to_c(dest_ty);
 
+        if op.is_wrap_or_sat() {
+            let ty = lhs_ty.C();
+            let (a, b) = (format!("*({lhs_c_ty}*){lhs_addr}"), format!("*({lhs_c_ty}*){rhs_addr}"));
+            Self::emit_wrap_sat(out, op, &ty, &format!("*({lhs_c_ty}*){dest_addr}"), &a, &b);
+            return Ok(());
+        }
+
         let op_str = match op {
             BinOp::Add => "+",
             BinOp::Sub => "-",
@@ -1440,6 +1447,8 @@ impl<'a> FunctionCodegenContext<'a> {
             BinOp::BitXor | BinOp::LogicXor => "^",
             BinOp::Shl => "<<",
             BinOp::Shr => ">>",
+            BinOp::AddWrap | BinOp::SubWrap | BinOp::MulWrap
+            | BinOp::AddSat | BinOp::SubSat | BinOp::MulSat => unreachable!("handled above"),
         };
 
         writeln!(out, "    *({dest_c_ty}*){dest_addr} = (*({lhs_c_ty}*){lhs_addr}) {op_str} (*({lhs_c_ty}*){rhs_addr});").X();
@@ -1495,11 +1504,15 @@ impl<'a> FunctionCodegenContext<'a> {
         // A type parameter bounded to `float`, whose width only the
         // descriptor says.
         if src_ty.is_dynamic() {
-            assert_eq!(op, UnaryOp::Neg, "negation is the one operator a bounded type parameter has");
+            let code = match op {
+                UnaryOp::Neg => datalove_rtdt::DynUnOp::Neg,
+                UnaryOp::NegWrap => datalove_rtdt::DynUnOp::NegWrap,
+                UnaryOp::NegSat => datalove_rtdt::DynUnOp::NegSat,
+                _ => panic!("{:?} on a bounded type parameter, which has only negation", op),
+            } as u8;
             let src_td = self.operand_tydesc(operand);
             let dest_ty = self.value_type(dest).C();
             let dest_td = self.tydesc_name(&dest_ty);
-            let code = datalove_rtdt::DynUnOp::Neg as u8;
             writeln!(out, "    dtlv_rti_dyn_unop(rt, {code}, {src_addr}, {src_td}, {dest_addr}, &{dest_td});").X();
             return Ok(());
         }
@@ -1521,14 +1534,97 @@ impl<'a> FunctionCodegenContext<'a> {
 
         let c_ty = types::ir_type_to_c(&src_ty);
 
+        if matches!(op, UnaryOp::NegWrap | UnaryOp::NegSat) {
+            let (unsigned, bounds) = Self::fixed_c_shape(&src_ty);
+            let v = format!("*({c_ty}*){src_addr}");
+            let value = match (op, bounds) {
+                // Negated in the unsigned type, where it is defined to wrap.
+                (UnaryOp::NegWrap, _) => format!("({c_ty})(0 - (uint64_t)({unsigned})__v)"),
+                (_, Some((min, max))) => format!("(__v == {min} ? {max} : ({c_ty})-__v)"),
+                (_, None) => S("0"),
+            };
+            writeln!(out, "    {{ {c_ty} __v = {v}; *({c_ty}*){dest_addr} = {value}; }}").X();
+            return Ok(());
+        }
+
         let op_str = match op {
             UnaryOp::Neg => "-",
             UnaryOp::Not | UnaryOp::LogicNot => "!",
             UnaryOp::BitNot => "~",
+            UnaryOp::NegWrap | UnaryOp::NegSat => unreachable!("handled above"),
         };
 
         writeln!(out, "    *({c_ty}*){dest_addr} = {op_str}(*({c_ty}*){src_addr});").X();
         Ok(())
+    }
+
+    /// The unsigned C type of a fixed-width integer's width, and for a signed
+    /// one its least and greatest values.
+    fn fixed_c_shape(ty: &IrType) -> (&'static str, Option<(&'static str, &'static str)>) {
+        match ty {
+            IrType::U8 => ("uint8_t", None),
+            IrType::U16 => ("uint16_t", None),
+            IrType::U32 => ("uint32_t", None),
+            IrType::U64 => ("uint64_t", None),
+            IrType::Index => ("index_t", None),
+            IrType::I8 => ("uint8_t", Some(("INT8_MIN", "INT8_MAX"))),
+            IrType::I16 => ("uint16_t", Some(("INT16_MIN", "INT16_MAX"))),
+            IrType::I32 => ("uint32_t", Some(("INT32_MIN", "INT32_MAX"))),
+            IrType::I64 => ("uint64_t", Some(("INT64_MIN", "INT64_MAX"))),
+            IrType::Offset => ("index_t", Some(("DTLV_OFFSET_MIN", "DTLV_OFFSET_MAX"))),
+            _ => panic!("{:?} is not a fixed-width integer", ty),
+        }
+    }
+
+    /// The greatest value of an unsigned fixed-width integer.
+    fn unsigned_c_max(ty: &IrType) -> &'static str {
+        match ty {
+            IrType::U8 => "UINT8_MAX",
+            IrType::U16 => "UINT16_MAX",
+            IrType::U32 => "UINT32_MAX",
+            IrType::U64 => "UINT64_MAX",
+            IrType::Index => "DTLV_INDEX_MAX",
+            _ => panic!("{:?} is not an unsigned fixed-width integer", ty),
+        }
+    }
+
+    /// Emit `dest = a op b` for a wrapping or saturating operator on a
+    /// fixed-width integer of type `ty`.
+    ///
+    /// Both operands are read before `dest` is written, so `dest` may be one of
+    /// them. Wrapping is done in `uint64_t`, where overflow is defined to wrap:
+    /// in the type itself a signed overflow is undefined, and a narrow
+    /// unsigned one promotes to `int`, which can overflow too. Saturating asks
+    /// the type-generic builtin whether the answer fit and takes the end of
+    /// the range it passed if not.
+    fn emit_wrap_sat(out: &mut String, op: BinOp, ty: &IrType, dest: &str, a: &str, b: &str) {
+        let c_ty = types::ir_type_to_c(ty);
+        let (unsigned, bounds) = Self::fixed_c_shape(ty);
+        let wrap = |c_op: &str| {
+            format!("({c_ty})((uint64_t)({unsigned})__a {c_op} (uint64_t)({unsigned})__b)")
+        };
+        let (value, builtin) = match op {
+            BinOp::AddWrap => (wrap("+"), None),
+            BinOp::SubWrap => (wrap("-"), None),
+            BinOp::MulWrap => (wrap("*"), None),
+            BinOp::AddSat => (S("__r"), Some("__builtin_add_overflow")),
+            BinOp::SubSat => (S("__r"), Some("__builtin_sub_overflow")),
+            BinOp::MulSat => (S("__r"), Some("__builtin_mul_overflow")),
+            _ => panic!("{:?} is neither wrapping nor saturating", op),
+        };
+        let Some(builtin) = builtin else {
+            writeln!(out, "    {{ {c_ty} __a = {a}, __b = {b}; {dest} = {value}; }}").X();
+            return;
+        };
+        let bound = match (bounds, op) {
+            (Some((min, max)), BinOp::AddSat) => format!("(__b < 0 ? {min} : {max})"),
+            (Some((min, max)), BinOp::SubSat) => format!("(__b < 0 ? {max} : {min})"),
+            (Some((min, max)), _) => format!("((__a < 0) != (__b < 0) ? {min} : {max})"),
+            (None, BinOp::SubSat) => S("0"),
+            (None, _) => S(Self::unsigned_c_max(ty)),
+        };
+        writeln!(out, "    {{ {c_ty} __a = {a}, __b = {b}, __r; \
+            if ({builtin}(__a, __b, &__r)) __r = {bound}; {dest} = __r; }}").X();
     }
 
     /// Emit a checked binary operation.
@@ -1676,7 +1772,8 @@ impl<'a> FunctionCodegenContext<'a> {
     /// Emit `OpAssign`: update a place with an operator that can't fail.
     ///
     /// An `int` is updated by the runtime, in its own buffer when it has room;
-    /// a float in place.
+    /// a float, or a fixed-width integer under a wrapping or saturating
+    /// operator, in place.
     fn emit_op_assign(&mut self, out: &mut String, place: &Operand, op: BinOp, rhs: &Operand) -> Result<(), CAotError> {
         let place_addr = self.operand_addr(place);
         let rhs_addr = self.operand_addr(rhs);
@@ -1690,6 +1787,12 @@ impl<'a> FunctionCodegenContext<'a> {
             };
             let tydesc = self.tydesc_name(&IrType::Int);
             writeln!(out, "    {func}(rt, {place_addr}, &{tydesc}, {rhs_addr}, &{tydesc});").X();
+            return Ok(());
+        }
+        if op.is_wrap_or_sat() {
+            let c_ty = types::ir_type_to_c(&ty);
+            let place = format!("*({c_ty}*){place_addr}");
+            Self::emit_wrap_sat(out, op, &ty, &place, &place, &format!("*({c_ty}*){rhs_addr}"));
             return Ok(());
         }
         let op_str = match (op, &ty) {

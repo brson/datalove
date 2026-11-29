@@ -1,0 +1,80 @@
+----------
+scriptunit-fragment
+----------
+
+// Wrapping and saturating negation on every fixed-width integer. `-|` on an
+// unsigned value is always zero, and twice on a signed one clamps it to the
+// symmetric range.
+
+fun neg_u8(x: u8): (u8, u8, u8)
+    ret (-%x, -|x, -|(-|x))
+end fun
+
+fun neg_u16(x: u16): (u16, u16, u16)
+    ret (-%x, -|x, -|(-|x))
+end fun
+
+fun neg_u32(x: u32): (u32, u32, u32)
+    ret (-%x, -|x, -|(-|x))
+end fun
+
+fun neg_u64(x: u64): (u64, u64, u64)
+    ret (-%x, -|x, -|(-|x))
+end fun
+
+fun neg_i8(x: i8): (i8, i8, i8)
+    ret (-%x, -|x, -|(-|x))
+end fun
+
+fun neg_i16(x: i16): (i16, i16, i16)
+    ret (-%x, -|x, -|(-|x))
+end fun
+
+fun neg_i32(x: i32): (i32, i32, i32)
+    ret (-%x, -|x, -|(-|x))
+end fun
+
+fun neg_i64(x: i64): (i64, i64, i64)
+    ret (-%x, -|x, -|(-|x))
+end fun
+
+debuglog neg_u8(0)
+debuglog neg_u8(1)
+debuglog neg_u8(0)
+debuglog neg_u8(1)
+debuglog neg_u8(255)
+debuglog neg_u16(0)
+debuglog neg_u16(1)
+debuglog neg_u16(0)
+debuglog neg_u16(1)
+debuglog neg_u16(65535)
+debuglog neg_u32(0)
+debuglog neg_u32(1)
+debuglog neg_u32(0)
+debuglog neg_u32(1)
+debuglog neg_u32(4294967295)
+debuglog neg_u64(0)
+debuglog neg_u64(1)
+debuglog neg_u64(0)
+debuglog neg_u64(1)
+debuglog neg_u64(18446744073709551615)
+debuglog neg_i8(-128)
+debuglog neg_i8(-127)
+debuglog neg_i8(0)
+debuglog neg_i8(1)
+debuglog neg_i8(127)
+debuglog neg_i16(-32768)
+debuglog neg_i16(-32767)
+debuglog neg_i16(0)
+debuglog neg_i16(1)
+debuglog neg_i16(32767)
+debuglog neg_i32(-2147483648)
+debuglog neg_i32(-2147483647)
+debuglog neg_i32(0)
+debuglog neg_i32(1)
+debuglog neg_i32(2147483647)
+debuglog neg_i64(-9223372036854775808)
+debuglog neg_i64(-9223372036854775807)
+debuglog neg_i64(0)
+debuglog neg_i64(1)
+debuglog neg_i64(9223372036854775807)

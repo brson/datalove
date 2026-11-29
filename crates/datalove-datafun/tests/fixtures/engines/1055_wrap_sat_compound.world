@@ -1,0 +1,215 @@
+----------
+scriptunit-fragment
+----------
+
+// Compound wrapping and saturating assignment: to a variable, a field, a
+// list element through `!`, and a `mut` parameter.
+
+fun var_u8(a: u8, b: u8): (u8, u8, u8, u8, u8, u8)
+    var w1 = a
+    set w1 +%= b
+    var w2 = a
+    set w2 -%= b
+    var w3 = a
+    set w3 *%= b
+    var s1 = a
+    set s1 +|= b
+    var s2 = a
+    set s2 -|= b
+    var s3 = a
+    set s3 *|= b
+    ret (w1, w2, w3, s1, s2, s3)
+end fun
+
+fun var_u16(a: u16, b: u16): (u16, u16, u16, u16, u16, u16)
+    var w1 = a
+    set w1 +%= b
+    var w2 = a
+    set w2 -%= b
+    var w3 = a
+    set w3 *%= b
+    var s1 = a
+    set s1 +|= b
+    var s2 = a
+    set s2 -|= b
+    var s3 = a
+    set s3 *|= b
+    ret (w1, w2, w3, s1, s2, s3)
+end fun
+
+fun var_u32(a: u32, b: u32): (u32, u32, u32, u32, u32, u32)
+    var w1 = a
+    set w1 +%= b
+    var w2 = a
+    set w2 -%= b
+    var w3 = a
+    set w3 *%= b
+    var s1 = a
+    set s1 +|= b
+    var s2 = a
+    set s2 -|= b
+    var s3 = a
+    set s3 *|= b
+    ret (w1, w2, w3, s1, s2, s3)
+end fun
+
+fun var_u64(a: u64, b: u64): (u64, u64, u64, u64, u64, u64)
+    var w1 = a
+    set w1 +%= b
+    var w2 = a
+    set w2 -%= b
+    var w3 = a
+    set w3 *%= b
+    var s1 = a
+    set s1 +|= b
+    var s2 = a
+    set s2 -|= b
+    var s3 = a
+    set s3 *|= b
+    ret (w1, w2, w3, s1, s2, s3)
+end fun
+
+fun var_i8(a: i8, b: i8): (i8, i8, i8, i8, i8, i8)
+    var w1 = a
+    set w1 +%= b
+    var w2 = a
+    set w2 -%= b
+    var w3 = a
+    set w3 *%= b
+    var s1 = a
+    set s1 +|= b
+    var s2 = a
+    set s2 -|= b
+    var s3 = a
+    set s3 *|= b
+    ret (w1, w2, w3, s1, s2, s3)
+end fun
+
+fun var_i16(a: i16, b: i16): (i16, i16, i16, i16, i16, i16)
+    var w1 = a
+    set w1 +%= b
+    var w2 = a
+    set w2 -%= b
+    var w3 = a
+    set w3 *%= b
+    var s1 = a
+    set s1 +|= b
+    var s2 = a
+    set s2 -|= b
+    var s3 = a
+    set s3 *|= b
+    ret (w1, w2, w3, s1, s2, s3)
+end fun
+
+fun var_i32(a: i32, b: i32): (i32, i32, i32, i32, i32, i32)
+    var w1 = a
+    set w1 +%= b
+    var w2 = a
+    set w2 -%= b
+    var w3 = a
+    set w3 *%= b
+    var s1 = a
+    set s1 +|= b
+    var s2 = a
+    set s2 -|= b
+    var s3 = a
+    set s3 *|= b
+    ret (w1, w2, w3, s1, s2, s3)
+end fun
+
+fun var_i64(a: i64, b: i64): (i64, i64, i64, i64, i64, i64)
+    var w1 = a
+    set w1 +%= b
+    var w2 = a
+    set w2 -%= b
+    var w3 = a
+    set w3 *%= b
+    var s1 = a
+    set s1 +|= b
+    var s2 = a
+    set s2 -|= b
+    var s3 = a
+    set s3 *|= b
+    ret (w1, w2, w3, s1, s2, s3)
+end fun
+
+fun field_u8(a: u8, b: u8): (u8, u8)
+    var p = { x = a, y = a }
+    set p.x +%= b
+    set p.y +|= b
+    ret (p.x, p.y)
+end fun
+
+fun element_i16(a: i16, b: i16): ![i16]
+    var xs: [i16] = [a, a, a]
+    set xs[0]! *%= b
+    set xs[1]! *|= b
+    set xs[2]! -|= b
+    ret ok xs
+end fun
+
+fun bump(mut n: u32, by: u32)
+    set n +|= by
+end fun
+
+fun through_mut(a: u32, b: u32): u32
+    var n = a
+    call bump(mut n, b)
+    call bump(mut n, b)
+    ret n
+end fun
+
+debuglog var_u8(255, 1)
+debuglog var_u8(255, 255)
+debuglog var_u8(0, 1)
+debuglog var_u8(0, 0)
+debuglog var_u8(3, 5)
+debuglog var_u8(128, 2)
+debuglog var_u16(65535, 1)
+debuglog var_u16(65535, 65535)
+debuglog var_u16(0, 1)
+debuglog var_u16(0, 0)
+debuglog var_u16(3, 5)
+debuglog var_u16(32768, 2)
+debuglog var_u32(4294967295, 1)
+debuglog var_u32(4294967295, 4294967295)
+debuglog var_u32(0, 1)
+debuglog var_u32(0, 0)
+debuglog var_u32(3, 5)
+debuglog var_u32(2147483648, 2)
+debuglog var_u64(18446744073709551615, 1)
+debuglog var_u64(18446744073709551615, 18446744073709551615)
+debuglog var_u64(0, 1)
+debuglog var_u64(0, 0)
+debuglog var_u64(3, 5)
+debuglog var_u64(9223372036854775808, 2)
+debuglog var_i8(127, 1)
+debuglog var_i8(127, 127)
+debuglog var_i8(-128, 1)
+debuglog var_i8(-128, -128)
+debuglog var_i8(-128, 127)
+debuglog var_i8(-65, 2)
+debuglog var_i16(32767, 1)
+debuglog var_i16(32767, 32767)
+debuglog var_i16(-32768, 1)
+debuglog var_i16(-32768, -32768)
+debuglog var_i16(-32768, 32767)
+debuglog var_i16(-16385, 2)
+debuglog var_i32(2147483647, 1)
+debuglog var_i32(2147483647, 2147483647)
+debuglog var_i32(-2147483648, 1)
+debuglog var_i32(-2147483648, -2147483648)
+debuglog var_i32(-2147483648, 2147483647)
+debuglog var_i32(-1073741825, 2)
+debuglog var_i64(9223372036854775807, 1)
+debuglog var_i64(9223372036854775807, 9223372036854775807)
+debuglog var_i64(-9223372036854775808, 1)
+debuglog var_i64(-9223372036854775808, -9223372036854775808)
+debuglog var_i64(-9223372036854775808, 9223372036854775807)
+debuglog var_i64(-4611686018427387905, 2)
+debuglog field_u8(250, 10)
+debuglog field_u8(3, 4)
+debuglog element_i16(-20000, 3)
+debuglog element_i16(300, -7)
+debuglog through_mut(4000000000, 200000000)
+debuglog through_mut(1, 2)

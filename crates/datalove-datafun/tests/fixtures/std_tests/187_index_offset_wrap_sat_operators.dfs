@@ -1,0 +1,28 @@
+require module sys/std/index
+require module sys/std/offset
+
+// The wrapping and saturating operators at the edges of `index` and `offset`.
+//
+// Their width is the build's, so as in 107 and 108 each line compares against
+// the extreme rather than printing it, and the answers are the same at either
+// width.
+
+let top = index.max_value()
+let one = : index / 1
+let zero = : index / 0
+
+// Wrapping crosses the edge it runs into, and saturating stops at it.
+let index_ops = (top +% one, zero -% one == top, top *% (one +% one) == top -% one,
+                 top +| one == top, zero -| one, top *| top == top,
+                 -%one == top, -|top)
+
+let lo = offset.min_value()
+let hi = offset.max_value()
+let neg_one = : offset / -1
+
+let offset_ops = (hi +% (: offset / 1) == lo, lo -% (: offset / 1) == hi,
+                  lo *% neg_one == lo, hi +| hi == hi, lo -| hi == lo,
+                  lo *| neg_one == hi, lo *| hi == lo,
+                  -%lo == lo, -|lo == hi, -|(-|lo) == -%hi)
+
+let output = (index_ops, offset_ops)

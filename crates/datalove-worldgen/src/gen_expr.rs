@@ -142,6 +142,13 @@ pub fn gen_expr<'db>(
         Option::None
     };
 
+    // And the wrapping and saturating kinds, which cannot fail and so are
+    // open to any body. Rolled for only where they are on, so that a config
+    // without them draws what it did before they were.
+    let wrap_sat = config.wrap_sat_arithmetic
+        && is_fixed_int(&type_hint)
+        && config.check_probability(rng, config.arithmetic_probability);
+
     // A field of a struct or a tuple already in scope. Only a copy field can
     // be projected -- taking a heap one out would move it, and the typechecker
     // says so -- which is the whole of the rule.
@@ -207,6 +214,7 @@ pub fn gen_expr<'db>(
         Call,
         Arithmetic,
         OverflowArithmetic,
+        WrapSatArithmetic,
         Const,
         Projection,
         CallProjection,
@@ -219,6 +227,7 @@ pub fn gen_expr<'db>(
     if can_call_fn { choices.push(Choice::Call); }
     if can_arith { choices.push(Choice::Arithmetic); }
     if overflow_mark.is_some() { choices.push(Choice::OverflowArithmetic); }
+    if wrap_sat { choices.push(Choice::WrapSatArithmetic); }
     if !consts.is_empty() && config.check_probability(rng, config.const_probability) {
         choices.push(Choice::Const);
     }
@@ -263,6 +272,10 @@ pub fn gen_expr<'db>(
         Choice::OverflowArithmetic => {
             let mark = overflow_mark.expect("a choice only offered when there is a mark");
             gen_overflow_arith_expr(db, rng, type_hint, mark, config, ctx)
+        }
+        Choice::WrapSatArithmetic => {
+            let mark = ["%", "|"][rng.random_range(0..2)];
+            gen_wrap_sat_arith_expr(db, rng, type_hint, mark, config, ctx)
         }
         Choice::Const => {
             let name = &consts[rng.random_range(0..consts.len())];
@@ -497,6 +510,29 @@ fn gen_overflow_arith_expr<'db>(
     }
 
     let op = ["+", "-", "*", "/"][rng.random_range(0..4)];
+    let lhs = gen_overflow_operand(db, rng, type_hint.C(), config, ctx);
+    let rhs = gen_overflow_operand(db, rng, type_hint, config, ctx);
+    format!("{} {}{} {}", lhs, op, mark, rhs)
+}
+
+/// Write a wrapping or saturating arithmetic expression on a fixed integer.
+///
+/// `mark` is `%` or `|`. Neither can fail, and both negations take every fixed
+/// integer, unsigned ones too.
+fn gen_wrap_sat_arith_expr<'db>(
+    db: &'db dyn salsa::Database,
+    rng: &mut SeededRng,
+    type_hint: TypeHint<'db>,
+    mark: &str,
+    config: &WorldGenConfig,
+    ctx: &GenContext<'db>,
+) -> String {
+    if rng.random_bool(0.25) {
+        let operand = gen_overflow_operand(db, rng, type_hint, config, ctx);
+        return format!("-{}{}", mark, operand);
+    }
+
+    let op = ["+", "-", "*"][rng.random_range(0..3)];
     let lhs = gen_overflow_operand(db, rng, type_hint.C(), config, ctx);
     let rhs = gen_overflow_operand(db, rng, type_hint, config, ctx);
     format!("{} {}{} {}", lhs, op, mark, rhs)

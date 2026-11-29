@@ -159,17 +159,6 @@ const NOT_YET_GENERATED: &[(&str, &str, &str)] = &[
     // hinted place shapes.
     ("expr", "ParseError", "a parse error means the generator wrote something wrong"),
 
-    // Wrapping and saturating arithmetic is parsed and typechecked but not
-    // lowered yet; see botdocs/plan-wrapping-saturating.md.
-    ("binop", "AddWrapping", "not lowered yet"),
-    ("binop", "SubWrapping", "not lowered yet"),
-    ("binop", "MulWrapping", "not lowered yet"),
-    ("binop", "AddSaturating", "not lowered yet"),
-    ("binop", "SubSaturating", "not lowered yet"),
-    ("binop", "MulSaturating", "not lowered yet"),
-    ("unop", "NegWrapping", "not lowered yet"),
-    ("unop", "NegSaturating", "not lowered yet"),
-
 
 
 

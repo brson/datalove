@@ -1138,6 +1138,12 @@ pub enum DynOp {
     Le = 7,
     Gt = 8,
     Ge = 9,
+    AddWrap = 10,
+    SubWrap = 11,
+    MulWrap = 12,
+    AddSat = 13,
+    SubSat = 14,
+    MulSat = 15,
 }
 
 impl DynOp {
@@ -1153,6 +1159,12 @@ impl DynOp {
             7 => DynOp::Le,
             8 => DynOp::Gt,
             9 => DynOp::Ge,
+            10 => DynOp::AddWrap,
+            11 => DynOp::SubWrap,
+            12 => DynOp::MulWrap,
+            13 => DynOp::AddSat,
+            14 => DynOp::SubSat,
+            15 => DynOp::MulSat,
             _ => return None,
         })
     }
@@ -1250,6 +1262,8 @@ pub enum DynUnOp {
     Recip = 7,
     Signum = 8,
     Neg = 9,
+    NegWrap = 10,
+    NegSat = 11,
 }
 
 impl DynUnOp {
@@ -1265,6 +1279,8 @@ impl DynUnOp {
             7 => DynUnOp::Recip,
             8 => DynUnOp::Signum,
             9 => DynUnOp::Neg,
+            10 => DynUnOp::NegWrap,
+            11 => DynUnOp::NegSat,
             _ => return core::option::Option::None,
         })
     }

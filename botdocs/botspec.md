@@ -850,9 +850,9 @@ Operators listed from highest to lowest precedence:
 |------------|-----------|-------------|
 | 1 | `()` | Grouping |
 | 2 | `.field` `.0` `[i]` `(args)` `@` `?` `!` | Postfix (field, index, call, adapt, try) |
-| 3 | `-` `-?` `-!` `not` | Unary prefix |
-| 4 | `*` `/` `*!` `/!` `*?` `/?` | Multiplicative |
-| 5 | `+` `-` `+!` `-!` `+?` `-?` | Additive |
+| 3 | `-` `-?` `-!` `-%` `-\|` `not` | Unary prefix |
+| 4 | `*` `/` `*!` `/!` `*?` `/?` `*%` `*\|` | Multiplicative |
+| 5 | `+` `-` `+!` `-!` `+?` `-?` `+%` `-%` `+\|` `-\|` | Additive |
 | 6 | `.<` `.>` `<=` `>=` `==` `!=` | Comparison |
 | 7 | `and` | Logical AND |
 | 8 | `or` `xor` | Logical OR/XOR |
@@ -880,7 +880,8 @@ in this table, and `a -b` is not one (Section 2.4).
   return `int`. Division is not permitted (use checked variants).
 - **Fixed integers**: Bare arithmetic is not permitted. Use `@` to widen
   operands to `int` for bigint semantics, or use checked/optional operators
-  (`+!`, `-!`, `*!`, `/!` or `+?`, `-?`, `*?`, `/?`) for overflow handling.
+  (`+!`, `-!`, `*!`, `/!` or `+?`, `-?`, `*?`, `/?`) for overflow handling,
+  or wrapping/saturating operators (`+%`, `-%`, `*%` or `+|`, `-|`, `*|`).
 
 **Checked arithmetic** (`+!`, `-!`, `*!`, `/!`) operates on fixed integers and
 yields the operands' type. On overflow or division by zero, the function
@@ -907,6 +908,31 @@ end fun
 Bigint division `/?` yields `int`. Unary `-!` and `-?` negate any fixed
 integer. A signed value fails only at its minimum, which has no counterpart;
 an unsigned one fails for any value but zero.
+
+**Wrapping arithmetic** (`+%`, `-%`, `*%`) operates on fixed integers and
+yields the operands' type, the true result taken modulo the type's size. It
+cannot fail, so it asks nothing of the function's return type:
+
+```datalove
+fun next(hash: u32, byte: u32): u32
+    ret hash *% 31 +% byte
+end fun
+```
+
+**Saturating arithmetic** (`+|`, `-|`, `*|`) operates on fixed integers and
+yields the operands' type, the true result where it fits and otherwise the end
+of the range it passed: `250 +| 10` is `255` for a `u8`, and `0 -| 1` is `0`.
+It cannot fail either.
+
+There is no wrapping or saturating division: a zero divisor has no answer to
+wrap or saturate to, so `/%` and `/|` would still have to return early.
+
+Unary `-%` and `-|` negate any fixed integer and cannot fail. `-%` wraps: a
+signed minimum negates to itself, and an unsigned `x` to `0 -% x`. `-|`
+saturates: a signed minimum negates to the maximum, so the result is always
+in the symmetric range and `-|(-|x)` clamps `x` into it. On an unsigned value
+`-|x` is always `0`. That is a wart, kept so that every negation takes every
+fixed integer, as a `T is fixedint` parameter needs.
 
 The error a checked operator returns is a fixed string:
 `error "arithmetic overflow"`, `error "division by zero"`, or for a negation
@@ -1018,7 +1044,7 @@ directly. Most come in a version per fixed-width type, named by a suffix
 - bit counting and byte order: `popcount`, `clz`, `ctz`, `swap_bytes`,
   `reverse_bits`
 - wrapping arithmetic: `add_wrapping`, `sub_wrapping`, `mul_wrapping`,
-  `neg_wrapping`
+  `neg_wrapping`, older than the `+%` operators, which do the same
 - remainders: `rem`, and `srem` on signed types
 - float math: `sqrt`, `floor`, `ceil`, `trunc`, `round`, `abs`, `min`, `max`,
   `copysign`, `is_nan`, `is_infinite`
@@ -1502,6 +1528,7 @@ on both sides and as the result:
 | `/=` | `f32`, `f64`, `T is float` |
 | `+!=` `-!=` `*!=` `/!=` | fixed-width integers, `T is fixedint`; `/!=` also `int` |
 | `+?=` `-?=` `*?=` `/?=` | fixed-width integers, `T is fixedint`; `/?=` also `int` |
+| `+%=` `-%=` `*%=` `+\|=` `-\|=` `*\|=` | fixed-width integers, `T is fixedint` |
 
 As with the binary operators, `!` forms need the function to return a result
 and `?` forms an option (F049), and on failure return early, leaving the place
