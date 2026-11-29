@@ -271,10 +271,30 @@ impl IrInterpreter {
         }
         let mut args = [crate::value::Value { ptr: std::ptr::null_mut(), tydesc: std::ptr::null() };
             crate::dispatch::MAX_ENTRY_WORDS];
+        // Compiled code takes each argument it is handed as its own, and the
+        // runtime functions it hands them to hold it to that: no two at one
+        // address. A copied value passed twice is, read from its one place in
+        // the frame, so a repeat is copied, as a compiled caller copies one
+        // (`FunctionCompiler::arg_ptr`). Held until the call returns.
+        let mut repeats: Vec<datalove_rt::rust::AlignedBuffer> = Vec::new();
         for (i, recipe) in plan.args.iter().enumerate() {
             // SAFETY: the recipe was made against the caller's frame.
-            args[i] = unsafe { self.arg_value(recipe, base, &regs.frame, regs.frames) };
-            push(args[i].ptr as usize);
+            let mut arg = unsafe { self.arg_value(recipe, base, &regs.frame, regs.frames) };
+            if args[..i].iter().any(|earlier| earlier.ptr == arg.ptr) {
+                // SAFETY: an argument's descriptor describes it.
+                let tydesc = unsafe { &*arg.tydesc };
+                // Only a copied value can be owned twice; a value that owns
+                // something is moved, and can be passed twice only lent.
+                if tydesc.computed_flags() & rtdt::TyDesc::PLAIN != 0 {
+                    let mut copy = datalove_rt::rust::AlignedBuffer::with_align(tydesc.size as usize, tydesc.align.max(1) as usize);
+                    // SAFETY: both are `size` bytes of a value that owns nothing.
+                    unsafe { std::ptr::copy_nonoverlapping(arg.ptr, copy.as_mut_ptr(), tydesc.size as usize) };
+                    arg.ptr = copy.as_mut_ptr();
+                    repeats.push(copy);
+                }
+            }
+            args[i] = arg;
+            push(arg.ptr as usize);
         }
         for &r in plan.descriptors.iter() {
             push(Self::resolve_binding(r, &regs.frame) as usize);

@@ -1,0 +1,40 @@
+----------
+scriptunit-fragment
+----------
+
+// One copied value passed twice, by an interpreted caller, to a function the
+// JIT compiled. The value is read from its one place in the frame for both
+// arguments, and compiled code takes each argument it is handed as its own:
+// here both go to the map's insert, which the runtime holds to having no
+// two of them at one address. A planned call into compiled code copies a
+// repeated argument, as a compiled caller does. Found by `just fuzz
+// engines`, under the chaos dispatcher, which compiled `pair` and left `g`
+// interpreted. The dispatcher's draws are seeded from this text, which as
+// written takes that path: an edit can lose it, so check a changed version
+// fails without the copy.
+
+fun pair<K, V>(k: K, v: V): %{K -> V} where { K is ord, }
+  ret %{k -> v}
+end fun
+
+fun g(fuel: int): bool
+  if fuel <= 0
+    ret true
+  end if
+  let v: bool = g(fuel - 1)
+  let a: bool = v
+  let b: bool = v
+  let m: %{bool -> bool} = pair(a, b)
+  debuglog m
+  ret v
+end fun
+
+var i: int = 0
+loop
+  if i >= 50
+    break
+  end if
+  let r: bool = g(3)
+  set i = i + 1
+end loop
+debuglog 6

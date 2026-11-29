@@ -1,0 +1,83 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = const 0int
+                        store.move.tracked s0, v0
+                        goto block1
+                    block1:
+                        v1 = const 50int
+                        v2 = ge s0, v1
+                        drop v1
+                        branch v2, block2, block3
+                    block2:
+                        goto block5
+                    block3:
+                        goto block4
+                    block4:
+                        v3 = const 3int
+                        v4 = call u1(v3)
+                        v5 = const 1int
+                        v6 = add s0, v5
+                        drop v5
+                        drop.tracked s0
+                        store.move.tracked s0, v6
+                        goto block1
+                    block5:
+                        v7 = const 6int
+                        debuglog v7
+                        drop v7
+                        unit_end_drop.tracked s0
+                        unit_end
+                    
+                    fn pair(p0, p1):
+                      desc0 = param<0>
+                      desc1 = param<1>
+                      desc2 = map<param<0>, param<1>>
+                    block0:
+                        v0 = move p0
+                        v1 = move p1
+                        v2 = %{v0: v1}
+                        return v2
+                    
+                    fn g(p0):
+                    block0:
+                        v0 = const 0int
+                        v1 = le p0, v0
+                        drop v0
+                        branch v1, block1, block2
+                    block1:
+                        v2 = const true
+                        drop p0
+                        return v2
+                    block2:
+                        goto block3
+                    block3:
+                        v3 = const 1int
+                        v4 = sub p0, v3
+                        drop v3
+                        v5 = call u1(v4)
+                        v6 = call u0(v5, v5) <bool, bool>
+                        debuglog v6
+                        drop p0
+                        drop v6
+                        return v5
+                """,
+            ),
+            output: "(fragment executed)",
+            debug_output: Some("%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n%{true -> true}\n6\n"),
+        ),
+    ],
+)
