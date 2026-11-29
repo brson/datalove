@@ -126,13 +126,30 @@ slow: each execution compiles a whole world. It is worth running for hours,
 on all cores with `-jobs`.
 
 The first `engines` run started from `worldgen`'s 3.2k inputs and found no
-difference between engines. It runs 3 executions a second, so loading those
-inputs took the whole run, 820 seconds, and the fuzzer mutated nothing. The
-check still ran 3.2k coverage-diverse worlds on every in-process engine and
-reached 70.1k counters. To fuzz `engines`, give it hours and `-jobs`, or
-start it from a minimized `worldgen` corpus (`cargo fuzz cmin`). Finding
-out where its time goes, probably in the JIT engines, is the first thing to
-make it cheaper.
+difference between engines. At 3 executions a second, loading those inputs
+took the whole run, 820 seconds, and the fuzzer mutated nothing. It still
+ran 3.2k coverage-diverse worlds on every in-process engine and reached
+70.1k counters.
+
+Most of that time went to libFuzzer's comparison tracing, not the
+compiler. A profile of `worldgen` put 40% of the time in
+`__sanitizer_cov_trace_*cmp*`. Comparison tracing helps a fuzzer match
+constants that a parser looks for, and does little for a random
+generator's draws. Built with `--no-trace-compares`, `worldgen` replays
+twice as fast, 100 executions a second against 50, and covers the same on
+the same 200 inputs. The recipe builds `worldgen` and `engines` that way,
+in `target/fuzz-nocmp`. `parse` and `compile` keep comparison tracing. In
+a plain release build without instrumentation, a world's reference
+analysis takes about 7 ms, and each other engine adds 4 to 7 ms. No engine
+stands out.
+
+Built that way, `engines -jobs=3 -workers=3` for 900 seconds ran 6.3k
+executions per job, about 3k of them mutations after loading. It found no
+failure, and coverage rose from 70.1k to 70.8k. Each job's RSS grew from
+300 to 550 MB over the run. That may be a leak, for example JIT code that
+is never freed. It has not been looked into. At that rate a job reaches
+the 4 GB `-rss_limit_mb` after a few hours. With `-jobs`, libFuzzer writes
+`fuzz-<n>.log` in the current directory.
 
 ## Choice of engine
 

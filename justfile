@@ -296,9 +296,17 @@ fuzz TARGET SECS="600" *ARGS:
     # compiler's oracles. Worldgen's inputs are its choices, and a short
     # input leaves most of them to a generator the fuzzer cannot steer, so
     # it starts at full length.
+    # Nor do they gain from tracing comparisons, which is for matching the
+    # constants a parser looks for and halves their speed; built without
+    # it, they have a target directory of their own, so that switching
+    # targets does not rebuild everything.
     len=()
-    case "{{TARGET}}" in worldgen|engines) len=(-max_len=2048 -len_control=0) ;; esac
-    cargo +nightly fuzz run --fuzz-dir "$dir" --features libfuzzer -s none -a {{TARGET}} \
+    build=()
+    case "{{TARGET}}" in worldgen|engines)
+        len=(-max_len=2048 -len_control=0)
+        build=(--no-trace-compares --target-dir target/fuzz-nocmp) ;;
+    esac
+    cargo +nightly fuzz run --fuzz-dir "$dir" --features libfuzzer -s none -a "${build[@]}" {{TARGET}} \
         "$dir/corpus/{{TARGET}}" "${seeds[@]}" -- \
         -max_total_time={{SECS}} -timeout=20 -rss_limit_mb=4096 "${len[@]}" {{ARGS}}
 
