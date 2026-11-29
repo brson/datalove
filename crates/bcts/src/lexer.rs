@@ -51,6 +51,12 @@ pub enum Sigil {
     MinusExclamationEquals,
     StarExclamationEquals,
     SlashExclamationEquals,
+    PlusPercentEquals,
+    MinusPercentEquals,
+    StarPercentEquals,
+    PlusBarEquals,
+    MinusBarEquals,
+    StarBarEquals,
 
     // Earmuff braces (two-character, before single-char variants).
     ParenPipeOpen,    // "(|"
@@ -77,6 +83,12 @@ pub enum Sigil {
     MinusExclamation,
     StarExclamation,
     SlashExclamation,
+    PlusPercent,
+    MinusPercent,
+    StarPercent,
+    PlusBar,
+    MinusBar,
+    StarBar,
     PlusEquals,
     MinusEquals,
     StarEquals,
@@ -615,6 +627,12 @@ impl Sigil {
             Sigil::MinusExclamationEquals => "-!=",
             Sigil::StarExclamationEquals => "*!=",
             Sigil::SlashExclamationEquals => "/!=",
+            Sigil::PlusPercentEquals => "+%=",
+            Sigil::MinusPercentEquals => "-%=",
+            Sigil::StarPercentEquals => "*%=",
+            Sigil::PlusBarEquals => "+|=",
+            Sigil::MinusBarEquals => "-|=",
+            Sigil::StarBarEquals => "*|=",
 
             // Earmuff braces.
             Sigil::ParenPipeOpen => "(|",
@@ -641,6 +659,12 @@ impl Sigil {
             Sigil::MinusExclamation => "-!",
             Sigil::StarExclamation => "*!",
             Sigil::SlashExclamation => "/!",
+            Sigil::PlusPercent => "+%",
+            Sigil::MinusPercent => "-%",
+            Sigil::StarPercent => "*%",
+            Sigil::PlusBar => "+|",
+            Sigil::MinusBar => "-|",
+            Sigil::StarBar => "*|",
             Sigil::PlusEquals => "+=",
             Sigil::MinusEquals => "-=",
             Sigil::StarEquals => "*=",
@@ -880,11 +904,28 @@ fn test_lex() {
         "+! -! *! /!",
     );
 
-    // A sigil followed by `%` is two, there being no percent variants. The
-    // `%` before a brace is still the map literal's open.
+    // Wrapping and saturating variants. There is no `/%` or `/|`, so a slash
+    // before either is two sigils, and `%` before a brace is still the map
+    // literal's open.
     assert_eq!(
-        dbglex("a+%b"),
-        "a + % b",
+        dbglex("a+%b-%c*%d"),
+        "a +% b -% c *% d",
+    );
+    assert_eq!(
+        dbglex("a+|b-|c*|d"),
+        "a +| b -| c *| d",
+    );
+    assert_eq!(
+        dbglex("+% -% *% +| -| *|"),
+        "+% -% *% +| -| *|",
+    );
+    assert_eq!(
+        dbglex("a/%b"),
+        "a / % b",
+    );
+    assert_eq!(
+        dbglex("a %{"),
+        "a %{",
     );
 
     // Assignment operators.
@@ -919,6 +960,16 @@ fn test_lex() {
     assert_eq!(
         dbglex("a!=b"),
         "a != b",
+    );
+
+    // Percent-equals and bar-equals variants.
+    assert_eq!(
+        dbglex("a+%=b-%=c*%=d"),
+        "a +%= b -%= c *%= d",
+    );
+    assert_eq!(
+        dbglex("a+|=b-|=c*|=d"),
+        "a +|= b -|= c *|= d",
     );
 
     // Comparison operators.

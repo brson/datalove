@@ -37,8 +37,9 @@ Sigils are defined in the `bcts` crate (`lexer.rs`).
 
 ### Percent
 - `%` - Percent
-  - Reserved, not yet used in parser. The `%{` map open is the longer match,
-    so a `%` written against a `{` is still that.
+  - Reserved alone, not yet used in parser. Part of the wrapping operators,
+    `+%` and its siblings. The `%{` map open is the longer match, so a `%`
+    written against a `{` is still that.
 
 ### Type Constructors / Modifiers
 - `?` - Question
@@ -85,6 +86,7 @@ Sigils are defined in the `bcts` crate (`lexer.rs`).
 - `|` - Pipe
   - Binding delimiter in if statements: `if condition |x|`
   - Tensor shape header separator: `[| 1 3 | 1 2 3 |]`
+  - Part of the saturating operators, `+|` and its siblings
 
 ### Braces (Balanced Pairs)
 - `(` `)` - ParenOpen, ParenClose
@@ -147,6 +149,22 @@ Early-return an error on overflow or division by zero.
 - `*!` - StarExclamation: Checked multiplication
 - `/!` - SlashExclamation: Checked division
 
+### Arithmetic Variants - Wrapping (%)
+Wrap around on overflow. Lexed, not yet read by the parser. There is no `/%`:
+a zero divisor has no wrapped answer.
+
+- `+%` - PlusPercent: Wrapping addition
+- `-%` - MinusPercent: Wrapping subtraction / unary wrapping negation
+- `*%` - StarPercent: Wrapping multiplication
+
+### Arithmetic Variants - Saturating (|)
+Stop at the end of the range on overflow. Lexed, not yet read by the parser.
+There is no `/|`, for the same reason as `/%`.
+
+- `+|` - PlusBar: Saturating addition
+- `-|` - MinusBar: Saturating subtraction / unary saturating negation
+- `*|` - StarBar: Saturating multiplication
+
 ### Assignment Operators
 Compound assignment in `set`, as bare arithmetic: `set total += amount`.
 
@@ -192,6 +210,22 @@ The lexer takes the longest sigil, so `+!=` is one sigil rather than `+` and
 - `-!=` - MinusExclamationEquals
 - `*!=` - StarExclamationEquals
 - `/!=` - SlashExclamationEquals
+
+### Assignment Variants - Wrapping (%)
+Compound assignment in `set`, as wrapping arithmetic. Lexed, not yet read by
+the parser.
+
+- `+%=` - PlusPercentEquals
+- `-%=` - MinusPercentEquals
+- `*%=` - StarPercentEquals
+
+### Assignment Variants - Saturating (|)
+Compound assignment in `set`, as saturating arithmetic. Lexed, not yet read by
+the parser.
+
+- `+|=` - PlusBarEquals
+- `-|=` - MinusBarEquals
+- `*|=` - StarBarEquals
 
 ## Available Characters
 
