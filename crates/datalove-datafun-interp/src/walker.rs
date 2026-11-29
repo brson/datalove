@@ -792,8 +792,7 @@ impl IrInterpreter {
             }
             Instruction::StaticRef { dest, value } => {
                 let dest_slot = frame.value_dest(*dest);
-                // A reference's descriptor holds what it points at as its one field.
-                let pointee = unsafe { (*(*dest_slot.tydesc).type_info.tuple.fields).tydesc };
+                let pointee = frame.layout().value_referents[dest.0 as usize];
                 let ptr = self.static_const_with_tydesc(value, pointee);
                 unsafe { *(dest_slot.ptr as *mut *const u8) = ptr; }
                 frame.check_referent(*dest, pointee);

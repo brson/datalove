@@ -564,8 +564,7 @@ impl Frame {
     /// Dereference a ref value to get the pointed-to data.
     ///
     /// What it points at is described by its table entry, for a reference to
-    /// a dynamic type, and otherwise by its static type, which wraps the
-    /// referent's as a one-field tuple.
+    /// a dynamic type, and otherwise by the layout's `value_referents`.
     ///
     /// Panics if value ID is out of bounds (compiler bug).
     #[inline]
@@ -576,7 +575,7 @@ impl Frame {
         let ptr = unsafe { *(self.at_offset(layout.value_offsets[idx]) as *const *mut u8) };
         let tydesc = match layout.value_entries[idx] {
             Some(entry) => self.table_entry(entry as usize),
-            None => static_referent(layout.value_tydescs[idx]),
+            None => layout.value_referents[idx],
         };
         Value { ptr, tydesc }
     }
@@ -794,14 +793,6 @@ impl Frame {
             self.mark_slot_dropped(sid);
         }
     }
-}
-
-/// What a reference's static type says it points at: its descriptor wraps the
-/// referent's as a one-field tuple.
-#[inline(always)]
-fn static_referent(ref_tydesc: *const TyDesc) -> *const TyDesc {
-    // SAFETY: a reference's descriptor is such a tuple.
-    unsafe { (*(*ref_tydesc).type_info.tuple.fields).tydesc }
 }
 
 /// A script unit's frame, which owns its bytes.

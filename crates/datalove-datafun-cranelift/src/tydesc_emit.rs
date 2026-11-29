@@ -386,18 +386,13 @@ impl<M: Module> tygraph::Emit for Writer<'_, M> {
                 relocs.push((info + offset_of!(TyInfoTerm, payload), parts[0]));
                 bytes
             }
-            // A reference is pointer-sized, and its descriptor holds the
-            // referent's as a one-field tuple's field, for reading through it.
-            TyNode::Ref(inner) => {
-                let inner_flags = flags_of(graph.is_copy(*inner));
-                let fields = self.array("__tydesc_ref_fields", 1, TYINFO_TUPLE_FIELD_SIZE, align_of::<TyInfoTupleField>(), |_, _, _, r| {
-                    r.push((TYINFO_TUPLE_FIELD_TYDESC_OFFSET, parts[0]));
-                    Ok(())
-                })?;
-                // As the runtime reads it: a tuple of the referenced type.
-                let mut bytes = header(TyTag::Tuple, inner_flags, TypeLayout { size: 8, align: 8 });
-                put_u32(&mut bytes, info + TYINFO_TUPLE_NUM_FIELDS_OFFSET, 1);
-                put_array(&mut bytes, &mut relocs, info + TYINFO_TUPLE_FIELDS_OFFSET, fields, align_of::<TyInfoTupleField>());
+            // A reference is opaque bytes, as a cursor is: a tuple of no
+            // fields at its size, which copies as bytes and drops as nothing.
+            // An instruction that reads through one is given the descriptor
+            // of what it points at.
+            TyNode::Ref(_) => {
+                let mut bytes = header(TyTag::Tuple, flags, facts.layout);
+                put_array(&mut bytes, &mut relocs, info + TYINFO_TUPLE_FIELDS_OFFSET, None, align_of::<TyInfoTupleField>());
                 bytes
             }
             TyNode::Tuple(fields) => {

@@ -11,7 +11,7 @@ use std::rc::Rc;
 use datalove_rtdt as rtdt;
 use datalove_rtdt::TyDesc;
 use datalove_rtdt::shapes::{Shape, ShapeId, TyBuilder};
-use datalove_datafun_ir::{CursorKind, IrType};
+use datalove_datafun_ir::IrType;
 
 /// Table for converting `IrType` to runtime `TyDesc` pointers.
 ///
@@ -27,12 +27,10 @@ pub struct IrTyDescTable {
     /// was the largest single entry in both profiles.
     cache: LookupMap<IrType, *const TyDesc>,
     builder: TyBuilder,
-    /// The descriptors of references, by the shape of what they refer to, and
-    /// of cursors, which the builder knows nothing of.
-    refs: LookupMap<ShapeId, ShapeId>,
-    cursors: LookupMap<CursorKind, ShapeId>,
+    /// The descriptors of references and cursors, which the builder knows
+    /// nothing of, by size and alignment; see `opaque_shape`.
+    opaque: LookupMap<(u32, u32), ShapeId>,
     own: Vec<Box<TyDesc>>,
-    ref_fields: Vec<Vec<rtdt::TyInfoTupleField>>,
 }
 
 impl IrTyDescTable {
@@ -40,10 +38,8 @@ impl IrTyDescTable {
         Self {
             cache: LookupMap::default(),
             builder: TyBuilder::new(),
-            refs: LookupMap::default(),
-            cursors: LookupMap::default(),
+            opaque: LookupMap::default(),
             own: Vec::new(),
-            ref_fields: Vec::new(),
         }
     }
 
@@ -103,55 +99,27 @@ impl IrTyDescTable {
             IrType::Result(inner) => Shape::Result(self.intern(inner)),
             IrType::Tensor(elem, rank) => Shape::Tensor(self.intern(elem), *rank),
             IrType::Table(columns) => Shape::Table(columns.iter().map(|(n, c)| (name(n), self.intern(c))).collect()),
-            IrType::Ref(inner) => {
-                let inner = self.intern(inner);
-                return self.ref_shape(inner);
-            }
-            IrType::Cursor(kind) => return self.cursor_shape(*kind, ty),
+            IrType::Ref(_) | IrType::Cursor(_) => return self.opaque_shape(ty),
         };
         self.builder.intern(shape)
     }
 
-    /// The shape of a reference to a type.
+    /// The shape of a reference or a cursor: opaque bytes.
     ///
-    /// A reference is pointer-sized, and its descriptor holds the referent's
-    /// as a one-field tuple's field, for reading through it. The layout is
-    /// the reference's own, not the tuple's; the flags are the tuple's.
-    fn ref_shape(&mut self, inner: ShapeId) -> ShapeId {
-        if let Some(&id) = self.refs.get(&inner) {
-            return id;
-        }
-        assert!(self.builder.is_closed(inner), "a reference inside a recursive type");
-        let inner_tydesc = self.builder.desc(inner);
-        self.ref_fields.push(vec![rtdt::TyInfoTupleField { offset: 0, tydesc: inner_tydesc }]);
-        let fields_ptr = self.ref_fields.last().X().as_ptr();
-        let mut desc = TyDesc {
-            type_tag: rtdt::TyTag::Tuple,
-            flags: 0,
-            size: std::mem::size_of::<*const u8>() as u32,
-            align: std::mem::align_of::<*const u8>() as u32,
-            type_info: rtdt::TyInfo { tuple: rtdt::TyInfoTuple { num_fields: 1, fields: fields_ptr } },
-        };
-        desc.flags = desc.computed_flags();
-        self.own.push(Box::new(desc));
-        let id = self.builder.intern(Shape::Desc(&**self.own.last().X()));
-        self.refs.insert(inner, id);
-        id
-    }
-
-    /// The shape of a cursor.
-    ///
-    /// A cursor is plain bytes to everything but the cursor instructions,
-    /// which know its layout: a tuple of no fields, at the cursor's size,
-    /// copies as bytes and drops as nothing.
-    fn cursor_shape(&mut self, kind: CursorKind, ty: &IrType) -> ShapeId {
-        if let Some(&id) = self.cursors.get(&kind) {
-            return id;
-        }
+    /// Each is plain bytes to everything but the instructions that use it,
+    /// which know what it is: a tuple of no fields at its size copies as bytes
+    /// and drops as nothing. A reference owns nothing, and an instruction that
+    /// reads through one is given the descriptor of what it points at; a
+    /// cursor points into a collection. The compiled backends describe them
+    /// alike.
+    fn opaque_shape(&mut self, ty: &IrType) -> ShapeId {
         let layout = datalove_datafun_ir::layout::layout_of(ty);
+        if let Some(&id) = self.opaque.get(&(layout.size, layout.align)) {
+            return id;
+        }
         self.own.push(Box::new(TyDesc { size: layout.size, align: layout.align, ..rtdt::build::unit() }));
         let id = self.builder.intern(Shape::Desc(&**self.own.last().X()));
-        self.cursors.insert(kind, id);
+        self.opaque.insert((layout.size, layout.align), id);
         id
     }
 }

@@ -217,12 +217,7 @@ impl<'a> Lowering<'a> {
             Operand::Value(id) => layout.value_tydescs[id.0 as usize],
             Operand::Slot(id) => layout.slot_tydescs[id.0 as usize],
             Operand::Param(id) => layout.param_tydescs[id.0 as usize],
-            // A reference's descriptor wraps what it points at as a one-field
-            // tuple, as `Frame::value_deref` reads it.
-            Operand::ValueRef(id) => unsafe {
-                let tydesc = layout.value_tydescs[id.0 as usize];
-                (*(*tydesc).type_info.tuple.fields).tydesc
-            },
+            Operand::ValueRef(id) => layout.value_referents[id.0 as usize],
             Operand::ExternalValue { .. } | Operand::ExternalSlot { .. } => return None,
         })
     }
@@ -664,8 +659,7 @@ impl<'a> Lowering<'a> {
                 if self.layout.value_entries[dest.0 as usize].is_some() {
                     return false;
                 }
-                // A reference's descriptor holds what it points at as its one field.
-                let pointee = unsafe { (*(*self.layout.value_tydescs[dest.0 as usize]).type_info.tuple.fields).tydesc };
+                let pointee = self.layout.value_referents[dest.0 as usize];
                 let slot = self.statics.len() as u32;
                 self.statics.push(StaticSlot {
                     value: std::sync::Arc::clone(value),

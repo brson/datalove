@@ -160,10 +160,11 @@ impl tygraph::Emit for FileTydescs<'_> {
             }
             TyNode::Term(term_name, _) => plain(out, 0x44, &format!(".term = {{ .name = \"{term_name}\", .name_len = {}, .payload = &{} }}",
                 term_name.len(), part(0))),
-            // A reference is a pointer, written as a primitive.
-            TyNode::Ref(_) => {
-                writeln!(out, "static const dtlv_tydesc_t {name} = {{ .type_tag = 0x10, .flags = {flags}, .size = 8, .align = 8, .type_info = {{ .nothing = {{ .unused = 0 }} }} }};").X();
-            }
+            // A reference is opaque bytes, as a cursor is: a tuple of no
+            // fields at its size, which copies as bytes and drops as nothing.
+            // An instruction that reads through one is given the descriptor
+            // of what it points at.
+            TyNode::Ref(_) => plain(out, 0x40, ".tuple = { .num_fields = 0, .fields = DANGLING(dtlv_tuple_field_t) }"),
             // A template's offsets are the instance's to work out; see
             // `rtdt::TyInfoParam`. Zero stands in for each.
             TyNode::Tuple(fields) => {

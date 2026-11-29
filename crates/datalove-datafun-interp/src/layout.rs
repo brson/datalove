@@ -129,6 +129,10 @@ pub struct IrLayout {
     /// describes it, and for each reference to one, the entry that describes
     /// what it points at. Any other value is described by its static type.
     pub value_entries: Vec<Option<u32>>,
+    /// For each reference to a static type, the descriptor of what it points
+    /// at; null for any other value. A reference's own descriptor is opaque
+    /// bytes, as every engine has it.
+    pub value_referents: Vec<*const TyDesc>,
     /// For each slot of a dynamic type, the descriptor table entry that
     /// describes it.
     pub slot_entries: Vec<Option<u32>>,
@@ -200,10 +204,6 @@ impl IrLayout {
         let frame = FrameLayout::compute(
             param_types, value_types, slot_types, tracked_slots, tracked_params);
 
-        // A reference to a dynamic type is a pointer, and is moved as one: a
-        // word, plainly copied. What it points at is its table entry's to say.
-        let dynamic_reference = tydesc_table.get_or_create(&IrType::Tuple(vec![IrType::U64]));
-
         // The interpreter reads and writes a value by its descriptor's size, so
         // the descriptor has to agree with the layout the offsets came from.
         //
@@ -212,11 +212,11 @@ impl IrLayout {
         // accessors.
         let mut described = |types: &[IrType], places: &[SlotLayout]| -> Vec<*const TyDesc> {
             types.iter().zip(places).map(|(ty, place)| {
-                if ty.is_dynamic() {
-                    return match ty {
-                        IrType::Ref(_) => dynamic_reference,
-                        _ => std::ptr::null(),
-                    };
+                // A reference to a dynamic type is a pointer, described as
+                // any reference is: a word, plainly copied. What it points at
+                // is its table entry's to say.
+                if ty.is_dynamic() && !matches!(ty, IrType::Ref(_)) {
+                    return std::ptr::null();
                 }
                 let tydesc = tydesc_table.get_or_create(ty);
                 let (size, align) = unsafe { ((*tydesc).size, (*tydesc).align) };
@@ -292,6 +292,12 @@ impl IrLayout {
             _ => ty.is_dynamic().then(|| entry_of(ty)),
         };
         let value_entries = value_types.iter().map(entry_describing).collect();
+        let value_referents = value_types.iter()
+            .map(|ty| match ty {
+                IrType::Ref(inner) if !inner.is_dynamic() => tydesc_table.get_or_create(inner),
+                _ => std::ptr::null(),
+            })
+            .collect();
         let slot_entries = slot_types.iter().map(entry_describing).collect();
         let mut tensor_view_offsets = vec![None; value_types.len()];
         for id in extras.tensor_views {
@@ -341,6 +347,7 @@ impl IrLayout {
             shadow_mark_offset,
             dynamic_places,
             value_entries,
+            value_referents,
             slot_entries,
             tensor_view_offsets,
             liveness_offset,
