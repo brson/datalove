@@ -1,0 +1,7 @@
+fun f(x: int): int
+  ret -|x
+end fun
+
+fun g(x: f32): f32
+  ret -%x
+end fun

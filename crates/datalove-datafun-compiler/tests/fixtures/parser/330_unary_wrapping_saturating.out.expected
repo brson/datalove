@@ -1,0 +1,98 @@
+{
+  "ast": {
+    "statements": [
+      {
+        "kind": "Let",
+        "name": "x",
+        "type_hint": null,
+        "value": {
+          "expr": {
+            "kind": "UnaryOp",
+            "op": "NegWrapping",
+            "operand": {
+              "expr": {
+                "kind": "Place",
+                "root": "a",
+                "steps": []
+              }
+            }
+          }
+        }
+      },
+      {
+        "kind": "Let",
+        "name": "y",
+        "type_hint": null,
+        "value": {
+          "expr": {
+            "kind": "UnaryOp",
+            "op": "NegSaturating",
+            "operand": {
+              "expr": {
+                "kind": "Place",
+                "root": "a",
+                "steps": []
+              }
+            }
+          }
+        }
+      },
+      {
+        "kind": "Let",
+        "name": "z",
+        "type_hint": null,
+        "value": {
+          "expr": {
+            "kind": "UnaryOp",
+            "op": "NegSaturating",
+            "operand": {
+              "expr": {
+                "kind": "UnaryOp",
+                "op": "NegSaturating",
+                "operand": {
+                  "expr": {
+                    "kind": "Place",
+                    "root": "a",
+                    "steps": []
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "kind": "Let",
+        "name": "w",
+        "type_hint": null,
+        "value": {
+          "expr": {
+            "kind": "BinOp",
+            "lhs": {
+              "expr": {
+                "kind": "Place",
+                "root": "a",
+                "steps": []
+              }
+            },
+            "op": "SubWrapping",
+            "rhs": {
+              "expr": {
+                "kind": "UnaryOp",
+                "op": "NegSaturating",
+                "operand": {
+                  "expr": {
+                    "kind": "Place",
+                    "root": "b",
+                    "steps": []
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "diagnostics": []
+}

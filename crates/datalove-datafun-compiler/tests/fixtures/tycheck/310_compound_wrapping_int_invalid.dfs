@@ -1,0 +1,5 @@
+fun f(): int
+  var a: int = 1
+  set a +%= 1
+  ret a
+end fun

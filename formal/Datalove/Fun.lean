@@ -51,12 +51,14 @@ inductive BinOp where
   | add | sub | mul | div
   | addC | subC | mulC | divC
   | addO | subO | mulO | divO
+  | addW | subW | mulW
+  | addS | subS | mulS
   | lt | gt | le | ge | eq | ne
   | and | or | xor
   deriving DecidableEq, Repr, Inhabited
 
 inductive UnOp where
-  | neg | negO | negC | not
+  | neg | negO | negC | negW | negS | not
   deriving DecidableEq, Repr, Inhabited
 
 inductive Mode where
@@ -481,13 +483,15 @@ def arithAdmits (op : BinOp) (t : Ty) (b : Option Bound) : Bool :=
   | .add | .sub | .mul => float || t == .int
   | .div => float
   | .addC | .subC | .mulC | .addO | .subO | .mulO => fixed
+  | .addW | .subW | .mulW | .addS | .subS | .mulS => fixed
   | .divC | .divO => fixed || t == .int
   | _ => false
 
 /-- Whether an operator yields its operand type: the arithmetic ones. -/
 def yieldsOperand : BinOp → Bool
   | .add | .sub | .mul | .div | .addC | .subC | .mulC | .divC
-  | .addO | .subO | .mulO | .divO => true
+  | .addO | .subO | .mulO | .divO
+  | .addW | .subW | .mulW | .addS | .subS | .mulS => true
   | _ => false
 
 /-- What an operator's early return needs the function to return. -/
@@ -945,6 +949,10 @@ def synthF (env : InferEnv) : Nat → Ctx → Expr → ChkM Ty
       let t ← synthF env n Γ.borrow a
       if !(Γ.boundOf t == Option.some .fixedint || isFixT t) then throw "F026"
       if !Γ.returnsOption then throw Γ.earlyCode
+      pure t
+    | .unop .negW a | .unop .negS a => do
+      let t ← synthF env n Γ.borrow a
+      if !(Γ.boundOf t == Option.some .fixedint || isFixT t) then throw "F026"
       pure t
     | .tryOpt a => do
       let t ← synthF env n Γ a

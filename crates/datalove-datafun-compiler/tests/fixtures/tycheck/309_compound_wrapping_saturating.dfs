@@ -1,0 +1,10 @@
+fun f(): u8
+  var a: u8 = 200
+  set a +%= 100
+  set a -%= 7
+  set a *%= 3
+  set a +|= 100
+  set a -|= 7
+  set a *|= 3
+  ret a
+end fun

@@ -1,0 +1,121 @@
+{
+  "ast": {
+    "statements": [
+      {
+        "kind": "Let",
+        "name": "x",
+        "type_hint": null,
+        "value": {
+          "expr": {
+            "kind": "BinOp",
+            "lhs": {
+              "expr": {
+                "kind": "Place",
+                "root": "a",
+                "steps": []
+              }
+            },
+            "op": "AddWrapping",
+            "rhs": {
+              "expr": {
+                "kind": "BinOp",
+                "lhs": {
+                  "expr": {
+                    "kind": "Place",
+                    "root": "b",
+                    "steps": []
+                  }
+                },
+                "op": "MulSaturating",
+                "rhs": {
+                  "expr": {
+                    "kind": "Place",
+                    "root": "c",
+                    "steps": []
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "kind": "Let",
+        "name": "y",
+        "type_hint": null,
+        "value": {
+          "expr": {
+            "kind": "BinOp",
+            "lhs": {
+              "expr": {
+                "kind": "BinOp",
+                "lhs": {
+                  "expr": {
+                    "kind": "Place",
+                    "root": "a",
+                    "steps": []
+                  }
+                },
+                "op": "MulWrapping",
+                "rhs": {
+                  "expr": {
+                    "kind": "Place",
+                    "root": "b",
+                    "steps": []
+                  }
+                }
+              }
+            },
+            "op": "SubSaturating",
+            "rhs": {
+              "expr": {
+                "kind": "Place",
+                "root": "c",
+                "steps": []
+              }
+            }
+          }
+        }
+      },
+      {
+        "kind": "Let",
+        "name": "z",
+        "type_hint": null,
+        "value": {
+          "expr": {
+            "kind": "BinOp",
+            "lhs": {
+              "expr": {
+                "kind": "BinOp",
+                "lhs": {
+                  "expr": {
+                    "kind": "Place",
+                    "root": "a",
+                    "steps": []
+                  }
+                },
+                "op": "SubSaturating",
+                "rhs": {
+                  "expr": {
+                    "kind": "Place",
+                    "root": "b",
+                    "steps": []
+                  }
+                }
+              }
+            },
+            "op": "AddWrapping",
+            "rhs": {
+              "expr": {
+                "kind": "Place",
+                "root": "c",
+                "steps": []
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "diagnostics": []
+}

@@ -1,0 +1,21 @@
+fun neg_wrap_signed(x: i8): i8
+  ret -%x
+end fun
+
+fun neg_saturate_signed(x: i8): i8
+  ret -|x
+end fun
+
+// Every negation takes every fixed int; on an unsigned operand `-|` is
+// always zero.
+fun neg_wrap_unsigned(x: u32): u32
+  ret -%x
+end fun
+
+fun neg_saturate_unsigned(x: u32): u32
+  ret -|x
+end fun
+
+fun clamp_symmetric(x: i8): i8
+  ret -|(-|x)
+end fun

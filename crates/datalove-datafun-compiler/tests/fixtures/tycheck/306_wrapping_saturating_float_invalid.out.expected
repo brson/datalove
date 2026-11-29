@@ -1,0 +1,42 @@
+{
+  "diagnostics": [
+    {
+      "code": "F026",
+      "labels": [
+        {
+          "message": "operator `*|` cannot be applied to type `f64`",
+          "span": [
+            33,
+            39
+          ],
+          "text": "a *| b"
+        }
+      ],
+      "message": "invalid operand type `f64` for operator `*|`"
+    }
+  ],
+  "errors": [
+    {
+      "kind": "InvalidOperandType",
+      "op": "*|",
+      "type": "f64"
+    }
+  ],
+  "judgements": [
+    {
+      "kind": "function",
+      "name": "f",
+      "params": [
+        {
+          "name": "a",
+          "type": "f64"
+        },
+        {
+          "name": "b",
+          "type": "f64"
+        }
+      ],
+      "return_type": "f64"
+    }
+  ]
+}

@@ -854,7 +854,7 @@ statements that run belong in a function or a script")
 
     /// Consume a compound assignment sigil, giving the operator it applies.
     fn eat_compound_assignment(&mut self) -> Option<ast::BinOp> {
-        const COMPOUND: [(Sigil, ast::BinOp); 12] = [
+        const COMPOUND: [(Sigil, ast::BinOp); 18] = [
             (Sigil::PlusEquals, ast::BinOp::Add),
             (Sigil::MinusEquals, ast::BinOp::Sub),
             (Sigil::StarEquals, ast::BinOp::Mul),
@@ -867,6 +867,12 @@ statements that run belong in a function or a script")
             (Sigil::MinusQuestionEquals, ast::BinOp::SubOptional),
             (Sigil::StarQuestionEquals, ast::BinOp::MulOptional),
             (Sigil::SlashQuestionEquals, ast::BinOp::DivOptional),
+            (Sigil::PlusPercentEquals, ast::BinOp::AddWrapping),
+            (Sigil::MinusPercentEquals, ast::BinOp::SubWrapping),
+            (Sigil::StarPercentEquals, ast::BinOp::MulWrapping),
+            (Sigil::PlusBarEquals, ast::BinOp::AddSaturating),
+            (Sigil::MinusBarEquals, ast::BinOp::SubSaturating),
+            (Sigil::StarBarEquals, ast::BinOp::MulSaturating),
         ];
         COMPOUND.iter().find(|(sigil, _)| self.eat_sigil(*sigil)).map(|(_, op)| *op)
     }

@@ -45,6 +45,12 @@ pub(crate) fn binop_to_str(op: BinOp) -> &'static str {
         SubOptional => "-?",
         MulOptional => "*?",
         DivOptional => "/?",
+        AddWrapping => "+%",
+        SubWrapping => "-%",
+        MulWrapping => "*%",
+        AddSaturating => "+|",
+        SubSaturating => "-|",
+        MulSaturating => "*|",
         Lt => ".<",
         Gt => ".>",
         Le => "<=",
@@ -64,6 +70,8 @@ fn unaryop_to_str(op: UnaryOp) -> &'static str {
         Neg => "-",
         NegOptional => "-?",
         NegResult => "-!",
+        NegWrapping => "-%",
+        NegSaturating => "-|",
         Not => "not",
     }
 }
@@ -608,8 +616,9 @@ fn equality_blocker<'db>(ty: &Type<'db>) -> Option<Type<'db>> {
 ///
 /// Floats have the bare operators, and `int` all but bare division. A
 /// fixed-width integer has no bare arithmetic: it overflows, so it has the
-/// checked and optional forms, which say what happens when it does. `int` has
-/// those for division only, which fails on a zero divisor.
+/// checked, optional, wrapping and saturating forms, which say what happens
+/// when it does. `int` has the checked and optional forms for division only,
+/// which fails on a zero divisor.
 pub(crate) fn arithmetic_admits(
     op: BinOp,
     ty: &Type<'_>,
@@ -623,7 +632,9 @@ pub(crate) fn arithmetic_admits(
     match op {
         Add | Sub | Mul => float || bigint,
         Div => float,
-        AddChecked | SubChecked | MulChecked | AddOptional | SubOptional | MulOptional => fixed,
+        AddChecked | SubChecked | MulChecked | AddOptional | SubOptional | MulOptional
+        | AddWrapping | SubWrapping | MulWrapping
+        | AddSaturating | SubSaturating | MulSaturating => fixed,
         DivChecked | DivOptional => fixed || bigint,
         Lt | Gt | Le | Ge | Eq | Ne | And | Or | Xor => panic!("{op:?} is not arithmetic"),
     }
@@ -749,10 +760,13 @@ fn synthesize_binop<'db>(
     let result_ty = match op {
         // Arithmetic yields its operands' type. Checked and optional operators
         // yield it directly too, not wrapped: on failure the function returns
-        // early with an error or with none.
+        // early with an error or with none. Wrapping and saturating operators
+        // never fail.
         Add | Sub | Mul | Div
         | AddChecked | SubChecked | MulChecked | DivChecked
-        | AddOptional | SubOptional | MulOptional | DivOptional => {
+        | AddOptional | SubOptional | MulOptional | DivOptional
+        | AddWrapping | SubWrapping | MulWrapping
+        | AddSaturating | SubSaturating | MulSaturating => {
             if !arithmetic_admits(op, &operand_ty, bound) {
                 return Err(ctx.error_invalid_operand_type(
                     expr,
@@ -889,6 +903,22 @@ fn synthesize_unaryop<'db>(
                 ));
             }
             require_result_return_type(ctx, expr, unaryop_to_str(op))?;
+            operand_ty
+        }
+
+        // Wrapping and saturating negation: every fixed int, as for the
+        // checked forms, and they never fail. An unsigned value wraps to
+        // `0 -% x` and saturates to zero, which is a wart: `-|` on an unsigned
+        // operand is always zero, allowed so that every negation takes every
+        // fixed int.
+        UnaryOp::NegWrapping | UnaryOp::NegSaturating => {
+            if !fixedint_bounded && !is_fixed_int_type(&operand_type) {
+                return Err(ctx.error_invalid_operand_type(
+                    expr,
+                    unaryop_to_str(op),
+                    &type_to_string(db, &operand_type)
+                ));
+            }
             operand_ty
         }
 

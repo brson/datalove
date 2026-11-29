@@ -1,0 +1,32 @@
+{
+  "diagnostics": [
+    {
+      "code": "F026",
+      "labels": [
+        {
+          "message": "this cannot be updated with that operator",
+          "span": [
+            36,
+            37
+          ],
+          "text": "a"
+        }
+      ],
+      "message": "invalid operand type `int` for operator `+%=`"
+    }
+  ],
+  "errors": [
+    {
+      "kind": "DatalitError",
+      "message": "invalid operand type `int` for operator `+%=`"
+    }
+  ],
+  "judgements": [
+    {
+      "kind": "function",
+      "name": "f",
+      "params": [],
+      "return_type": "int"
+    }
+  ]
+}

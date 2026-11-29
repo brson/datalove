@@ -1,0 +1,13 @@
+fun wrap_sum<T>(a: T, b: T): T where { T is fixedint, }
+  ret a +% b
+end fun
+
+fun saturate_neg<T>(a: T): T where { T is fixedint, }
+  ret -|a
+end fun
+
+fun bump<T>(a: T, b: T): T where { T is fixedint, }
+  var c: T = a
+  set c +|= b
+  ret c
+end fun

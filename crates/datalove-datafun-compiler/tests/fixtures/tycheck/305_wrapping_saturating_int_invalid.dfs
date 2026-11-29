@@ -1,0 +1,4 @@
+// A bigint cannot overflow, so it has nothing to wrap.
+fun f(a: int, b: int): int
+  ret a +% b
+end fun

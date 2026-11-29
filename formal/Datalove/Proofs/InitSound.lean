@@ -402,11 +402,11 @@ theorem findKey_calm (k : Val) : ∀ es, Calm (findKey k es)
       · exact Calm.pure' _)
 
 theorem binOp_calm (op : BinOp) (t : Ty) (va vb : Val) : Calm (binOp op t va vb) := by
-  unfold binOp fallible; repeat' split
+  unfold binOp fallible wrapInto saturateInto; repeat' split
   all_goals first | exact Calm.pure' _ | exact Calm.wrong | exact Calm.unsupported | exact failOf_calm _
 
 theorem unOp_calm (op : UnOp) (t : Ty) (v : Val) : Calm (unOp op t v) := by
-  unfold unOp; repeat' split
+  unfold unOp wrapInto saturateInto; repeat' split
   all_goals first | exact Calm.pure' _ | exact Calm.wrong | exact Calm.early
 
 theorem indexVal_calm (m : IdxMode) (v k : Val) : Calm (indexVal m v k) := by
@@ -756,12 +756,12 @@ theorem typeOf_noEarly (m : ChkM Ty) : NoEarly (typeOf m) := by
 theorem binOp_noEarly {op : BinOp} (h : op.exits = false) (t : Ty) (va vb : Val) : NoEarly (binOp op t va vb) := by
   cases op
   all_goals try (simp [BinOp.exits, needs] at h; done)
-  all_goals unfold binOp; repeat' split
+  all_goals unfold binOp wrapInto saturateInto; repeat' split
   all_goals first | exact NoEarly.pure' _ | exact NoEarly.wrong | exact NoEarly.unsupported | simp_all
 
 /-- An operator other than `-!` and `-?` does not return early. -/
 theorem unOp_noEarly {op : UnOp} (h : op ≠ .negC ∧ op ≠ .negO) (t : Ty) (v : Val) : NoEarly (unOp op t v) := by
-  unfold unOp; repeat' split
+  unfold unOp wrapInto saturateInto; repeat' split
   all_goals first | exact NoEarly.pure' _ | exact NoEarly.wrong | (exfalso; simp_all)
 
 theorem EvalM.bind_early {α β} {x : EvalM α} {f : α → EvalM β} {r : Val} (h : (x >>= f) = .error (.early r)) :

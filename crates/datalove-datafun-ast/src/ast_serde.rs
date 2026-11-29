@@ -414,6 +414,12 @@ pub enum BinOp {
     SubOptional,
     MulOptional,
     DivOptional,
+    AddWrapping,
+    SubWrapping,
+    MulWrapping,
+    AddSaturating,
+    SubSaturating,
+    MulSaturating,
     Lt,
     Gt,
     Le,
@@ -430,6 +436,8 @@ pub enum UnaryOp {
     Neg,
     NegOptional,
     NegResult,
+    NegWrapping,
+    NegSaturating,
     Not,
 }
 
@@ -1035,6 +1043,12 @@ impl BinOp {
             crate::ast::BinOp::SubOptional => BinOp::SubOptional,
             crate::ast::BinOp::MulOptional => BinOp::MulOptional,
             crate::ast::BinOp::DivOptional => BinOp::DivOptional,
+            crate::ast::BinOp::AddWrapping => BinOp::AddWrapping,
+            crate::ast::BinOp::SubWrapping => BinOp::SubWrapping,
+            crate::ast::BinOp::MulWrapping => BinOp::MulWrapping,
+            crate::ast::BinOp::AddSaturating => BinOp::AddSaturating,
+            crate::ast::BinOp::SubSaturating => BinOp::SubSaturating,
+            crate::ast::BinOp::MulSaturating => BinOp::MulSaturating,
             crate::ast::BinOp::Lt => BinOp::Lt,
             crate::ast::BinOp::Gt => BinOp::Gt,
             crate::ast::BinOp::Le => BinOp::Le,
@@ -1054,6 +1068,8 @@ impl UnaryOp {
             crate::ast::UnaryOp::Neg => UnaryOp::Neg,
             crate::ast::UnaryOp::NegOptional => UnaryOp::NegOptional,
             crate::ast::UnaryOp::NegResult => UnaryOp::NegResult,
+            crate::ast::UnaryOp::NegWrapping => UnaryOp::NegWrapping,
+            crate::ast::UnaryOp::NegSaturating => UnaryOp::NegSaturating,
             crate::ast::UnaryOp::Not => UnaryOp::Not,
         }
     }

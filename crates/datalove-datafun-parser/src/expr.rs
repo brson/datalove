@@ -339,12 +339,15 @@ impl<'db> Parser<'db> {
             // Addition and subtraction (all variants).
             ast::BinOp::Add | ast::BinOp::Sub |
             ast::BinOp::AddChecked | ast::BinOp::SubChecked |
-            ast::BinOp::AddOptional | ast::BinOp::SubOptional => 4,
+            ast::BinOp::AddOptional | ast::BinOp::SubOptional |
+            ast::BinOp::AddWrapping | ast::BinOp::SubWrapping |
+            ast::BinOp::AddSaturating | ast::BinOp::SubSaturating => 4,
 
             // Multiplication and division (highest precedence).
             ast::BinOp::Mul | ast::BinOp::Div |
             ast::BinOp::MulChecked | ast::BinOp::DivChecked |
-            ast::BinOp::MulOptional | ast::BinOp::DivOptional => 5,
+            ast::BinOp::MulOptional | ast::BinOp::DivOptional |
+            ast::BinOp::MulWrapping | ast::BinOp::MulSaturating => 5,
         }
     }
 
@@ -447,6 +450,14 @@ impl<'db> Parser<'db> {
                     TokenKind::Sigil(Sigil::StarQuestion) => Some(ast::BinOp::MulOptional),
                     TokenKind::Sigil(Sigil::SlashQuestion) => Some(ast::BinOp::DivOptional),
 
+                    TokenKind::Sigil(Sigil::PlusPercent) => Some(ast::BinOp::AddWrapping),
+                    TokenKind::Sigil(Sigil::MinusPercent) => Some(ast::BinOp::SubWrapping),
+                    TokenKind::Sigil(Sigil::StarPercent) => Some(ast::BinOp::MulWrapping),
+
+                    TokenKind::Sigil(Sigil::PlusBar) => Some(ast::BinOp::AddSaturating),
+                    TokenKind::Sigil(Sigil::MinusBar) => Some(ast::BinOp::SubSaturating),
+                    TokenKind::Sigil(Sigil::StarBar) => Some(ast::BinOp::MulSaturating),
+
                     TokenKind::Sigil(Sigil::EqualsEquals) => Some(ast::BinOp::Eq),
                     TokenKind::Sigil(Sigil::ExclamationEquals) => Some(ast::BinOp::Ne),
                     TokenKind::Sigil(Sigil::DotLess) => Some(ast::BinOp::Lt),
@@ -510,12 +521,14 @@ operation in the payload, or the whole constructor to apply it to what is built"
     }
 
     pub(super) fn parse_expr_primary(&mut self) -> ast::ExprId {
-        // Check for unary operators (-, -?, -!, not).
+        // Check for unary operators (-, -?, -!, -%, -|, not).
         if let Some(TreeToken::Token(token)) = self.peek() {
             let unary_op = match token.kind {
                 TokenKind::Sigil(Sigil::Minus) => Some(ast::UnaryOp::Neg),
                 TokenKind::Sigil(Sigil::MinusQuestion) => Some(ast::UnaryOp::NegOptional),
                 TokenKind::Sigil(Sigil::MinusExclamation) => Some(ast::UnaryOp::NegResult),
+                TokenKind::Sigil(Sigil::MinusPercent) => Some(ast::UnaryOp::NegWrapping),
+                TokenKind::Sigil(Sigil::MinusBar) => Some(ast::UnaryOp::NegSaturating),
                 TokenKind::Word => {
                     match token.word_str(self.text()) {
                         Some("not") => Some(ast::UnaryOp::Not),

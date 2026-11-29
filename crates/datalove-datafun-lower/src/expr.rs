@@ -1225,6 +1225,10 @@ pub(crate) fn lower_binop_operands<'db>(
         ast::BinOp::DivOptional => {
             return lower_optional_binop(ctx, BinOp::Div, lhs, rhs, dest, expr_temp_mark);
         }
+        ast::BinOp::AddWrapping | ast::BinOp::SubWrapping | ast::BinOp::MulWrapping
+        | ast::BinOp::AddSaturating | ast::BinOp::SubSaturating | ast::BinOp::MulSaturating => {
+            todo!("lower {ast_op:?}")
+        }
     };
 
     ctx.emit(Instruction::BinOp {
@@ -1350,6 +1354,9 @@ fn lower_unaryop<'db>(
         }
         ast::UnaryOp::NegResult => {
             lower_checked_result_unaryop(ctx, UnaryOp::Neg, operand, dest, expr_temp_mark)
+        }
+        ast::UnaryOp::NegWrapping | ast::UnaryOp::NegSaturating => {
+            todo!("lower {:?}", unary.op)
         }
         ast::UnaryOp::Not => {
             ctx.emit(Instruction::UnaryOp {

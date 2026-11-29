@@ -1072,6 +1072,16 @@ pub enum BinOp {
     MulOptional,  // *?
     DivOptional,  // /?
 
+    // Wrapping arithmetic (% suffix, wraps around on overflow)
+    AddWrapping,  // +%
+    SubWrapping,  // -%
+    MulWrapping,  // *%
+
+    // Saturating arithmetic (| suffix, stops at the end of the range)
+    AddSaturating,  // +|
+    SubSaturating,  // -|
+    MulSaturating,  // *|
+
     // Comparison operators
     Lt,  // .<
     Gt,  // .>
@@ -1092,6 +1102,8 @@ pub enum UnaryOp {
     Neg,          // - (bare, for bigints)
     NegOptional,  // -?
     NegResult,    // -!
+    NegWrapping,  // -%
+    NegSaturating, // -|
     Not,          // not (boolean)
 }
 

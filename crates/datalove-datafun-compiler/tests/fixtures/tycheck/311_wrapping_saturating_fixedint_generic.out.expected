@@ -1,0 +1,47 @@
+{
+  "diagnostics": [],
+  "errors": [],
+  "judgements": [
+    {
+      "kind": "function",
+      "name": "wrap_sum",
+      "params": [
+        {
+          "name": "a",
+          "type": "T"
+        },
+        {
+          "name": "b",
+          "type": "T"
+        }
+      ],
+      "return_type": "T"
+    },
+    {
+      "kind": "function",
+      "name": "saturate_neg",
+      "params": [
+        {
+          "name": "a",
+          "type": "T"
+        }
+      ],
+      "return_type": "T"
+    },
+    {
+      "kind": "function",
+      "name": "bump",
+      "params": [
+        {
+          "name": "a",
+          "type": "T"
+        },
+        {
+          "name": "b",
+          "type": "T"
+        }
+      ],
+      "return_type": "T"
+    }
+  ]
+}

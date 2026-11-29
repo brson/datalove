@@ -80,6 +80,9 @@ def binOpOf : String → Except String BinOp
   | "MulChecked" => pure .mulC | "DivChecked" => pure .divC
   | "AddOptional" => pure .addO | "SubOptional" => pure .subO
   | "MulOptional" => pure .mulO | "DivOptional" => pure .divO
+  | "AddWrapping" => pure .addW | "SubWrapping" => pure .subW | "MulWrapping" => pure .mulW
+  | "AddSaturating" => pure .addS | "SubSaturating" => pure .subS
+  | "MulSaturating" => pure .mulS
   | "Lt" => pure .lt | "Gt" => pure .gt | "Le" => pure .le | "Ge" => pure .ge
   | "Eq" => pure .eq | "Ne" => pure .ne
   | "And" => pure .and | "Or" => pure .or | "Xor" => pure .xor
@@ -87,6 +90,7 @@ def binOpOf : String → Except String BinOp
 
 def unOpOf : String → Except String UnOp
   | "Neg" => pure .neg | "NegOptional" => pure .negO | "NegResult" => pure .negC
+  | "NegWrapping" => pure .negW | "NegSaturating" => pure .negS
   | "Not" => pure .not
   | op => throw s!"unknown operator {op}"
 

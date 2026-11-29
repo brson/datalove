@@ -276,7 +276,8 @@ fn infer_unhinted<'db>(ctx: &mut TypeContext<'db>, expr: ExprFun<'db>) -> PType<
         }
         ExprFunKind::UnaryOp(u) => match u.op {
             UnaryOp::Not => PType::Known(DT::Bool),
-            UnaryOp::Neg | UnaryOp::NegOptional | UnaryOp::NegResult => infer(ctx, at(u.operand)),
+            UnaryOp::Neg | UnaryOp::NegOptional | UnaryOp::NegResult
+            | UnaryOp::NegWrapping | UnaryOp::NegSaturating => infer(ctx, at(u.operand)),
         },
         // With nothing to say what it converts to, `@` clones, and keeps the
         // type it was taken from. Anything that type adapts to may ask for it.
@@ -349,7 +350,9 @@ pub(crate) fn yields_operand_type(op: BinOp) -> bool {
     match op {
         Add | Sub | Mul | Div
         | AddChecked | SubChecked | MulChecked | DivChecked
-        | AddOptional | SubOptional | MulOptional | DivOptional => true,
+        | AddOptional | SubOptional | MulOptional | DivOptional
+        | AddWrapping | SubWrapping | MulWrapping
+        | AddSaturating | SubSaturating | MulSaturating => true,
         Lt | Gt | Le | Ge | Eq | Ne | And | Or | Xor => false,
     }
 }

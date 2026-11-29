@@ -140,6 +140,20 @@ of the type, or the failure. -/
 def fallible (op : BinOp) (t : Ty) (r : Int) : EvalM Val :=
   if inRangeB t r then pure (.int r) else throw (failOf (needs op))
 
+/-- An integer brought into a fixed-width type by wrapping around: the value
+of the type congruent to it modulo the type's size. -/
+def wrapInto (t : Ty) (r : Int) : EvalM Val :=
+  match Lit.intRange t with
+  | some (lo, hi, _) => pure (.int (lo + (r - lo) % (hi - lo + 1)))
+  | none => throw .wrong
+
+/-- An integer brought into a fixed-width type by saturating: the nearest
+value of the type. -/
+def saturateInto (t : Ty) (r : Int) : EvalM Val :=
+  match Lit.intRange t with
+  | some (lo, hi, _) => pure (.int (max lo (min hi r)))
+  | none => throw .wrong
+
 mutual
 
 /-- Whether two values are equal, where their contents are modelled: none
@@ -223,10 +237,17 @@ def binOp (op : BinOp) (t : Ty) (va vb : Val) : EvalM Val :=
         | .subC | .subO => fallible op t (a - b)
         | .mulC | .mulO => fallible op t (a * b)
         | .divC | .divO => if b == 0 then throw (failOf (needs op)) else fallible op t (a.tdiv b)
+        | .addW => wrapInto t (a + b)
+        | .subW => wrapInto t (a - b)
+        | .mulW => wrapInto t (a * b)
+        | .addS => saturateInto t (a + b)
+        | .subS => saturateInto t (a - b)
+        | .mulS => saturateInto t (a * b)
         | _ => throw .wrong
       | _, _ => throw .wrong
 
-/-- `-e`, `-!e`, `-?e` and `not e`, with an operand of type `t`. -/
+/-- `-e`, `-!e`, `-?e`, `-%e`, `-|e` and `not e`, with an operand of type
+`t`. -/
 def unOp (op : UnOp) (t : Ty) (v : Val) : EvalM Val :=
   match op, v with
   | .not, .bool b => pure (.bool !b)
@@ -240,6 +261,12 @@ def unOp (op : UnOp) (t : Ty) (v : Val) : EvalM Val :=
     | none => throw .wrong
   | .negO, v => match numOf v with
     | some n => if inRangeB t (-n) then pure (.int (-n)) else throw (.early .none)
+    | none => throw .wrong
+  | .negW, v => match numOf v with
+    | some n => wrapInto t (-n)
+    | none => throw .wrong
+  | .negS, v => match numOf v with
+    | some n => saturateInto t (-n)
     | none => throw .wrong
   | _, _ => throw .wrong
 

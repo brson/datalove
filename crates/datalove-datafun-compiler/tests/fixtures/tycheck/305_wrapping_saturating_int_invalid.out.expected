@@ -1,0 +1,42 @@
+{
+  "diagnostics": [
+    {
+      "code": "F026",
+      "labels": [
+        {
+          "message": "operator `+%` cannot be applied to type `int`",
+          "span": [
+            89,
+            95
+          ],
+          "text": "a +% b"
+        }
+      ],
+      "message": "invalid operand type `int` for operator `+%`"
+    }
+  ],
+  "errors": [
+    {
+      "kind": "InvalidOperandType",
+      "op": "+%",
+      "type": "int"
+    }
+  ],
+  "judgements": [
+    {
+      "kind": "function",
+      "name": "f",
+      "params": [
+        {
+          "name": "a",
+          "type": "int"
+        },
+        {
+          "name": "b",
+          "type": "int"
+        }
+      ],
+      "return_type": "int"
+    }
+  ]
+}

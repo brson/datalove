@@ -260,6 +260,8 @@ may require the enclosing function to return an option or a result:
 | `/!` | `Fix⁺ ∪ {int}` | `!U` |
 | `+?` `-?` `*?` | `Fix⁺` | `?U` |
 | `/?` | `Fix⁺ ∪ {int}` | `?U` |
+| `+%` `-%` `*%` | `Fix⁺` | -- |
+| `+\|` `-\|` `*\|` | `Fix⁺` | -- |
 
 `fits(⊕, Γ)` holds when the third column is `--`, or `Γ(ret)` has the shape
 it gives. At script top level `Γ(ret) = !()`, so the `!` forms fit there and
@@ -337,6 +339,10 @@ Unary operators:
 Γ ⊢ e ⇒ T    T ∈ Fix⁺    Γ(ret) = ?U
 ------------------------------------ (Syn-NegOptional)
 Γ ⊢ -?e ⇒ T
+
+Γ ⊢ e ⇒ T    T ∈ Fix⁺                Γ ⊢ e ⇒ T    T ∈ Fix⁺
+-------------------- (Syn-NegWrap)   -------------------- (Syn-NegSat)
+Γ ⊢ -%e ⇒ T                          Γ ⊢ -|e ⇒ T
 ```
 
 `-!` and `-?` take every fixed-width integer, as the binary checked and
@@ -344,6 +350,11 @@ optional operators do. A signed operand fails only at its minimum; an
 unsigned one fails for any value but zero. Bare `-` is for floats,
 `float`-bounded parameters and `int`: `-x` on an `i32` variable is F026,
 though `-5` checks against `i32` by `Check-NegLit`.
+
+`-%` and `-|` take every fixed-width integer too, and never fail. On an
+unsigned operand `-%x` is `0 -% x`, and `-|x` is always zero. That is a
+wart, kept so that every negation takes every fixed int, as a `fixedint`
+parameter's must.
 
 ### Try operators
 
@@ -541,7 +552,7 @@ reports:
 | a variable `x` | `Γ(x)` |
 | `e.i`, `e.ℓ`, `e[k]?`, `e[k]!` | the part of `e`'s inferred type, as the synthesis rules read it |
 | `e?`, `e!` | the payload of `e`'s option or result |
-| `-e`, `-?e`, `-!e` | `e`'s inferred type |
+| `-e`, `-?e`, `-!e`, `-%e`, `-\|e` | `e`'s inferred type |
 | `not e`, a comparison, `and`, `or`, `xor` | `bool`, with the operands unified |
 | an arithmetic operator | its operands' type, with the operands unified |
 | `e@` | a variable of class `adapt T`, where `e` comes to `T` |

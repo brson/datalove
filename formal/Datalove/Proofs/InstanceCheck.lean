@@ -232,7 +232,8 @@ def arithFlags : BinOp → Bool → Bool → Bool → Bool
   | .add, f, _, i | .sub, f, _, i | .mul, f, _, i => f || i
   | .div, f, _, _ => f
   | .addC, _, x, _ | .subC, _, x, _ | .mulC, _, x, _ | .addO, _, x, _ | .subO, _, x, _
-  | .mulO, _, x, _ => x
+  | .mulO, _, x, _ | .addW, _, x, _ | .subW, _, x, _ | .mulW, _, x, _ | .addS, _, x, _
+  | .subS, _, x, _ | .mulS, _, x, _ => x
   | .divC, _, x, i | .divO, _, x, i => x || i
   | _, _, _, _ => false
 
@@ -846,6 +847,16 @@ theorem synthF_inst (g : Ground θ) (H : InstEnv θ env env') : ∀ (n : Nat) (�
               (quiet_ite_false (not_false_of (fixOk_inst (Γ := Γ.enter _) r (true_of_not_not hc)))
                 (quiet_ite_false (not_false_of (Ctx.returnsOption_inst g (Γ := Γ.enter _)
                   (true_of_not_not hr))) (Quiet.pure _)))
+      case negW | negS =>
+        simp only [synthF] at h ⊢
+        obtain ⟨u, ha, h⟩ := h.bind_inv
+        split at h
+        · simp at h
+        · rename_i hc
+          rw [Quiet.pure_iff] at h; subst h
+          exact Quiet.bind (synthF_inst g H n _ a u ha r sg)
+            (quiet_ite_false (not_false_of (fixOk_inst (Γ := Γ.enter _) r (true_of_not_not hc)))
+              (Quiet.pure _))
     case tryOpt a =>
       simp only [synthF] at h ⊢
       obtain ⟨u, ha, h⟩ := h.bind_inv

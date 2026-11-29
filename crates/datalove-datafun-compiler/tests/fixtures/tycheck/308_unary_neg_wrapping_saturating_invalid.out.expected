@@ -1,0 +1,68 @@
+{
+  "diagnostics": [
+    {
+      "code": "F026",
+      "labels": [
+        {
+          "message": "operator `-|` cannot be applied to type `int`",
+          "span": [
+            25,
+            28
+          ],
+          "text": "-|x"
+        }
+      ],
+      "message": "invalid operand type `int` for operator `-|`"
+    },
+    {
+      "code": "F026",
+      "labels": [
+        {
+          "message": "operator `-%` cannot be applied to type `f32`",
+          "span": [
+            63,
+            66
+          ],
+          "text": "-%x"
+        }
+      ],
+      "message": "invalid operand type `f32` for operator `-%`"
+    }
+  ],
+  "errors": [
+    {
+      "kind": "InvalidOperandType",
+      "op": "-|",
+      "type": "int"
+    },
+    {
+      "kind": "InvalidOperandType",
+      "op": "-%",
+      "type": "f32"
+    }
+  ],
+  "judgements": [
+    {
+      "kind": "function",
+      "name": "f",
+      "params": [
+        {
+          "name": "x",
+          "type": "int"
+        }
+      ],
+      "return_type": "int"
+    },
+    {
+      "kind": "function",
+      "name": "g",
+      "params": [
+        {
+          "name": "x",
+          "type": "f32"
+        }
+      ],
+      "return_type": "f32"
+    }
+  ]
+}

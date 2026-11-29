@@ -1,0 +1,114 @@
+{
+  "ast": {
+    "statements": [
+      {
+        "body": [
+          {
+            "kind": "Var",
+            "name": "a",
+            "type_hint": "U8",
+            "value": {
+              "expr": {
+                "kind": "Int",
+                "value": "1"
+              }
+            }
+          },
+          {
+            "kind": "Set",
+            "op": "AddWrapping",
+            "target": {
+              "root": "a",
+              "steps": []
+            },
+            "value": {
+              "expr": {
+                "kind": "Int",
+                "value": "1"
+              }
+            }
+          },
+          {
+            "kind": "Set",
+            "op": "SubWrapping",
+            "target": {
+              "root": "a",
+              "steps": []
+            },
+            "value": {
+              "expr": {
+                "kind": "Int",
+                "value": "1"
+              }
+            }
+          },
+          {
+            "kind": "Set",
+            "op": "MulWrapping",
+            "target": {
+              "root": "a",
+              "steps": []
+            },
+            "value": {
+              "expr": {
+                "kind": "Int",
+                "value": "2"
+              }
+            }
+          },
+          {
+            "kind": "Set",
+            "op": "AddSaturating",
+            "target": {
+              "root": "a",
+              "steps": []
+            },
+            "value": {
+              "expr": {
+                "kind": "Int",
+                "value": "1"
+              }
+            }
+          },
+          {
+            "kind": "Set",
+            "op": "SubSaturating",
+            "target": {
+              "root": "a",
+              "steps": []
+            },
+            "value": {
+              "expr": {
+                "kind": "Int",
+                "value": "1"
+              }
+            }
+          },
+          {
+            "kind": "Set",
+            "op": "MulSaturating",
+            "target": {
+              "root": "a",
+              "steps": []
+            },
+            "value": {
+              "expr": {
+                "kind": "Int",
+                "value": "2"
+              }
+            }
+          }
+        ],
+        "kind": "Fun",
+        "name": "f",
+        "params": [],
+        "return_type": {
+          "AnonTuple": {
+            "fields": []
+          }
+        }
+      }
+    ]
+  },
+  "diagnostics": []
+}

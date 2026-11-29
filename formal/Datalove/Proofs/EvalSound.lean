@@ -410,6 +410,25 @@ theorem fallible_sound {R : Ret} {op : BinOp} {t : Ty} {r : Int}
   · rename_i h; exact .int (inRangeB_sound h)
   · exact hf
 
+/-- A fixed-width integer type has a range, and it is not empty. -/
+theorem fixed_range {t : Ty} (ht : t.isFixedInt = true) :
+    ∃ lo hi c, Lit.intRange t = some (lo, hi, c) ∧ lo ≤ hi := by
+  cases t <;> simp [Ty.isFixedInt] at ht <;> exact ⟨_, _, _, rfl, by simp [Lit.indexBits]⟩
+
+theorem wrapInto_sound {R : Ret} {t : Ty} {r : Int} (ht : t.isFixedInt = true) :
+    Sound R (HasType · t) (wrapInto t r) := by
+  obtain ⟨lo, hi, c, hl, hle⟩ := fixed_range ht
+  simp only [wrapInto, hl]
+  have h0 := Int.emod_nonneg (r - lo) (show hi - lo + 1 ≠ 0 by omega)
+  have h1 := Int.emod_lt_of_pos (r - lo) (show 0 < hi - lo + 1 by omega)
+  exact Sound.pure' (HasType.int (Lit.intRange_sound hl (by omega) (by omega)))
+
+theorem saturateInto_sound {R : Ret} {t : Ty} {r : Int} (ht : t.isFixedInt = true) :
+    Sound R (HasType · t) (saturateInto t r) := by
+  obtain ⟨lo, hi, c, hl, hle⟩ := fixed_range ht
+  simp only [saturateInto, hl]
+  exact Sound.pure' (HasType.int (Lit.intRange_sound hl (by omega) (by omega)))
+
 theorem failOf_ok {Γ : Ctx} {op : BinOp} (h : fits Γ (needs op) = true) (hn : needs op ≠ .nothing) :
     StopOk Γ.ret (failOf (needs op)) := by
   revert h hn
@@ -465,7 +484,11 @@ theorem binOp_sound {Γ : Ctx} (hb : Γ.bounds = []) {op : BinOp} {t r : Ty} {va
            | exact fallible_sound (failOf_ok hfit (by simp [needs]))
            | (split
               · exact failOf_ok hfit (by simp [needs])
-              · exact fallible_sound (failOf_ok hfit (by simp [needs]))))
+              · exact fallible_sound (failOf_ok hfit (by simp [needs])))
+           | exact wrapInto_sound
+               (by cases t <;> simp_all [arithAdmits, isFixT, Ty.isFloat, Ty.isFixedInt])
+           | exact saturateInto_sound
+               (by cases t <;> simp_all [arithAdmits, isFixT, Ty.isFloat, Ty.isFixedInt]))
 
 
 @[simp] theorem Ctx.enter_bounds (Γ : Ctx) (e : Expr) : (Γ.enter e).bounds = Γ.bounds := rfl
@@ -1547,6 +1570,22 @@ theorem evalS_sound : ∀ (n : Nat) (Γ : Ctx) (e : Expr) (t : Ty), Quiet (synth
         split
         · rename_i hin; exact Sound.pure' (HasType.int (inRangeB_sound hin))
         · exact Sound.early (EarlyOk.none_of hr')
+      case negW | negS =>
+        simp only [synthF] at h
+        obtain ⟨u, ha, h⟩ := h.bind_inv
+        simp only [evalS, typeOf_quiet ha]
+        refine SoundT.bind' (P := (u = ·)) (SoundT.here rfl) (fun _ e => ?_)
+        subst e
+        refine SoundT.bind' (evalS_sound n _ a u ha hb) (fun v hv => ?_)
+        refine SoundT.here ?_
+        split at h
+        · simp at h
+        rename_i hc
+        rw [Quiet.pure_iff] at h; subst h
+        have hfix : u.isFixedInt = true := by simpa [boundOf_nil hb0, isFixT] using hc
+        obtain ⟨k, hk, -, -⟩ := hv.int_inv (.inl hfix)
+        simp only [unOp, hk]
+        first | exact wrapInto_sound hfix | exact saturateInto_sound hfix
     all_goals
       have hc := litBody_checks (by rfl) h
       simp only [evalS, typeOf_quiet h0]

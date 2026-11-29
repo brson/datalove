@@ -1,0 +1,16 @@
+// Neither family can fail, so neither asks anything of the return type.
+fun wrap(a: u8, b: u8): u8
+  ret (a +% b) *% (a -% b)
+end fun
+
+fun saturate(a: i32, b: i32): i32
+  ret (a +| b) *| (a -| b)
+end fun
+
+fun on_index(a: index, b: index): index
+  ret a +% b -| a
+end fun
+
+fun on_offset(a: offset, b: offset): offset
+  ret a *| b +% a
+end fun

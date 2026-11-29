@@ -114,7 +114,8 @@ set_stmt      = "set", NAME, { place_step }, assign_op, expr ;
 place_step    = ~".", field_sel
               | ~"[", expr, "]", [ ~"?" | ~"!" ] ;   (* spaced: P090, read anyway *)
 assign_op     = "=" | "+=" | "-=" | "*=" | "/=" | "+!=" | "-!=" | "*!=" | "/!="
-              | "+?=" | "-?=" | "*?=" | "/?=" ;
+              | "+?=" | "-?=" | "*?=" | "/?=" | "+%=" | "-%=" | "*%="
+              | "+|=" | "-|=" | "*|=" ;
 
 (* ===== Functions  (statement.rs: parse_fun, parse_native_fun, parse_type_alias) ===== *)
 fun_def       = "fun", value_name, [ type_params ], param_list, [ ":", type ],
@@ -170,13 +171,13 @@ cmp_expr      = add_expr, [ cmp_op, add_expr ] ;    (* a second cmp_op: P067 *)
 add_expr      = mul_expr, { add_op, mul_expr } ;
 mul_expr      = unary, { mul_op, unary } ;
 cmp_op        = "==" | "!=" | ".<" | ".>" | "<=" | ">=" ;
-add_op        = "+" | "-" | "+!" | "-!" | "+?" | "-?" ;
-mul_op        = "*" | "/" | "*!" | "/!" | "*?" | "/?" ;
+add_op        = "+" | "-" | "+!" | "-!" | "+?" | "-?" | "+%" | "-%" | "+|" | "-|" ;
+mul_op        = "*" | "/" | "*!" | "/!" | "*?" | "/?" | "*%" | "*|" ;
 
 unary         = prefixed | hinted | wrapped | postfix_expr ;
 prefixed      = prefix_op, unary ;
 postfix_expr  = primary, { postfix } ;          (* postfix binds tighter than prefix *)
-prefix_op     = "-" | "-?" | "-!" | "not" ;
+prefix_op     = "-" | "-?" | "-!" | "-%" | "-|" | "not" ;
 postfix       = ~"?" | ~"!" | ~"@"
               | ~".", field_sel
               | ~"[", expr, "]", ( ~"?" | ~"!" | ? no "?" or "!" glued after it ? )

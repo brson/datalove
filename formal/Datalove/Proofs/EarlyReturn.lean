@@ -229,7 +229,7 @@ theorem synthF_guarded (env : InferEnv) : ∀ (n : Nat) (Γ : Ctx) (e : Expr),
       intro q hq; simp [Expr.parts] at hq; rcases hq with rfl | rfl <;> assumption
     case unop op a =>
       cases op
-      case neg | not =>
+      case neg | not | negW | negS =>
         simp only [synthF] at h
         obtain ⟨ha, -⟩ := peel h
         exact .one rfl rfl (synthF_guarded env n (Γ.enter _).borrow a ha)

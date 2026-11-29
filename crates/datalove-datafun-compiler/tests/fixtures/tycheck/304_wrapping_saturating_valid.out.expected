@@ -1,0 +1,66 @@
+{
+  "diagnostics": [],
+  "errors": [],
+  "judgements": [
+    {
+      "kind": "function",
+      "name": "wrap",
+      "params": [
+        {
+          "name": "a",
+          "type": "u8"
+        },
+        {
+          "name": "b",
+          "type": "u8"
+        }
+      ],
+      "return_type": "u8"
+    },
+    {
+      "kind": "function",
+      "name": "saturate",
+      "params": [
+        {
+          "name": "a",
+          "type": "i32"
+        },
+        {
+          "name": "b",
+          "type": "i32"
+        }
+      ],
+      "return_type": "i32"
+    },
+    {
+      "kind": "function",
+      "name": "on_index",
+      "params": [
+        {
+          "name": "a",
+          "type": "index"
+        },
+        {
+          "name": "b",
+          "type": "index"
+        }
+      ],
+      "return_type": "index"
+    },
+    {
+      "kind": "function",
+      "name": "on_offset",
+      "params": [
+        {
+          "name": "a",
+          "type": "offset"
+        },
+        {
+          "name": "b",
+          "type": "offset"
+        }
+      ],
+      "return_type": "offset"
+    }
+  ]
+}

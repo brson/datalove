@@ -85,11 +85,14 @@ kind_names!(expr_name, ExprFunKind, ExprFunKind<'_>, ALL_EXPRS, [
 
 kind_names!(binop_name, BinOp, BinOp, ALL_BINOPS, [
     Add, Sub, Mul, Div, AddChecked, SubChecked, MulChecked, DivChecked,
-    AddOptional, SubOptional, MulOptional, DivOptional, Lt, Gt, Le, Ge, Eq, Ne,
-    And, Or, Xor,
+    AddOptional, SubOptional, MulOptional, DivOptional, AddWrapping, SubWrapping,
+    MulWrapping, AddSaturating, SubSaturating, MulSaturating, Lt, Gt, Le, Ge, Eq,
+    Ne, And, Or, Xor,
 ]);
 
-kind_names!(unop_name, UnaryOp, UnaryOp, ALL_UNOPS, [Neg, NegOptional, NegResult, Not]);
+kind_names!(unop_name, UnaryOp, UnaryOp, ALL_UNOPS, [
+    Neg, NegOptional, NegResult, NegWrapping, NegSaturating, Not,
+]);
 
 kind_names!(param_mode_name, ParamMode, ParamMode, ALL_PARAM_MODES, [In, Out, Ref, Mut]);
 
@@ -155,6 +158,17 @@ const NOT_YET_GENERATED: &[(&str, &str, &str)] = &[
     // A hint on a place folds into the place, and is counted under the two
     // hinted place shapes.
     ("expr", "ParseError", "a parse error means the generator wrote something wrong"),
+
+    // Wrapping and saturating arithmetic is parsed and typechecked but not
+    // lowered yet; see botdocs/plan-wrapping-saturating.md.
+    ("binop", "AddWrapping", "not lowered yet"),
+    ("binop", "SubWrapping", "not lowered yet"),
+    ("binop", "MulWrapping", "not lowered yet"),
+    ("binop", "AddSaturating", "not lowered yet"),
+    ("binop", "SubSaturating", "not lowered yet"),
+    ("binop", "MulSaturating", "not lowered yet"),
+    ("unop", "NegWrapping", "not lowered yet"),
+    ("unop", "NegSaturating", "not lowered yet"),
 
 
 

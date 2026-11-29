@@ -1,0 +1,61 @@
+{
+  "diagnostics": [],
+  "errors": [],
+  "judgements": [
+    {
+      "kind": "function",
+      "name": "neg_wrap_signed",
+      "params": [
+        {
+          "name": "x",
+          "type": "i8"
+        }
+      ],
+      "return_type": "i8"
+    },
+    {
+      "kind": "function",
+      "name": "neg_saturate_signed",
+      "params": [
+        {
+          "name": "x",
+          "type": "i8"
+        }
+      ],
+      "return_type": "i8"
+    },
+    {
+      "kind": "function",
+      "name": "neg_wrap_unsigned",
+      "params": [
+        {
+          "name": "x",
+          "type": "u32"
+        }
+      ],
+      "return_type": "u32"
+    },
+    {
+      "kind": "function",
+      "name": "neg_saturate_unsigned",
+      "params": [
+        {
+          "name": "x",
+          "type": "u32"
+        }
+      ],
+      "return_type": "u32"
+    },
+    {
+      "kind": "function",
+      "name": "clamp_symmetric",
+      "params": [
+        {
+          "name": "x",
+          "type": "i8"
+        }
+      ],
+      "return_type": "i8"
+    }
+  ]
+}

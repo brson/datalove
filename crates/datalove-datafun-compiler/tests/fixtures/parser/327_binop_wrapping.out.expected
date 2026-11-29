@@ -1,0 +1,82 @@
+{
+  "ast": {
+    "statements": [
+      {
+        "kind": "Let",
+        "name": "x",
+        "type_hint": null,
+        "value": {
+          "expr": {
+            "kind": "BinOp",
+            "lhs": {
+              "expr": {
+                "kind": "Place",
+                "root": "a",
+                "steps": []
+              }
+            },
+            "op": "AddWrapping",
+            "rhs": {
+              "expr": {
+                "kind": "Place",
+                "root": "b",
+                "steps": []
+              }
+            }
+          }
+        }
+      },
+      {
+        "kind": "Let",
+        "name": "y",
+        "type_hint": null,
+        "value": {
+          "expr": {
+            "kind": "BinOp",
+            "lhs": {
+              "expr": {
+                "kind": "Place",
+                "root": "a",
+                "steps": []
+              }
+            },
+            "op": "SubWrapping",
+            "rhs": {
+              "expr": {
+                "kind": "Place",
+                "root": "b",
+                "steps": []
+              }
+            }
+          }
+        }
+      },
+      {
+        "kind": "Let",
+        "name": "z",
+        "type_hint": null,
+        "value": {
+          "expr": {
+            "kind": "BinOp",
+            "lhs": {
+              "expr": {
+                "kind": "Place",
+                "root": "a",
+                "steps": []
+              }
+            },
+            "op": "MulWrapping",
+            "rhs": {
+              "expr": {
+                "kind": "Place",
+                "root": "b",
+                "steps": []
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "diagnostics": []
+}
