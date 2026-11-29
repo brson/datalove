@@ -37,12 +37,23 @@ engine is built in.
 | `parse` | datafun source, invalid UTF-8 replaced | no panic |
 | `compile` | a script, through parsing, resolution, typing, ownership and lowering | no panic; a failure has diagnostics; a success has IR |
 | `worldgen` | worldgen's choices | every unit of the generated world compiles |
+| `engines` | worldgen's choices | the same, and every in-process engine observes what the IR walker did |
 
 `parse` and `compile` mutate text, so most of their inputs are rejected
 early, by the parser. Seeding them with every tracked `.dfs` file helps them
 start from programs that get further. `worldgen` makes only well-typed
 programs, so it reaches the type checker, ownership and lowering on every
 input.
+
+`engines` is the fuzzed form of `just test-worldgen-engines`. It includes
+datalove-datafun's `tests/engines/mod.rs` with `#[path]` and calls its
+`check`, so it holds the engines to the same reference and the same list
+of engines as `engine_tests` does. `WorldGenConfig::engines()` never writes
+a world as one fragment, so the AOT backends never apply. They would need a
+C compiler and a process for each input. Each input runs about ten
+analyses, so `engines` is much slower than `worldgen`. The recipe starts it
+from `worldgen`'s corpus, which has inputs of the same kind and is cheaper
+to grow.
 
 ## Running them
 
@@ -114,6 +125,15 @@ every execution when the time ran out. At 10 executions a second it is
 slow: each execution compiles a whole world. It is worth running for hours,
 on all cores with `-jobs`.
 
+The first `engines` run started from `worldgen`'s 3.2k inputs and found no
+difference between engines. It runs 3 executions a second, so loading those
+inputs took the whole run, 820 seconds, and the fuzzer mutated nothing. The
+check still ran 3.2k coverage-diverse worlds on every in-process engine and
+reached 70.1k counters. To fuzz `engines`, give it hours and `-jobs`, or
+start it from a minimized `worldgen` corpus (`cargo fuzz cmin`). Finding
+out where its time goes, probably in the JIT engines, is the first thing to
+make it cheaper.
+
 ## Choice of engine
 
 libFuzzer is in maintenance mode, but it is still the shortest path:
@@ -131,10 +151,11 @@ do not depend on libFuzzer, so they can move:
 
 ## Next steps
 
-- A differential `engines` target. It would run each generated world on every
-  engine and compare each against the IR walker, as
-  `test-worldgen-engines` does with seeds. That is where miscompiles are
-  found. The current `worldgen` target only checks that the world compiles.
+- Shrink a failing `engines` input the way `worldgen_engine_tests` shrinks a
+  world, and write the shrunk world out as a fixture. libFuzzer's
+  `-minimize_crash` shrinks the bytes, which is not the same thing.
+- Move `tests/engines/mod.rs` into a library crate, instead of including it
+  by path.
 - Run `worldgen` with `WorldGenConfig`s other than `engines()`.
 - Try ziggy, and run the fuzzer for hours instead of minutes.
 - A structured `compile` target. It would take an `Arbitrary` AST and print

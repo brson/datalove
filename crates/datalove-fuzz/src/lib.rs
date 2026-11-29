@@ -15,6 +15,9 @@
 //!   is a generated, well-typed world, run on the IR walker. The generator
 //!   means to write only programs that compile, so one that does not is a
 //!   bug in it or in the compiler.
+//! - [`engines`]: the same worlds, run on every in-process engine, each
+//!   held to the IR walker, as `just test-worldgen-engines` holds seeded
+//!   ones. Finds miscompiles, at a tenth of `worldgen`'s speed.
 
 use std::sync::Arc;
 
@@ -25,6 +28,13 @@ use datalove_datafun::driver::{CompilerOptions, LoweringResult, ModuleCompiler, 
 use datalove_datafun::worldfile_analysis::{AnalysisOptions, analyze_worldfile_with_options};
 use datalove_datafun_pkg::package_load_worldfile::parse_worldfile_sections;
 use datalove_worldgen::{WorldGenConfig, gen_worldfile_with};
+
+/// datalove-datafun's differential harness, shared with its
+/// `engine_tests` and `worldgen_engine_tests`, so that this target holds
+/// the engines to the same reference those do.
+#[path = "../../datalove-datafun/tests/engines/mod.rs"]
+#[allow(dead_code)]
+mod harness;
 
 /// The input as text, the invalid UTF-8 in it replaced, since source is text
 /// and an input of mostly invalid UTF-8 would otherwise be wasted.
@@ -84,4 +94,19 @@ pub fn worldgen(data: &[u8]) {
             i + 1, section.section_type, section.typecheck, section.ownership, section.lowering,
         );
     }
+}
+
+/// Generate a world with the input as worldgen's choices, and run it on every
+/// engine but the AOT backends, each of which must observe what the IR
+/// walker did; every unit of it must compile.
+///
+/// `WorldGenConfig::engines()` cuts the world into units, never one
+/// fragment, so the AOT backends, which take only one fragment and build an
+/// executable with a C compiler, never apply: they would cost a process or
+/// two an input.
+pub fn engines(data: &[u8]) {
+    let world = gen_worldfile_with(SeededRng::from_bytes(data), WorldGenConfig::engines());
+    let (reference, _) = harness::check(&world)
+        .unwrap_or_else(|e| panic!("a generated world failed on the engines: {e}\n\n{world}"));
+    assert!(harness::compiled_cleanly(&reference), "a unit of a generated world did not compile\n\n{world}");
 }

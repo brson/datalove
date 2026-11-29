@@ -1507,11 +1507,21 @@ version = "0.1.0"
 dependencies = [
  "bcts",
  "datalove-datafun",
+ "datalove-datafun-c-aot",
+ "datalove-datafun-compiler",
+ "datalove-datafun-cranelift-aot",
+ "datalove-datafun-cranelift-jit",
+ "datalove-datafun-interp",
+ "datalove-datafun-ir",
  "datalove-datafun-parser",
  "datalove-datafun-pkg",
+ "datalove-exampletest",
  "datalove-sys-packages",
  "datalove-worldgen",
  "libfuzzer-sys",
+ "ron",
+ "rustmax",
+ "serde",
 ]
 
 [[package]]

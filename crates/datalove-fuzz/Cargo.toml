@@ -25,6 +25,18 @@ datalove-datafun-parser.workspace = true
 datalove-datafun-pkg.workspace = true
 datalove-worldgen.workspace = true
 datalove-sys-packages.workspace = true
+# For the engines target, which includes datalove-datafun's
+# tests/engines/mod.rs; these are what that module uses.
+datalove-datafun-compiler.workspace = true
+datalove-datafun-interp.workspace = true
+datalove-datafun-ir.workspace = true
+datalove-datafun-cranelift-jit.workspace = true
+datalove-datafun-cranelift-aot.workspace = true
+datalove-datafun-c-aot.workspace = true
+datalove-exampletest.path = "../datalove-exampletest"
+rmx.workspace = true
+serde = { version = "1", features = ["derive"] }
+ron = "0.8"
 libfuzzer-sys = { version = "0.4", optional = true }
 
 [[bin]]
@@ -46,6 +58,14 @@ required-features = ["libfuzzer"]
 [[bin]]
 name = "worldgen"
 path = "fuzz_targets/worldgen.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]
+
+[[bin]]
+name = "engines"
+path = "fuzz_targets/engines.rs"
 test = false
 doc = false
 bench = false

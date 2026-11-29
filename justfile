@@ -266,11 +266,12 @@ verify-kani:
     cargo kani -p datalove-rt
     cargo kani -p datalove-rtdt --features index-64 --harness table_columns_follow_one_another
 
-# Fuzz one target of crates/datalove-fuzz -- parse, compile or worldgen --
-# with libFuzzer through cargo fuzz, for SECS seconds; see
+# Fuzz one target of crates/datalove-fuzz -- parse, compile, worldgen or
+# engines -- with libFuzzer through cargo fuzz, for SECS seconds; see
 # botdocs/fuzzing.md. The corpus grows in crates/datalove-fuzz/corpus/TARGET
-# from one run to the next, and parse and compile start from every .dfs in
-# the repository. A failing input is written to
+# from one run to the next. parse and compile start from every .dfs in the
+# repository, and engines from worldgen's corpus, whose inputs are the same
+# kind and much cheaper to find. A failing input is written to
 # crates/datalove-fuzz/artifacts/TARGET. Needs `cargo install cargo-fuzz`;
 # the first build takes several minutes. ARGS go to libFuzzer, such as
 # `-jobs=4` for four processes.
@@ -280,18 +281,23 @@ fuzz TARGET SECS="600" *ARGS:
     dir=crates/datalove-fuzz
     mkdir -p "$dir/corpus/{{TARGET}}"
     seeds=()
-    if [ "{{TARGET}}" != worldgen ]; then
+    case "{{TARGET}}" in
+    worldgen) ;;
+    engines)
+        mkdir -p "$dir/corpus/worldgen"
+        seeds=("$dir/corpus/worldgen") ;;
+    *)
         seeds=("$dir/target/seeds")
         mkdir -p "$dir/target/seeds"
-        git ls-files -z '*.dfs' | xargs -0 -I{} sh -c 'cp "{}" "'"$dir"'/target/seeds/$(echo "{}" | tr / _)"'
-    fi
+        git ls-files -z '*.dfs' | xargs -0 -I{} sh -c 'cp "{}" "'"$dir"'/target/seeds/$(echo "{}" | tr / _)"' ;;
+    esac
     # Without ASan, which the compiler's safe Rust gains little from and
     # pays for in speed; with debug assertions, which are most of the
     # compiler's oracles. Worldgen's inputs are its choices, and a short
     # input leaves most of them to a generator the fuzzer cannot steer, so
     # it starts at full length.
     len=()
-    if [ "{{TARGET}}" = worldgen ]; then len=(-max_len=2048 -len_control=0); fi
+    case "{{TARGET}}" in worldgen|engines) len=(-max_len=2048 -len_control=0) ;; esac
     cargo +nightly fuzz run --fuzz-dir "$dir" --features libfuzzer -s none -a {{TARGET}} \
         "$dir/corpus/{{TARGET}}" "${seeds[@]}" -- \
         -max_total_time={{SECS}} -timeout=20 -rss_limit_mb=4096 "${len[@]}" {{ARGS}}
