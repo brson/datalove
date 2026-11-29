@@ -3676,7 +3676,9 @@ impl<'a> FunctionCodegenContext<'a> {
                 writeln!(out, "    *(uint32_t*){} = (uint32_t)*(int32_t*){};", dest_addr, arg0()).X();
             }
             IntrinsicId::NegWrappingI32 => {
-                writeln!(out, "    *(int32_t*){} = -*(int32_t*){};", dest_addr, arg0()).X();
+                // In the unsigned type: negating the least value in its own
+                // type is undefined.
+                writeln!(out, "    *(int32_t*){} = (int32_t)(0 - (uint32_t)*(int32_t*){});", dest_addr, arg0()).X();
             }
             IntrinsicId::SshrI32 => {
                 writeln!(out, "    *(int32_t*){} = *(int32_t*){} >> (*(uint32_t*){} & (sizeof(int32_t) * 8 - 1));", dest_addr, arg0(), arg1()).X();
@@ -3879,7 +3881,9 @@ impl<'a> FunctionCodegenContext<'a> {
                 writeln!(out, "    *(uint64_t*){} = (uint64_t)*(int64_t*){};", dest_addr, arg0()).X();
             }
             IntrinsicId::NegWrappingI64 => {
-                writeln!(out, "    *(int64_t*){} = -*(int64_t*){};", dest_addr, arg0()).X();
+                // In the unsigned type: negating the least value in its own
+                // type is undefined.
+                writeln!(out, "    *(int64_t*){} = (int64_t)(0 - (uint64_t)*(int64_t*){});", dest_addr, arg0()).X();
             }
             IntrinsicId::SshrI64 => {
                 writeln!(out, "    *(int64_t*){} = *(int64_t*){} >> (*(uint32_t*){} & (sizeof(int64_t) * 8 - 1));", dest_addr, arg0(), arg1()).X();
@@ -3988,7 +3992,9 @@ impl<'a> FunctionCodegenContext<'a> {
                 writeln!(out, "    *(uint16_t*){} = (uint16_t)(*(uint16_t*){} - *(uint16_t*){});", dest_addr, arg0(), arg1()).X();
             }
             IntrinsicId::MulWrappingU16 => {
-                writeln!(out, "    *(uint16_t*){} = (uint16_t)(*(uint16_t*){} * *(uint16_t*){});", dest_addr, arg0(), arg1()).X();
+                // Widened first: two `uint16_t`s promote to `int`, whose
+                // product of the largest overflows, which is undefined.
+                writeln!(out, "    *(uint16_t*){} = (uint16_t)((uint32_t)*(uint16_t*){} * (uint32_t)*(uint16_t*){});", dest_addr, arg0(), arg1()).X();
             }
             IntrinsicId::RemU16 => {
                 writeln!(out, "    *(uint16_t*){} = *(uint16_t*){} % *(uint16_t*){};", dest_addr, arg0(), arg1()).X();
@@ -4094,7 +4100,9 @@ impl<'a> FunctionCodegenContext<'a> {
                 writeln!(out, "    *(offset_t*){} = (offset_t)*(int64_t*){};", dest_addr, arg0()).X();
             }
             IntrinsicId::NegWrappingOffset => {
-                writeln!(out, "    *(offset_t*){} = -*(offset_t*){};", dest_addr, arg0()).X();
+                // In the unsigned type: negating the least value in its own
+                // type is undefined.
+                writeln!(out, "    *(offset_t*){} = (offset_t)(0 - (index_t)*(offset_t*){});", dest_addr, arg0()).X();
             }
             IntrinsicId::SshrOffset => {
                 writeln!(out, "    *(offset_t*){} = *(offset_t*){} >> (*(uint32_t*){} & (sizeof(offset_t) * 8 - 1));", dest_addr, arg0(), arg1()).X();
