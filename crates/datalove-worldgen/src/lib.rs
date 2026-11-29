@@ -22,4 +22,4 @@ mod moves;
 pub use config::WorldGenConfig;
 pub use moves::moves_script;
 pub use datalove_datalit::Database;
-pub use worldfile::{GenSession, GenUnit, gen_session_seeded, gen_worldfile_seeded};
+pub use worldfile::{GenSession, GenUnit, gen_session_seeded, gen_worldfile_seeded, gen_worldfile_with};

@@ -27,6 +27,7 @@
 - [Where Compile Time Goes](compile-time.md)
 - [Testing Under Miri](miri.md)
 - [Bounded Proofs Under Kani](kani.md)
+- [Coverage-Guided Fuzzing](fuzzing.md)
 
 ---
 

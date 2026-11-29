@@ -7,6 +7,11 @@
 //! algorithm fixed by name, and `clippy.toml` keeps out the others: `StdRng`,
 //! whose algorithm rand may replace in any version, `ThreadRng` and the rest.
 //!
+//! A fuzzer is the one consumer that wants no seed: [`SeededRng::from_bytes`]
+//! reads its draws from the fuzzer's input instead, so that a generator
+//! written against a seed becomes one the fuzzer steers, a byte changed in
+//! the input being a choice changed in what is generated.
+//!
 //! Seeds come from three places:
 //!
 //! - a number, written in a test or counted from a start, for
@@ -50,12 +55,34 @@ use crate::lookup::mix;
 /// `random_range`, `random_bool` and the rest, and `SliceRandom` gives
 /// `shuffle`.
 #[derive(Clone, Debug)]
-pub struct SeededRng(Pcg64);
+pub struct SeededRng(Draws);
+
+/// Where a generator's draws come from.
+#[derive(Clone, Debug)]
+enum Draws {
+    Seeded(Pcg64),
+    /// Read from bytes, `at` the next unread, then from `after` once they
+    /// run out.
+    Bytes { bytes: Vec<u8>, at: usize, after: Pcg64 },
+}
 
 impl SeededRng {
     /// The generator for `seed`.
     pub fn new(seed: u64) -> SeededRng {
-        SeededRng(Pcg64::seed_from_u64(seed))
+        SeededRng(Draws::Seeded(Pcg64::seed_from_u64(seed)))
+    }
+
+    /// A generator whose draws are `bytes`, in order, then a generator
+    /// seeded with their hash: for a fuzzer, whose input is then the
+    /// generator's choices.
+    ///
+    /// The draws after the end must still vary. A generator that draws until
+    /// it gets something new, such as a name not yet used, would draw
+    /// forever from a constant, and a fuzzer's input is often shorter than
+    /// the draws a generator makes.
+    pub fn from_bytes(bytes: &[u8]) -> SeededRng {
+        let after = Pcg64::seed_from_u64(seed_of(bytes));
+        SeededRng(Draws::Bytes { bytes: bytes.to_vec(), at: 0, after })
     }
 
     /// A generator for `seed` and `key`, independent of `new(seed)` and of
@@ -69,15 +96,37 @@ impl TryRng for SeededRng {
     type Error = Infallible;
 
     fn try_next_u32(&mut self) -> Result<u32, Infallible> {
-        self.0.try_next_u32()
+        match &mut self.0 {
+            Draws::Seeded(pcg) => pcg.try_next_u32(),
+            Draws::Bytes { .. } => {
+                let mut word = [0; 4];
+                self.try_fill_bytes(&mut word)?;
+                Ok(u32::from_le_bytes(word))
+            }
+        }
     }
 
     fn try_next_u64(&mut self) -> Result<u64, Infallible> {
-        self.0.try_next_u64()
+        match &mut self.0 {
+            Draws::Seeded(pcg) => pcg.try_next_u64(),
+            Draws::Bytes { .. } => {
+                let mut word = [0; 8];
+                self.try_fill_bytes(&mut word)?;
+                Ok(u64::from_le_bytes(word))
+            }
+        }
     }
 
     fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Infallible> {
-        self.0.try_fill_bytes(dst)
+        match &mut self.0 {
+            Draws::Seeded(pcg) => pcg.try_fill_bytes(dst),
+            Draws::Bytes { bytes, at, after } => {
+                let available = bytes.len().saturating_sub(*at).min(dst.len());
+                dst[..available].copy_from_slice(&bytes[*at..*at + available]);
+                *at += available;
+                after.try_fill_bytes(&mut dst[available..])
+            }
+        }
     }
 }
 

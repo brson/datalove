@@ -1,0 +1,6 @@
+# What a fuzzing run writes: its growing corpus, the inputs that failed, and
+# cargo fuzz's coverage output. Only `regressions/` is kept.
+/corpus/
+/artifacts/
+/coverage/
+/target/

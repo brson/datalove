@@ -255,15 +255,46 @@ test-miri-replay *ARGS='':
         cargo +nightly miri test -p datalove-datafun --test ir_replay_tests -- {{ARGS}}
 
 # The bounded proofs of the runtime's arithmetic, under Kani: the layouts,
-# the byte copies, the allocator's size classes and the big integer's limbs,
-# for every input up to each harness's bound; see botdocs/kani.md. Not in
-# `just test`, which has no Kani, but in CI's kani job. About six minutes,
-# most of it the byte copies. The index-64 run is the one harness that takes
-# an `IndexRepr`.
+# the byte copies, the allocator's size classes, the big integer's limbs and
+# the tensor views, for every input up to each harness's bound; see
+# botdocs/kani.md. Not in `just test`, which has no Kani, but in CI's kani
+# job. About thirteen minutes, most of it the division at four-bit limbs and
+# the byte copies. The index-64 run is the one harness that takes an
+# `IndexRepr`.
 verify-kani:
     cargo kani -p datalove-rtdt
     cargo kani -p datalove-rt
     cargo kani -p datalove-rtdt --features index-64 --harness table_columns_follow_one_another
+
+# Fuzz one target of crates/datalove-fuzz -- parse, compile or worldgen --
+# with libFuzzer through cargo fuzz, for SECS seconds; see
+# botdocs/fuzzing.md. The corpus grows in crates/datalove-fuzz/corpus/TARGET
+# from one run to the next, and parse and compile start from every .dfs in
+# the repository. A failing input is written to
+# crates/datalove-fuzz/artifacts/TARGET. Needs `cargo install cargo-fuzz`;
+# the first build takes several minutes. ARGS go to libFuzzer, such as
+# `-jobs=4` for four processes.
+fuzz TARGET SECS="600" *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir=crates/datalove-fuzz
+    mkdir -p "$dir/corpus/{{TARGET}}"
+    seeds=()
+    if [ "{{TARGET}}" != worldgen ]; then
+        seeds=("$dir/target/seeds")
+        mkdir -p "$dir/target/seeds"
+        git ls-files -z '*.dfs' | xargs -0 -I{} sh -c 'cp "{}" "'"$dir"'/target/seeds/$(echo "{}" | tr / _)"'
+    fi
+    # Without ASan, which the compiler's safe Rust gains little from and
+    # pays for in speed; with debug assertions, which are most of the
+    # compiler's oracles. Worldgen's inputs are its choices, and a short
+    # input leaves most of them to a generator the fuzzer cannot steer, so
+    # it starts at full length.
+    len=()
+    if [ "{{TARGET}}" = worldgen ]; then len=(-max_len=2048 -len_control=0); fi
+    cargo +nightly fuzz run --fuzz-dir "$dir" --features libfuzzer -s none -a {{TARGET}} \
+        "$dir/corpus/{{TARGET}}" "${seeds[@]}" -- \
+        -max_total_time={{SECS}} -timeout=20 -rss_limit_mb=4096 "${len[@]}" {{ARGS}}
 
 # Install the `datalove` binary from this working copy.
 install:

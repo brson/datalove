@@ -1,0 +1,141 @@
+# Coverage-Guided Fuzzing
+
+What the fuzz targets in `crates/datalove-fuzz` are, how to run them, and
+where they should go next. Written November 2026, when the crate was a
+prototype.
+
+## Contents
+
+- [The problem](#the-problem)
+- [The targets](#the-targets)
+- [Running them](#running-them)
+- [Worldgen as a fuzz target](#worldgen-as-a-fuzz-target)
+- [Regressions](#regressions)
+- [What it found](#what-it-found)
+- [Choice of engine](#choice-of-engine)
+- [Next steps](#next-steps)
+
+## The problem
+
+The workspace already has random testing. `just test-worldgen-engines`,
+`test-worldgen-coverage`, `test-generative-reactive`, `test-ownership-fuzz`
+and `test-generative-random` all draw seeds from a range, generate programs
+from each seed, and check them. These suites are blind: a seed that reaches
+code no other seed reached is kept no more than one that reaches nothing new.
+A coverage-guided fuzzer keeps the inputs that reach new edges and mutates
+them, so it can go deeper than a run of seeds over the same time.
+
+## The targets
+
+Each target is a plain function `fn(&[u8])` in `crates/datalove-fuzz/src/lib.rs`
+that panics on a bug. The binaries in `fuzz_targets/` wrap them for
+libFuzzer, and `tests/regressions.rs` calls them directly, so no particular
+engine is built in.
+
+| Target | Input | Oracle |
+|---|---|---|
+| `parse` | datafun source, invalid UTF-8 replaced | no panic |
+| `compile` | a script, through parsing, resolution, typing, ownership and lowering | no panic; a failure has diagnostics; a success has IR |
+| `worldgen` | worldgen's choices | every unit of the generated world compiles |
+
+`parse` and `compile` mutate text, so most of their inputs are rejected
+early, by the parser. Seeding them with every tracked `.dfs` file helps them
+start from programs that get further. `worldgen` makes only well-typed
+programs, so it reaches the type checker, ownership and lowering on every
+input.
+
+## Running them
+
+```
+cargo install cargo-fuzz
+just fuzz parse            # 600 seconds
+just fuzz compile 3600
+just fuzz worldgen 600 -jobs=4
+```
+
+The recipe calls `cargo +nightly fuzz run --fuzz-dir crates/datalove-fuzz
+--features libfuzzer -s none -a`:
+
+- `-s none` turns ASan off. Almost all of the compiler is safe Rust, so ASan
+  would cost speed and find little.
+- `-a` keeps debug assertions on, because most of the compiler's oracles are
+  debug assertions.
+
+The corpus is kept in `crates/datalove-fuzz/corpus/<target>` and crashes are
+written to `artifacts/<target>`. Both are ignored by git. Seeds for `parse`
+and `compile` are copied to `crates/datalove-fuzz/target/seeds`.
+
+The `libfuzzer` feature is off by default. That way the workspace build and
+`just test` never build libFuzzer, and the targets still run in
+`just test` through the regression test.
+
+## Worldgen as a fuzz target
+
+Worldgen draws all its choices from a `SeededRng`.
+`SeededRng::from_bytes` (in `crates/bcts/src/random.rs`) makes a generator
+whose draws are the fuzzer's input, read in order. Because of this, a mutated
+byte is a changed choice: the fuzzer steers a generator that was written
+against a seed. `gen_worldfile_with` takes such a generator. It is not
+tracked by salsa, since the generator is not salsa input.
+
+When the input runs out, the draws come from a Pcg64 seeded with a hash of
+the input. At first the draws were zeros instead, and that hung. Worldgen
+draws until it gets a name it has not used yet (for example,
+`ast_gen.rs`'s variant names), so it drew the same name forever. The
+fuzzer reported this as a timeout. Draws after the end must therefore keep
+varying. They are still deterministic, so an input reproduces.
+
+The fuzzer cannot steer what comes after its input, so the recipe gives
+`worldgen` full-length inputs from the start (`-max_len=2048
+-len_control=0`). Without these flags, libFuzzer starts with inputs a few
+bytes long, and the hash-seeded generator makes nearly every choice.
+
+## Regressions
+
+Once the bug behind a crash is fixed, save the crash input as
+`crates/datalove-fuzz/regressions/<target>/<name>`. `just test` replays
+every saved input through its target, plus an empty input for each target.
+Name the file after the bug.
+
+## What it found
+
+The first runs, on 4 cores:
+
+- `parse`: 150k executions in 120 seconds, 7.4k coverage counters, no crash.
+- `compile`: 129k executions in 180 seconds, coverage from 28.0k to 29.4k
+  counters, no crash.
+- `worldgen`: the hang described above, in `from_bytes` itself. It is saved
+  as `regressions/worldgen/variant-name-retry-hang`.
+
+After the fix, `worldgen` ran 6.5k executions in 600 seconds, starting from
+an empty corpus. It found no crash. Coverage rose from 32.0k to 45.9k
+counters, and the corpus grew to 3.4k inputs, still adding one on almost
+every execution when the time ran out. At 10 executions a second it is
+slow: each execution compiles a whole world. It is worth running for hours,
+on all cores with `-jobs`.
+
+## Choice of engine
+
+libFuzzer is in maintenance mode, but it is still the shortest path:
+`cargo fuzz` builds the binaries and runs them. The targets take `&[u8]` and
+do not depend on libFuzzer, so they can move:
+
+- **AFL++ through [ziggy](https://github.com/srlabs/ziggy)** runs AFL++ and
+  libFuzzer together on the same targets and merges their corpora. AFL++ is
+  where most mutation research lands now. This is the next engine to try.
+- **LibAFL** builds custom fuzzers, including grammar-aware mutation
+  (Nautilus) for `compile`, so it would not depend on text mutation
+  happening to produce something the parser accepts.
+- **[bolero](https://github.com/camshaft/bolero)** runs one harness under
+  libFuzzer, AFL, honggfuzz and Kani, and as a plain test.
+
+## Next steps
+
+- A differential `engines` target. It would run each generated world on every
+  engine and compare each against the IR walker, as
+  `test-worldgen-engines` does with seeds. That is where miscompiles are
+  found. The current `worldgen` target only checks that the world compiles.
+- Run `worldgen` with `WorldGenConfig`s other than `engines()`.
+- Try ziggy, and run the fuzzer for hours instead of minutes.
+- A structured `compile` target. It would take an `Arbitrary` AST and print
+  it as source, so that most inputs get past the parser.

@@ -1,0 +1,52 @@
+[package]
+name = "datalove-fuzz"
+description = "Coverage-guided fuzz targets for the datafun compiler."
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+# Read by `cargo fuzz`, which is pointed here with `--fuzz-dir`; see
+# botdocs/fuzzing.md.
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+# The libFuzzer binaries. Off by default, so that the workspace builds and
+# `just test` replays the regressions without building libFuzzer.
+libfuzzer = ["dep:libfuzzer-sys"]
+
+[dependencies]
+bct.workspace = true
+datalove-datafun.workspace = true
+datalove-datafun-parser.workspace = true
+datalove-datafun-pkg.workspace = true
+datalove-worldgen.workspace = true
+datalove-sys-packages.workspace = true
+libfuzzer-sys = { version = "0.4", optional = true }
+
+[[bin]]
+name = "parse"
+path = "fuzz_targets/parse.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]
+
+[[bin]]
+name = "compile"
+path = "fuzz_targets/compile.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]
+
+[[bin]]
+name = "worldgen"
+path = "fuzz_targets/worldgen.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]

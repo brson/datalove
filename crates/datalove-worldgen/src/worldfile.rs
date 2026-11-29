@@ -17,7 +17,22 @@ use crate::pretty::pretty_type_hint;
 /// of every statement, which leaves the expressions out.
 pub fn gen_worldfile_seeded(seed: u64, config: WorldGenConfig) -> String {
     let one_fragment = config.one_fragment;
-    let session = gen_session_seeded(seed, config);
+    worldfile_of(gen_session_seeded(seed, config), one_fragment)
+}
+
+/// Generate a worldfile with the choices `rng` makes, for a fuzzer that
+/// makes them from its input; see [`SeededRng::from_bytes`].
+///
+/// Not memoized, as the seeded form is: a generator is not something salsa
+/// can key a query on.
+pub fn gen_worldfile_with(rng: SeededRng, config: WorldGenConfig) -> String {
+    let one_fragment = config.one_fragment;
+    let db = Database::default();
+    worldfile_of(gen_session_with(&db, rng, config), one_fragment)
+}
+
+/// A session written out as a worldfile.
+fn worldfile_of(session: GenSession, one_fragment: bool) -> String {
     let mut sections = vec![session.library];
     if one_fragment {
         let statements: Vec<&str> = session.units.iter()
@@ -72,7 +87,10 @@ fn gen_session_tracked<'db>(
     seed: u64,
     config: WorldGenConfig,
 ) -> GenSession {
-    let mut rng = SeededRng::new(seed);
+    gen_session_with(db, SeededRng::new(seed), config)
+}
+
+fn gen_session_with(db: &dyn salsa::Database, mut rng: SeededRng, config: WorldGenConfig) -> GenSession {
     let (infos, modules) = gen_modules(db, &mut rng, &config);
     let script = gen_script_items(db, &mut rng, &config, &infos);
     let library = library_sections(&modules, &script.data).join("\n\n");

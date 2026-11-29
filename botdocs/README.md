@@ -41,6 +41,7 @@ script, so it stays true by running.
 - [Where Compile Time Goes](compile-time.md)
 - [Testing Under Miri](miri.md)
 - [Bounded Proofs Under Kani](kani.md)
+- [Coverage-Guided Fuzzing](fuzzing.md)
 - [Rust Style: the Prelude and Powerletters](rust-style.md)
 
 ---
