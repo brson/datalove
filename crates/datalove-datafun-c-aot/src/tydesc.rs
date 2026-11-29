@@ -1,124 +1,72 @@
 //! Type descriptor emission for C code generation.
+//!
+//! A type codegen names a descriptor for is interned into the compiler's
+//! [`TyGraph`], and the descriptor is named for its node. When a file is
+//! finished, [`FileTydescs`] walks the graph from each type the file named,
+//! writing each node's descriptor once, its parts' first, with its layout
+//! worked out from theirs: linear in the types however deep they are. A
+//! recursive type's name is reserved first and its body written under it;
+//! see `tygraph`.
 
 use rmx::prelude::*;
-use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use datalove_datafun_ir::IrType;
-use crate::types::{self, compute_option_layout, compute_result_layout, compute_tuple_field_offsets};
-use crate::CAotCompiler;
+use datalove_datafun_ir::layout::TypeLayout;
+use datalove_datafun_ir::tygraph::{self, Facts, TyGraph, TyId, TyNode};
+use crate::CAotError;
 
-/// Collect a type and all its nested types.
-pub fn collect_type_recursive(ty: &IrType, types: &mut BTreeSet<IrType>) {
-    // A recursive type is among its own parts, so a walk that went on past a
-    // type it has seen would not end.
-    if !types.insert(ty.C()) {
-        return;
-    }
+/// The name of the descriptor numbered `n`.
+pub fn tydesc_name(n: u32) -> String {
+    format!("__tydesc_{n}")
+}
 
-    match ty {
-        // A recursive type's descriptor is its unfolding's, which names the
-        // descriptors of the unfolding's parts.
-        IrType::Rec(_) => collect_type_recursive(&ty.exposed(), types),
-        IrType::RecVar(index) => unreachable!("rec index {index} outside its rec"),
-        IrType::List(elem) | IrType::Set(elem) => {
-            collect_type_recursive(elem, types);
-        }
-        IrType::Map(key, val) => {
-            collect_type_recursive(key, types);
-            collect_type_recursive(val, types);
-        }
-        IrType::Tuple(fields) => {
-            for field in fields {
-                collect_type_recursive(field, types);
-            }
-        }
-        IrType::Struct(fields) => {
-            for (_, field_ty) in fields {
-                collect_type_recursive(field_ty, types);
-            }
-        }
-        IrType::Enum(variants) => {
-            for (_, payload) in variants {
-                if let Some(payload_ty) = payload {
-                    collect_type_recursive(payload_ty, types);
-                }
-            }
-        }
-        IrType::Atom(_) => {}
-        IrType::Term(_, payload) => {
-            collect_type_recursive(payload, types);
-        }
-        IrType::Option(inner) => {
-            collect_type_recursive(inner, types);
-        }
-        IrType::Result(ok) => {
-            collect_type_recursive(ok, types);
-            // Also need Error type.
-            types.insert(IrType::Error);
-        }
-        IrType::Tensor(elem, _) => {
-            collect_type_recursive(elem, types);
-        }
-        IrType::Table(columns) => {
-            // A table is built from rows, each a tuple of its columns, and
-            // the build names that tuple's descriptor though no value in the
-            // program has the type.
-            let row = IrType::Tuple(columns.iter().map(|(_, ty)| (**ty).C()).collect());
-            collect_type_recursive(&row, types);
-        }
-        IrType::Ref(inner) => {
-            collect_type_recursive(inner, types);
-        }
-        _ => {}
+/// The descriptors one file defines.
+pub struct FileTydescs<'a> {
+    /// The number each closed node's descriptor is named by, kept for the
+    /// compiler's life so that a name codegen was handed is the one written.
+    pub numbers: &'a mut Vec<Option<u32>>,
+    pub next_number: &'a mut u32,
+    /// The definitions, parts first.
+    pub defs: String,
+    /// Every name defined.
+    pub names: Vec<u32>,
+    /// Whether any descriptor is recursive, so that each must be declared
+    /// before any is defined.
+    pub recursive: bool,
+    /// The closed tables written, whose rows are written after.
+    pub tables: Vec<TyId>,
+    /// Whether a result was written, whose error side needs `error`'s.
+    pub results: bool,
+}
+
+impl FileTydescs<'_> {
+    fn number(&mut self, graph: &TyGraph, id: TyId) -> u32 {
+        number(self.numbers, self.next_number, graph, id)
     }
 }
 
-/// Compute the "depth" of a type for dependency ordering.
-/// Primitive types have depth 0, composite types have depth = 1 + max(child depths).
-pub fn type_depth(ty: &IrType) -> u32 {
-    match ty {
-        IrType::Unit | IrType::Bool |
-        IrType::U8 | IrType::U16 | IrType::U32 | IrType::U64 |
-        IrType::I8 | IrType::I16 | IrType::I32 | IrType::I64 |
-        IrType::Index | IrType::Offset |
-        IrType::F32 | IrType::F64 |
-        IrType::Int | IrType::String | IrType::Data | IrType::Error => 0,
-
-        IrType::List(elem) | IrType::Set(elem) => 1 + type_depth(elem),
-        IrType::Map(key, val) => 1 + type_depth(key).max(type_depth(val)),
-        IrType::Tuple(fields) => {
-            1 + fields.iter().map(type_depth).max().unwrap_or(0)
+/// The number of a node's descriptor: a closed node's own, kept in
+/// `numbers`, or a fresh one for an open node, which is a different
+/// descriptor in each place it is written.
+pub fn number(numbers: &mut Vec<Option<u32>>, next: &mut u32, graph: &TyGraph, id: TyId) -> u32 {
+    let closed = graph.is_closed(id);
+    if closed {
+        numbers.resize(graph.len(), None);
+        if let Some(n) = numbers[id as usize] {
+            return n;
         }
-        IrType::Struct(fields) => {
-            1 + fields.iter().map(|(_, ty)| type_depth(ty)).max().unwrap_or(0)
-        }
-        IrType::Enum(variants) => {
-            1 + variants.iter()
-                .filter_map(|(_, p)| p.as_ref().map(type_depth))
-                .max()
-                .unwrap_or(0)
-        }
-        IrType::Atom(_) => 0,
-        IrType::Term(_, payload) => 1 + type_depth(payload),
-        IrType::Option(inner) => 1 + type_depth(inner),
-        IrType::Result(ok) => 1 + type_depth(ok),
-        IrType::Tensor(elem, _) => 1 + type_depth(elem),
-        IrType::Table(columns) => {
-            1 + columns.iter().map(|(_, ty)| type_depth(ty)).max().unwrap_or(0)
-        }
-        IrType::Ref(inner) => 1 + type_depth(inner),
-        IrType::Cursor(_) => 0,
-        IrType::Param(_) => 0,
-        // Recursive types are declared before any descriptor is written, so
-        // their place in the order is only for the order to be the same.
-        IrType::Rec(body) => 1 + type_depth(body),
-        IrType::RecVar(_) => 0,
     }
+    let n = *next;
+    *next += 1;
+    if closed {
+        numbers[id as usize] = Some(n);
+    }
+    n
 }
 
-/// Get the type tag for a type.
-fn type_tag(ty: &IrType) -> u8 {
+/// Get the type tag for a scalar.
+fn scalar_tag(ty: &IrType) -> u8 {
     match ty {
         IrType::Bool => 0x01,
         IrType::U8 => 0x10,
@@ -134,252 +82,196 @@ fn type_tag(ty: &IrType) -> u8 {
         IrType::F32 => 0x20,
         IrType::F64 => 0x21,
         IrType::Int => 0x30,
-        IrType::Unit => 0x40, // Use Tuple tag for Unit
-        IrType::Tuple(_) => 0x40,
-        IrType::Struct(_) => 0x41,
-        IrType::Enum(_) => 0x42,
-        IrType::Atom(_) => 0x43,
-        IrType::Term(_, _) => 0x44,
-        IrType::List(_) => 0x50,
         IrType::String => 0x51,
-        IrType::Map(_, _) => 0x52,
-        IrType::Set(_) => 0x53,
-        IrType::Tensor(_, _) => 0x54,
-        IrType::Table(_) => 0x55,
-        IrType::Option(_) => 0x60,
-        IrType::Result(_) => 0x61,
         IrType::Data => 0x70,
         IrType::Error => 0x71,
-        IrType::Ref(_) => 0x10, // Treat as pointer (U8 tag, but size is 8)
-        IrType::Cursor(_) => 0x40,
-        IrType::Param(_) => 0x80,
-        IrType::Rec(_) | IrType::RecVar(_) => unreachable!("a recursive type is written as its unfolding"),
+        other => unreachable!("{other} is not a scalar"),
     }
 }
 
-/// Emit a type descriptor.
-pub fn emit_tydesc(
-    out: &mut String,
-    name: &str,
-    ty: &IrType,
-    compiler: &mut CAotCompiler,
-) -> Result<(), crate::CAotError> {
-    // A recursive type and its unfolding have one layout, so its descriptor
-    // is the unfolding's, under its own name, which the unfolding's parts
-    // point back to.
-    if let IrType::Rec(_) = ty {
-        return emit_tydesc(out, name, &ty.exposed(), compiler);
+impl tygraph::Emit for FileTydescs<'_> {
+    type Out = u32;
+    type Error = CAotError;
+
+    fn reserve(&mut self, graph: &TyGraph, rec: TyId) -> Result<u32, CAotError> {
+        self.recursive = true;
+        Ok(self.number(graph, rec))
     }
-    let layout = types::ir_type_to_crepr(ty).layout();
-    let tag = type_tag(ty);
-    // `TyDesc::PLAIN` where a value of the type owns nothing.
-    let flags = if ty.is_copy() { datalove_rtdt::TyDesc::PLAIN } else { 0 };
 
-    match ty {
-        IrType::Unit => {
+    fn node(
+        &mut self,
+        graph: &TyGraph,
+        id: TyId,
+        facts: &Facts<'_>,
+        parts: &[u32],
+        into: Option<u32>,
+    ) -> Result<u32, CAotError> {
+        let n = match into {
+            Some(n) => n,
+            None => self.number(graph, id),
+        };
+        self.names.push(n);
+        let name = tydesc_name(n);
+        let part = |i: usize| tydesc_name(parts[i]);
+        let TypeLayout { size, align } = facts.layout;
+        // `TyDesc::PLAIN` where a value of the type owns nothing.
+        let flags = if facts.copy { datalove_rtdt::TyDesc::PLAIN } else { 0 };
+        let out = &mut self.defs;
+        let plain = |out: &mut String, tag: u8, info: &str| {
+            writeln!(out, "static const dtlv_tydesc_t {name} = {{ .type_tag = 0x{tag:02x}, .flags = {flags}, .size = {size}, .align = {align}, .type_info = {{ {info} }} }};").X();
+        };
+        match graph.node(id) {
             // Unit is a zero-field tuple.
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x40, .flags = {flags}, .size = 0, .align = 1, .type_info = {{ .tuple = {{ .num_fields = 0, .fields = DANGLING(dtlv_tuple_field_t) }} }} }};", name).X();
-        }
-
-        // Primitive types with no type_info.
-        IrType::Bool | IrType::U8 | IrType::I8 | IrType::U16 | IrType::I16 |
-        IrType::U32 | IrType::I32 | IrType::U64 | IrType::I64 |
-        IrType::Index | IrType::Offset | IrType::F32 | IrType::F64 |
-        IrType::Int | IrType::String | IrType::Data | IrType::Error => {
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x{:02x}, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .nothing = {{ .unused = 0 }} }} }};",
-                name, tag, layout.size, layout.align).X();
-        }
-
-        IrType::Rec(_) | IrType::RecVar(_) => unreachable!("a recursive type is written as its unfolding"),
-
-        // In a template; see `rtdt::TyInfoParam`.
-        IrType::Param(index) => {
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x80, .flags = 0, .size = 0, .align = 1, .type_info = {{ .param = {{ .index = {} }} }} }};",
-                name, index).X();
-        }
-
-        IrType::List(elem) => {
-            let elem_tydesc = compiler.get_tydesc_name(elem);
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x50, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .list = {{ .element_tydesc = &{} }} }} }};",
-                name, layout.size, layout.align, elem_tydesc).X();
-        }
-
-        IrType::Set(elem) => {
-            let elem_tydesc = compiler.get_tydesc_name(elem);
-            let e = types::ir_type_to_crepr(elem).layout();
-            let leaf = datalove_rtdt::layout::set_leaf_node_layout(e.size, e.align);
-            let internal = datalove_rtdt::layout::set_internal_node_layout(e.size, e.align);
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x53, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .set = {{ .element_tydesc = &{}, \
-                .leaf = {{ {}, {}, {}, {} }}, .internal = {{ {}, {}, {}, {} }} }} }} }};",
-                name, layout.size, layout.align, elem_tydesc,
-                leaf.size, leaf.align, leaf.next_leaf_offset, leaf.keys_offset,
-                internal.size, internal.align, internal.keys_offset, internal.child_ptrs_offset).X();
-        }
-
-        IrType::Map(key, val) => {
-            let key_tydesc = compiler.get_tydesc_name(key);
-            let val_tydesc = compiler.get_tydesc_name(val);
-            let k = types::ir_type_to_crepr(key).layout();
-            let v = types::ir_type_to_crepr(val).layout();
-            let leaf = datalove_rtdt::layout::map_leaf_node_layout(k.size, k.align, v.size, v.align);
-            let internal = datalove_rtdt::layout::map_internal_node_layout(k.size, k.align);
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x52, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .map = {{ .key_tydesc = &{}, .value_tydesc = &{}, \
-                .leaf = {{ {}, {}, {}, {}, {} }}, .internal = {{ {}, {}, {}, {} }} }} }} }};",
-                name, layout.size, layout.align, key_tydesc, val_tydesc,
-                leaf.size, leaf.align, leaf.next_leaf_offset, leaf.keys_offset, leaf.values_offset,
-                internal.size, internal.align, internal.keys_offset, internal.child_ptrs_offset).X();
-        }
-
-        // A template's offsets, sizes and alignments are the instance's to work
-        // out; see `rtdt::TyInfoParam`. Zero stands in for each.
-        IrType::Tuple(fields) => {
-            let offsets = if ty.is_dynamic() { vec![0; fields.len()] } else { compute_tuple_field_offsets(fields) };
-            let fields_name = format!("{}_fields", name);
-
-            if fields.is_empty() {
-                writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x40, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .tuple = {{ .num_fields = 0, .fields = DANGLING(dtlv_tuple_field_t) }} }} }};",
-                    name, layout.size, layout.align).X();
-            } else {
-                // Emit field array.
-                write!(out, "static const dtlv_tuple_field_t {}[] = {{ ", fields_name).X();
-                for (i, (field_ty, offset)) in fields.iter().zip(offsets.iter()).enumerate() {
-                    if i > 0 { write!(out, ", ").X(); }
-                    let field_tydesc = compiler.get_tydesc_name(field_ty);
-                    write!(out, "{{ .offset = {}, .tydesc = &{} }}", offset, field_tydesc).X();
-                }
-                writeln!(out, " }};").X();
-
-                writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x40, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .tuple = {{ .num_fields = {}, .fields = {} }} }} }};",
-                    name, layout.size, layout.align, fields.len(), fields_name).X();
+            TyNode::Leaf(IrType::Unit) => plain(out, 0x40, ".tuple = { .num_fields = 0, .fields = DANGLING(dtlv_tuple_field_t) }"),
+            TyNode::Leaf(IrType::Atom(atom_name)) => {
+                writeln!(out, "static const dtlv_tydesc_t {name} = {{ .type_tag = 0x43, .flags = {flags}, .size = 0, .align = 1, .type_info = {{ .atom = {{ .name = \"{atom_name}\", .name_len = {} }} }} }};",
+                    atom_name.len()).X();
             }
-        }
-
-        IrType::Struct(fields) => {
-            let field_types: Vec<_> = fields.iter().map(|(_, ty)| ty.C()).collect();
-            let offsets = if ty.is_dynamic() { vec![0; fields.len()] } else { compute_tuple_field_offsets(&field_types) };
-            let fields_name = format!("{}_fields", name);
-
-            if fields.is_empty() {
-                writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x41, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .struct_ = {{ .fields = DANGLING(dtlv_struct_field_t), .num_fields = 0 }} }} }};",
-                    name, layout.size, layout.align).X();
-            } else {
-                // Emit field array.
-                write!(out, "static const dtlv_struct_field_t {}[] = {{ ", fields_name).X();
-                for (i, ((field_name, field_ty), offset)) in fields.iter().zip(offsets.iter()).enumerate() {
-                    if i > 0 { write!(out, ", ").X(); }
-                    let field_tydesc = compiler.get_tydesc_name(field_ty);
-                    write!(out, "{{ .name = \"{}\", .name_len = {}, .offset = {}, .tydesc = &{} }}",
-                        field_name, field_name.len(), offset, field_tydesc).X();
-                }
-                writeln!(out, " }};").X();
-
-                writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x41, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .struct_ = {{ .fields = {}, .num_fields = {} }} }} }};",
-                    name, layout.size, layout.align, fields_name, fields.len()).X();
+            // In a template; see `rtdt::TyInfoParam`.
+            TyNode::Leaf(IrType::Param(index)) => {
+                writeln!(out, "static const dtlv_tydesc_t {name} = {{ .type_tag = 0x80, .flags = 0, .size = 0, .align = 1, .type_info = {{ .param = {{ .index = {index} }} }} }};").X();
             }
-        }
-
-        IrType::Enum(variants) => {
-            let variants_name = format!("{}_variants", name);
-
-            if variants.is_empty() {
-                writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x42, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .enum_ = {{ .variants = DANGLING(dtlv_enum_variant_t), .num_variants = 0 }} }} }};",
-                    name, layout.size, layout.align).X();
-            } else {
-                // Each variant's payload is placed at its own alignment, matching
-                // what codegen writes and what the runtime recomputes.
-                let variant_offsets = if ty.is_dynamic() {
-                    vec![0; variants.len()]
-                } else {
-                    types::compute_enum_variant_offsets(variants)
-                };
-
-                // Emit variant array.
-                write!(out, "static const dtlv_enum_variant_t {}[] = {{ ", variants_name).X();
-                for (i, (variant_name, payload)) in variants.iter().enumerate() {
-                    if i > 0 { write!(out, ", ").X(); }
-                    let payload_ptr = if let Some(payload_ty) = payload {
-                        let payload_tydesc = compiler.get_tydesc_name(payload_ty);
-                        format!("&{}", payload_tydesc)
-                    } else {
-                        "NULL".S()
-                    };
-                    write!(out, "{{ .name = \"{}\", .name_len = {}, .offset = {}, .payload = {} }}",
-                        variant_name, variant_name.len(), variant_offsets[i], payload_ptr).X();
-                }
-                writeln!(out, " }};").X();
-
-                writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x42, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .enum_ = {{ .variants = {}, .num_variants = {} }} }} }};",
-                    name, layout.size, layout.align, variants_name, variants.len()).X();
-            }
-        }
-
-        IrType::Atom(atom_name) => {
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x43, .flags = {flags}, .size = 0, .align = 1, .type_info = {{ .atom = {{ .name = \"{}\", .name_len = {} }} }} }};",
-                name, atom_name, atom_name.len()).X();
-        }
-
-        IrType::Term(term_name, payload_ty) => {
-            let payload_tydesc = compiler.get_tydesc_name(payload_ty);
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x44, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .term = {{ .name = \"{}\", .name_len = {}, .payload = &{} }} }} }};",
-                name, layout.size, layout.align, term_name, term_name.len(), payload_tydesc).X();
-        }
-
-        IrType::Option(inner) => {
-            let inner_tydesc = compiler.get_tydesc_name(inner);
-            let opt_layout = if ty.is_dynamic() { layout } else { compute_option_layout(inner) };
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x60, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .option = {{ .inner_tydesc = &{} }} }} }};",
-                name, opt_layout.size, opt_layout.align, inner_tydesc).X();
-        }
-
-        IrType::Result(ok) => {
-            let ok_tydesc = compiler.get_tydesc_name(ok);
-            let res_layout = if ty.is_dynamic() { layout } else { compute_result_layout(ok) };
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x61, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .result = {{ .ok_tydesc = &{} }} }} }};",
-                name, res_layout.size, res_layout.align, ok_tydesc).X();
-        }
-
-        IrType::Tensor(elem, rank) => {
-            let elem_tydesc = compiler.get_tydesc_name(elem);
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x54, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .tensor = {{ .element_tydesc = &{}, .rank = {} }} }} }};",
-                name, layout.size, layout.align, elem_tydesc, rank).X();
-        }
-
-        IrType::Table(columns) => {
-            let cols_name = format!("{}_cols", name);
-            let num_cols = columns.len();
-
-            if columns.is_empty() {
-                writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x55, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .table = {{ .num_columns = 0, .columns = DANGLING(dtlv_table_column_t) }} }} }};",
-                    name, layout.size, layout.align).X();
-            } else {
-                // Emit column info array (TyInfoTableColumn: name, name_len, tydesc).
-                writeln!(out, "static const dtlv_table_column_t {}[] = {{", cols_name).X();
-                for (i, (col_name, col_ty)) in columns.iter().enumerate() {
-                    let col_tydesc = compiler.get_tydesc_name(col_ty);
-                    let comma = if i + 1 < columns.len() { "," } else { "" };
-                    writeln!(out, "    {{ .name = \"{}\", .name_len = {}, .tydesc = &{} }}{}",
-                        col_name, col_name.len(), col_tydesc, comma).X();
-                }
-                writeln!(out, "}};").X();
-
-                writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x55, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .table = {{ .num_columns = {}, .columns = {} }} }} }};",
-                    name, layout.size, layout.align, num_cols, cols_name).X();
-            }
-        }
-
-        IrType::Ref(inner) => {
-            // Ref is just a pointer - emit as a primitive.
-            let _inner_tydesc = compiler.get_tydesc_name(inner);
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x10, .flags = {flags}, .size = 8, .align = 8, .type_info = {{ .nothing = {{ .unused = 0 }} }} }};", name).X();
-        }
-
-        IrType::Cursor(_) => {
             // Plain bytes to everything but the cursor instructions: a tuple of
             // no fields at the cursor's size.
-            writeln!(out, "static const dtlv_tydesc_t {} = {{ .type_tag = 0x40, .flags = {flags}, .size = {}, .align = {}, .type_info = {{ .tuple = {{ .num_fields = 0, .fields = DANGLING(dtlv_tuple_field_t) }} }} }};",
-                name, layout.size, layout.align).X();
+            TyNode::Leaf(IrType::Cursor(_)) => plain(out, 0x40, ".tuple = { .num_fields = 0, .fields = DANGLING(dtlv_tuple_field_t) }"),
+            TyNode::Leaf(ty) => plain(out, scalar_tag(ty), ".nothing = { .unused = 0 }"),
+            TyNode::List(_) => plain(out, 0x50, &format!(".list = {{ .element_tydesc = &{} }}", part(0))),
+            TyNode::Set(_) => {
+                let e = facts.parts[0];
+                let leaf = datalove_rtdt::layout::set_leaf_node_layout(e.size, e.align);
+                let internal = datalove_rtdt::layout::set_internal_node_layout(e.size, e.align);
+                plain(out, 0x53, &format!(".set = {{ .element_tydesc = &{}, .leaf = {{ {}, {}, {}, {} }}, .internal = {{ {}, {}, {}, {} }} }}",
+                    part(0), leaf.size, leaf.align, leaf.next_leaf_offset, leaf.keys_offset,
+                    internal.size, internal.align, internal.keys_offset, internal.child_ptrs_offset));
+            }
+            TyNode::Map(..) => {
+                let (k, v) = (facts.parts[0], facts.parts[1]);
+                let leaf = datalove_rtdt::layout::map_leaf_node_layout(k.size, k.align, v.size, v.align);
+                let internal = datalove_rtdt::layout::map_internal_node_layout(k.size, k.align);
+                plain(out, 0x52, &format!(".map = {{ .key_tydesc = &{}, .value_tydesc = &{}, .leaf = {{ {}, {}, {}, {}, {} }}, .internal = {{ {}, {}, {}, {} }} }}",
+                    part(0), part(1), leaf.size, leaf.align, leaf.next_leaf_offset, leaf.keys_offset, leaf.values_offset,
+                    internal.size, internal.align, internal.keys_offset, internal.child_ptrs_offset));
+            }
+            TyNode::Tensor(_, rank) => plain(out, 0x54, &format!(".tensor = {{ .element_tydesc = &{}, .rank = {rank} }}", part(0))),
+            TyNode::Option(_) => plain(out, 0x60, &format!(".option = {{ .inner_tydesc = &{} }}", part(0))),
+            TyNode::Result(_) => {
+                self.results = true;
+                plain(&mut self.defs, 0x61, &format!(".result = {{ .ok_tydesc = &{} }}", part(0)));
+            }
+            TyNode::Term(term_name, _) => plain(out, 0x44, &format!(".term = {{ .name = \"{term_name}\", .name_len = {}, .payload = &{} }}",
+                term_name.len(), part(0))),
+            // A reference is a pointer, written as a primitive.
+            TyNode::Ref(_) => {
+                writeln!(out, "static const dtlv_tydesc_t {name} = {{ .type_tag = 0x10, .flags = {flags}, .size = 8, .align = 8, .type_info = {{ .nothing = {{ .unused = 0 }} }} }};").X();
+            }
+            // A template's offsets are the instance's to work out; see
+            // `rtdt::TyInfoParam`. Zero stands in for each.
+            TyNode::Tuple(fields) => {
+                if fields.is_empty() {
+                    plain(out, 0x40, ".tuple = { .num_fields = 0, .fields = DANGLING(dtlv_tuple_field_t) }");
+                } else {
+                    let offsets = facts.field_offsets();
+                    let entries: Vec<String> = (0..fields.len())
+                        .map(|i| format!("{{ .offset = {}, .tydesc = &{} }}", offsets[i], part(i)))
+                        .collect();
+                    writeln!(out, "static const dtlv_tuple_field_t {name}_fields[] = {{ {} }};", entries.join(", ")).X();
+                    plain(out, 0x40, &format!(".tuple = {{ .num_fields = {}, .fields = {name}_fields }}", fields.len()));
+                }
+            }
+            TyNode::Struct(fields) => {
+                if fields.is_empty() {
+                    plain(out, 0x41, ".struct_ = { .fields = DANGLING(dtlv_struct_field_t), .num_fields = 0 }");
+                } else {
+                    let offsets = facts.field_offsets();
+                    let entries: Vec<String> = fields.iter().enumerate()
+                        .map(|(i, (field_name, _))| format!("{{ .name = \"{field_name}\", .name_len = {}, .offset = {}, .tydesc = &{} }}",
+                            field_name.len(), offsets[i], part(i)))
+                        .collect();
+                    writeln!(out, "static const dtlv_struct_field_t {name}_fields[] = {{ {} }};", entries.join(", ")).X();
+                    plain(out, 0x41, &format!(".struct_ = {{ .fields = {name}_fields, .num_fields = {} }}", fields.len()));
+                }
+            }
+            TyNode::Enum(variants) => {
+                if variants.is_empty() {
+                    plain(out, 0x42, ".enum_ = { .variants = DANGLING(dtlv_enum_variant_t), .num_variants = 0 }");
+                } else {
+                    // Each variant's payload is placed at its own alignment,
+                    // matching what codegen writes and what the runtime
+                    // recomputes.
+                    let offsets = facts.variant_offsets(variants);
+                    let mut payloads = parts.iter();
+                    let entries: Vec<String> = variants.iter().enumerate()
+                        .map(|(i, (variant_name, payload))| {
+                            let payload = match payload {
+                                Some(_) => format!("&{}", tydesc_name(*payloads.next().expect("a part per payload"))),
+                                None => "NULL".S(),
+                            };
+                            format!("{{ .name = \"{variant_name}\", .name_len = {}, .offset = {}, .payload = {payload} }}",
+                                variant_name.len(), offsets[i])
+                        })
+                        .collect();
+                    writeln!(out, "static const dtlv_enum_variant_t {name}_variants[] = {{ {} }};", entries.join(", ")).X();
+                    plain(out, 0x42, &format!(".enum_ = {{ .variants = {name}_variants, .num_variants = {} }}", variants.len()));
+                }
+            }
+            TyNode::Table(columns) => {
+                if graph.is_closed(id) {
+                    self.tables.push(id);
+                }
+                let out = &mut self.defs;
+                if columns.is_empty() {
+                    plain(out, 0x55, ".table = { .num_columns = 0, .columns = DANGLING(dtlv_table_column_t) }");
+                } else {
+                    // TyInfoTableColumn: name, name_len, tydesc.
+                    let entries: Vec<String> = columns.iter().enumerate()
+                        .map(|(i, (col_name, _))| format!("    {{ .name = \"{col_name}\", .name_len = {}, .tydesc = &{} }}", col_name.len(), part(i)))
+                        .collect();
+                    writeln!(out, "static const dtlv_table_column_t {name}_cols[] = {{\n{}\n}};", entries.join(",\n")).X();
+                    plain(out, 0x55, &format!(".table = {{ .num_columns = {}, .columns = {name}_cols }}", columns.len()));
+                }
+            }
+            TyNode::Rec(_) | TyNode::Var(_) => unreachable!("binders and references are the walk's"),
         }
+        Ok(n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::CAotCompiler;
+    use std::time::{Duration, Instant};
+
+    fn written_in_linear_time(make: fn() -> IrType) {
+        std::thread::Builder::new().stack_size(1 << 30).spawn(move || {
+            let ty = make();
+            let mut compiler = CAotCompiler::new();
+            let start = Instant::now();
+            compiler.get_tydesc_name(&ty);
+            compiler.finish_file(String::new()).expect("writes");
+            let took = start.elapsed();
+            assert!(took < Duration::from_secs(5), "writing took {took:?}");
+        }).expect("a thread").join().expect("no panic");
     }
 
-    Ok(())
+    // Each part was named by the whole part, ordered by a walk of everything
+    // below it, and laid out by another.
+    #[test]
+    fn a_deep_type_is_written_in_linear_time() {
+        written_in_linear_time(|| (0..20_000).fold(IrType::U8, |t, i| {
+            if i % 2 == 0 { IrType::Option(Box::new(t)) } else { IrType::List(Box::new(t)) }
+        }));
+    }
+
+    // Each recursive type was unfolded, copying its body, and the copy walked.
+    #[test]
+    fn nested_recursive_types_are_written_in_linear_time() {
+        written_in_linear_time(|| (0..2_000).rev().fold(IrType::U8, |inner, k| {
+            IrType::Rec(Box::new(IrType::List(Box::new(IrType::Tuple(vec![
+                IrType::Atom(format!("r{k}")),
+                inner,
+                IrType::RecVar(0),
+            ])))))
+        }));
+    }
 }

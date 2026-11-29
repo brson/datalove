@@ -86,24 +86,9 @@ pub fn ir_type_to_crepr(ty: &IrType) -> CRepr {
     }
 }
 
-/// Layout of an option type.
-pub fn compute_option_layout(inner: &IrType) -> TypeLayout {
-    to_layout(ir_layout::option_layout(inner))
-}
-
-/// Layout of a result type.
-pub fn compute_result_layout(ok_ty: &IrType) -> TypeLayout {
-    to_layout(ir_layout::result_layout(ok_ty))
-}
-
 /// Byte offset of each field of a tuple or struct.
 pub fn compute_tuple_field_offsets(fields: &[IrType]) -> Vec<u32> {
     ir_layout::aggregate_field_offsets(fields)
-}
-
-/// Byte offset of each enum variant payload.
-pub fn compute_enum_variant_offsets(variants: &[(String, Option<IrType>)]) -> Vec<u32> {
-    ir_layout::enum_variant_offsets(variants)
 }
 
 /// Get the C type name for an IR type.

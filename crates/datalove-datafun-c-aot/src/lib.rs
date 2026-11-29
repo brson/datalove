@@ -25,8 +25,10 @@ mod types;
 mod tydesc;
 
 use rmx::prelude::*;
-use std::collections::{BTreeMap, BTreeSet};
-use bct::lookup::LookupMap;
+use std::collections::BTreeMap;
+use bct::lookup::{LookupMap, LookupSet};
+use datalove_datafun_ir::tygraph::{self, TyGraph, TyId, TyNode};
+use tydesc::FileTydescs;
 use std::fmt::Write;
 
 use datalove_datafun_ir::{
@@ -71,15 +73,21 @@ impl std::error::Error for CAotError {}
 ///
 /// Generates C source code from IR.
 pub struct CAotCompiler {
-    /// Next unique ID for type descriptors.
+    /// Next unique number for type descriptors.
     next_tydesc_id: u32,
-    /// Mapping from IrType to tydesc variable name.
-    tydesc_names: LookupMap<IrType, String>,
-    /// The types the file being written has named a descriptor for.
+    /// The types descriptors are named for, as a graph; see `tydesc`.
+    ty_graph: TyGraph,
+    /// Each whole type named, to its node: one lookup for a type named again.
+    ty_ids: LookupMap<IrType, TyId>,
+    /// The number each closed node's descriptor is named by.
+    tydesc_numbers: Vec<Option<u32>>,
+    /// The types the file being written has named a descriptor for, in the
+    /// order it named them.
     ///
     /// Each file defines the descriptors it uses, once its functions are
     /// written and so known, ahead of them.
-    file_tydescs: BTreeSet<IrType>,
+    file_tydescs: Vec<TyId>,
+    file_tydesc_set: LookupSet<TyId>,
     /// One `extern` line per rider function the world can reach.
     ///
     /// Every file gets all of them. A declaration for a function the file does
@@ -105,8 +113,11 @@ impl CAotCompiler {
     pub fn new() -> Self {
         Self {
             next_tydesc_id: 0,
-            tydesc_names: LookupMap::default(),
-            file_tydescs: BTreeSet::new(),
+            ty_graph: TyGraph::new(),
+            ty_ids: LookupMap::default(),
+            tydesc_numbers: Vec::new(),
+            file_tydescs: Vec::new(),
+            file_tydesc_set: LookupSet::default(),
             native_decls: Vec::new(),
             statics: Vec::new(),
             static_index: LookupMap::default(),
@@ -534,32 +545,53 @@ impl CAotCompiler {
         let mut out = String::new();
         self.emit_header(&mut out)?;
 
-        // A descriptor points at those of the types inside its own, so they
-        // come with it, and first. `sort_by_key` is stable and the set is
-        // ordered, so the order is the same every run.
-        let mut types = BTreeSet::new();
-        for ty in &std::mem::take(&mut self.file_tydescs) {
-            tydesc::collect_type_recursive(ty, &mut types);
+        // A descriptor points at those of the types inside its own, which the
+        // walk writes first. The roots are in the order the file named them,
+        // so the order is the same every run.
+        let mut file = FileTydescs {
+            numbers: &mut self.tydesc_numbers,
+            next_number: &mut self.next_tydesc_id,
+            defs: String::new(),
+            names: Vec::new(),
+            recursive: false,
+            tables: Vec::new(),
+            results: false,
+        };
+        let mut memo = Vec::new();
+        let roots = std::mem::take(&mut self.file_tydescs);
+        self.file_tydesc_set.clear();
+        for &root in &roots {
+            tygraph::emit(&self.ty_graph, &mut memo, &mut file, root)?;
         }
-        let mut sorted_types: Vec<_> = types.iter().collect();
-        sorted_types.sort_by_key(|t| tydesc::type_depth(t));
+        // A table is built from rows, each a tuple of its columns, and the
+        // build names that tuple's descriptor though no value in the program
+        // has the type. A result's error side is an `error`.
+        loop {
+            let next = match file.tables.pop() {
+                Some(table) => {
+                    let TyNode::Table(columns) = self.ty_graph.node(table) else { unreachable!("a table") };
+                    TyNode::Tuple(columns.iter().map(|(_, c)| *c).collect())
+                }
+                None if file.results => {
+                    file.results = false;
+                    TyNode::Leaf(IrType::Error)
+                }
+                None => break,
+            };
+            let id = self.ty_graph.intern_node(next);
+            tygraph::emit(&self.ty_graph, &mut memo, &mut file, id)?;
+        }
 
         writeln!(out, "// Type descriptors").X();
         // A recursive type's descriptor and its parts' point at each other, so
         // no order puts each after all it names, and they are declared first.
-        if sorted_types.iter().any(|t| matches!(t, IrType::Rec(_))) {
-            for ty in &sorted_types {
-                let name = self.get_tydesc_name(ty);
-                writeln!(out, "static const dtlv_tydesc_t {name};").X();
+        if file.recursive {
+            for n in &file.names {
+                writeln!(out, "static const dtlv_tydesc_t {};", tydesc::tydesc_name(*n)).X();
             }
         }
-        for ty in sorted_types {
-            self.emit_tydesc(&mut out, ty)?;
-        }
+        out.push_str(&file.defs);
         writeln!(out).X();
-        // Writing them named only types already among them.
-        debug_assert!(self.file_tydescs.is_subset(&types));
-        self.file_tydescs.clear();
 
         out.push_str(&body);
         Ok(out)
@@ -568,22 +600,18 @@ impl CAotCompiler {
     /// The tydesc variable name for a type, which the file being written will
     /// define.
     fn get_tydesc_name(&mut self, ty: &IrType) -> String {
-        self.file_tydescs.insert(ty.C());
-        if let Some(name) = self.tydesc_names.get(ty) {
-            return name.C();
+        let id = match self.ty_ids.get(ty) {
+            Some(&id) => id,
+            None => {
+                let id = self.ty_graph.intern(ty);
+                self.ty_ids.insert(ty.C(), id);
+                id
+            }
+        };
+        if self.file_tydesc_set.insert(id) {
+            self.file_tydescs.push(id);
         }
-
-        let name = format!("__tydesc_{}", self.next_tydesc_id);
-        self.next_tydesc_id += 1;
-        self.tydesc_names.insert(ty.C(), name.C());
-        name
-    }
-
-    /// Emit a single type descriptor.
-    fn emit_tydesc(&mut self, out: &mut String, ty: &IrType) -> Result<(), CAotError> {
-        let name = self.get_tydesc_name(ty);
-        tydesc::emit_tydesc(out, &name, ty, self)?;
-        Ok(())
+        tydesc::tydesc_name(tydesc::number(&mut self.tydesc_numbers, &mut self.next_tydesc_id, &self.ty_graph, id))
     }
 
     /// Build the C function signature for an IR code unit.

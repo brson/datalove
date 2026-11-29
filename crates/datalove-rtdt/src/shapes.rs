@@ -89,7 +89,11 @@ pub struct TyBuilder {
     /// Each closed shape's descriptor, once made.
     built: Vec<Option<*const TyDesc>>,
     unit: Option<*const TyDesc>,
+    // Boxed so that a descriptor stays where it is as more are kept: other
+    // descriptors point at it.
+    #[allow(clippy::vec_box)]
     tydescs: Vec<Box<TyDesc>>,
+    #[allow(clippy::vec_box)]
     rec_tydescs: Vec<Box<UnsafeCell<TyDesc>>>,
     tuple_fields: Vec<Vec<TyInfoTupleField>>,
     struct_fields: Vec<Vec<TyInfoStructField>>,

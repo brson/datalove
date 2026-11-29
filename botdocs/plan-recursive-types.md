@@ -315,6 +315,10 @@ phase 2; what was done about each is in
 - **C AOT orders its definitions by depth** (`type_depth`, sorted in
   `crates/datalove-datafun-c-aot/src/lib.rs`). With cycles that becomes
   forward declarations of the descriptors, then their definitions.
+  Since replaced: both emitters walk a `tygraph::TyGraph`, which writes a
+  node's parts before it and reserves a recursive type's descriptor before
+  its body, with no unfolding; C AOT still declares every descriptor first
+  in a file with a recursive one.
 - **Fat generics instantiate descriptors at run time** from templates. A
   generic `rec` type would need the knot tied inside instantiation, which is
   one reason the first cut refuses type parameters in `rec` bodies.

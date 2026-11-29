@@ -84,11 +84,6 @@ pub fn compute_tuple_field_offsets(fields: &[IrType]) -> Vec<u32> {
     ir_layout::aggregate_field_offsets(fields)
 }
 
-/// Byte offset of each enum variant payload.
-pub fn compute_enum_variant_offsets(variants: &[(String, Option<IrType>)]) -> Vec<u32> {
-    ir_layout::enum_variant_offsets(variants)
-}
-
 /// Pointer type for the target (64-bit).
 pub const PTR_TYPE: CraneliftType = cl_types::I64;
 

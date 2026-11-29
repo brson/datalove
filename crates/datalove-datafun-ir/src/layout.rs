@@ -152,24 +152,12 @@ fn struct_layout<T>() -> TypeLayout {
     }
 }
 
-/// Layout of a tuple or struct: fields in order, each at its own alignment.
-pub fn aggregate_layout(fields: &[IrType]) -> TypeLayout {
-    assert_static(fields.iter(), "a tuple or struct");
-    rtl::sequence_layout(fields.iter().map(layout_of), |_| ())
-}
-
 /// Byte offset of each field of a tuple or struct.
 pub fn aggregate_field_offsets(fields: &[IrType]) -> Vec<u32> {
     assert_static(fields.iter(), "a tuple or struct");
     let mut offsets = Vec::with_capacity(fields.len());
     rtl::sequence_layout(fields.iter().map(layout_of), |offset| offsets.push(offset));
     offsets
-}
-
-/// Layout of an enum: a u32 discriminant followed by the largest payload.
-pub fn enum_layout(variants: &[(String, Option<IrType>)]) -> TypeLayout {
-    assert_static(variants.iter().filter_map(|(_, p)| p.as_ref()), "an enum");
-    rtl::enum_layout_of(variants.iter().filter_map(|(_, p)| p.as_ref()).map(layout_of)).layout
 }
 
 /// Byte offset of each enum variant's payload.
@@ -194,12 +182,6 @@ pub fn option_payload_offset(inner: &IrType) -> u32 {
     rtl::option_layout_of(layout_of(inner)).payload_offset
 }
 
-/// Layout of a `?T`: a tag byte followed by the payload.
-pub fn option_layout(inner: &IrType) -> TypeLayout {
-    assert_static(std::iter::once(inner), "an option");
-    rtl::option_layout_of(layout_of(inner)).layout
-}
-
 /// Byte offset of the payload of a `!T`.
 ///
 /// Both arms share the offset, so it accounts for the error payload as well
@@ -207,12 +189,6 @@ pub fn option_layout(inner: &IrType) -> TypeLayout {
 pub fn result_payload_offset(ok_ty: &IrType) -> u32 {
     assert_static(std::iter::once(ok_ty), "a result");
     rtl::result_layout_of(layout_of(ok_ty)).payload_offset
-}
-
-/// Layout of a `!T`: a tag byte followed by the larger of ok and error.
-pub fn result_layout(ok_ty: &IrType) -> TypeLayout {
-    assert_static(std::iter::once(ok_ty), "a result");
-    rtl::result_layout_of(layout_of(ok_ty)).layout
 }
 
 #[cfg(test)]

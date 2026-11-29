@@ -155,8 +155,11 @@ descriptor it builds. The in-memory builders (`IrTyDescTable`, datalit's
 one, and the builder makes the descriptors and ties the knot of each
 recursive type in one pass; see its module docs. That costs time linear in
 the type, however deep it is or however its recursive types nest. The
-Cranelift emitter and C AOT tie the knot their own way, keyed by whole
-`IrType`s; see `botdocs/plan-recursive-types.md`. The builder and the
+Cranelift emitter and C AOT, which write descriptors as static data, intern
+a type into a `tygraph::TyGraph` the same way, each node's layout and flags
+worked out from its parts' by the IR's rules, and `tygraph::emit` hands them
+each node once, a recursive type's data reserved before its body is written
+into it. The builder and the
 runtime's template instantiation make each kind of descriptor with
 `rtdt::build`, so its size, offsets and flags are worked out in one place. A constant's value is walked
 against its type, so the two constant writers unfold at each level.
