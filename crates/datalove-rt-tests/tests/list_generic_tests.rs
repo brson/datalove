@@ -176,23 +176,29 @@ fn test_out_of_bounds_set_and_insert_take_the_element() -> AnyResult<()> {
     let mut list = empty_list();
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
+    let mut in_bounds = true;
     let status = unsafe {
         let mut value = create_runtime_string(rt, "set past the end", element_tydesc);
         datalove_rt::c::dtlv_rti_list_set_local(
             rt, rtdt::AnyMut::new(list_ptr), &*list_tydesc, 5,
             rtdt::AnyOwned::new(&mut value as *mut rtdt::String as *mut u8), &*element_tydesc,
+            &mut in_bounds,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Error);
+    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    assert!(!in_bounds);
 
+    let mut in_bounds = true;
     let status = unsafe {
         let mut value = create_runtime_string(rt, "inserted past the end", element_tydesc);
         datalove_rt::c::dtlv_rti_list_insert_local(
             rt, rtdt::AnyMut::new(list_ptr), &*list_tydesc, 5,
             rtdt::AnyOwned::new(&mut value as *mut rtdt::String as *mut u8), &*element_tydesc,
+            &mut in_bounds,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Error);
+    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    assert!(!in_bounds);
     assert_eq!(list.size, rtdt::Index::ZERO);
 
     unsafe { datalove_rt::c::dtlv_rti_list_destroy_local(rt, rtdt::AnyOwned::new(list_ptr), &*list_tydesc) };

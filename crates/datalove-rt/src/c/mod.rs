@@ -18,9 +18,15 @@
 //!
 //! ## Error Handling
 //!
+//! `RtStatus::Error` is a failure, never an answer: a correct caller with
+//! correct arguments does not see it. What a correct program can meet -- an
+//! index past the end, a missing key, a zero divisor -- is an answer, written
+//! to an out parameter: an option, as `list_get` writes, or a `bool`, as
+//! `list_set` writes whether its index was in bounds.
+//!
 //! Argument pointers should never be null in correct generated code.
 //! In debug builds, null pointers will trigger a `debug_assert!` panic.
-//! Allocation failures return `RtStatus::Error`.
+//! Allocation failures panic.
 
 use datalove_rtdt as rtdt;
 mod impls;
@@ -490,8 +496,10 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_neg(
 }
 
 /// Divide two bigints: a / b.
-/// Returns RtStatus::Error if b is zero.
+///
+/// Writes to `overflow_out` whether `b` was zero, when the result is a zero.
 #[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C-unwind" fn dtlv_rti_int_div_checked(
     rt: LocalRtHandle,
     a_in: rtdt::AnyRef<'_>,
@@ -500,6 +508,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_div_checked(
     b_tydesc: &rtdt::TyDesc,
     result_out: rtdt::AnyOut<'_>,
     result_tydesc: &rtdt::TyDesc,
+    overflow_out: *mut bool,
 ) -> RtStatus {
     lend!("int_div_checked";
         a_in: a_tydesc.size as usize,
@@ -510,10 +519,12 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_div_checked(
     debug_assert_aligned(a_in.as_ptr(), a_tydesc, "int_div_checked:a");
     debug_assert_aligned(b_in.as_ptr(), b_tydesc, "int_div_checked:b");
     debug_assert_aligned(result_out.as_ptr(), result_tydesc, "int_div_checked:result");
+    debug_assert!(!overflow_out.is_null(), "overflow_out is null");
 
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
-        crate::c::impls::int_math::int_div_checked_impl(rt_ref, a_in.as_ptr(), b_in.as_ptr(), result_out.as_ptr())
+        crate::c::impls::int_math::int_div_checked_impl(
+            rt_ref, a_in.as_ptr(), b_in.as_ptr(), result_out.as_ptr(), overflow_out)
     }
 }
 
@@ -597,7 +608,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_mul_assign(
 
 /// Divide a bigint by another in place: a = a / b.
 ///
-/// Returns RtStatus::Error, leaving `a` as it was, if b is zero.
+/// Writes to `overflow_out` whether `b` was zero, when `a` is left as it was.
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_int_div_assign_checked(
     rt: LocalRtHandle,
@@ -605,6 +616,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_div_assign_checked(
     a_tydesc: &rtdt::TyDesc,
     b_in: rtdt::AnyRef<'_>,
     b_tydesc: &rtdt::TyDesc,
+    overflow_out: *mut bool,
 ) -> RtStatus {
     lend!("int_div_assign_checked";
         a_mut: a_tydesc.size as usize,
@@ -613,10 +625,11 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_div_assign_checked(
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(a_mut.as_ptr(), a_tydesc, "int_div_assign_checked:a");
     debug_assert_aligned(b_in.as_ptr(), b_tydesc, "int_div_assign_checked:b");
+    debug_assert!(!overflow_out.is_null(), "overflow_out is null");
 
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
-        crate::c::impls::int_math::int_div_assign_checked_impl(rt_ref, a_mut.as_ptr(), b_in.as_ptr())
+        crate::c::impls::int_math::int_div_assign_checked_impl(rt_ref, a_mut.as_ptr(), b_in.as_ptr(), overflow_out)
     }
 }
 
@@ -1466,9 +1479,11 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_get_value_ref_local(
 
 /// Replace the value at a key the map already has, moving the new one in.
 ///
-/// A key the map does not have is `Error`. The value is taken either way, as
-/// every value moved into the runtime is: one that does not land is destroyed.
+/// Writes to `found_out` whether the map has the key. The value is taken either
+/// way, as every value moved into the runtime is: one that does not land is
+/// destroyed.
 #[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_set_value_local(
     rt: LocalRtHandle,
     btreemap_value_mut: rtdt::AnyMut<'_>,
@@ -1477,6 +1492,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_set_value_local(
     key_tydesc: &rtdt::TyDesc,
     value_in: rtdt::AnyOwned<'_>,
     value_tydesc: &rtdt::TyDesc,
+    found_out: *mut bool,
 ) -> RtStatus {
     lend!("btreemap_set_value_local";
         btreemap_value_mut: btreemap_tydesc.size as usize,
@@ -1487,6 +1503,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_set_value_local(
     debug_assert_aligned(btreemap_value_mut.as_ptr(), btreemap_tydesc, "btreemap_set_value:map");
     debug_assert_aligned(key_ref.as_ptr(), key_tydesc, "btreemap_set_value:key");
     debug_assert_aligned(value_in.as_ptr(), value_tydesc, "btreemap_set_value:value");
+    debug_assert!(!found_out.is_null(), "found_out is null");
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
         let btreemap_tydesc_ref = rtdt::TyDescRef::from_ref(btreemap_tydesc);
@@ -1508,6 +1525,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_set_value_local(
             key_tydesc_ref,
             value_in.as_ptr(),
             value_tydesc_ref,
+            found_out,
         )
     }
 }
@@ -1898,8 +1916,9 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_get_local(
 
 /// Replace the element at `index`, moving the new one in.
 ///
-/// An index past the end is `Error`. The element is taken either way, as every
-/// value moved into the runtime is: one that does not land is destroyed.
+/// Writes to `in_bounds_out` whether `index` was in bounds. The element is
+/// taken either way, as every value moved into the runtime is: one that does
+/// not land is destroyed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_list_set_local(
     rt: LocalRtHandle,
@@ -1908,6 +1927,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_set_local(
     index: rtdt::IndexRepr,
     element_in: rtdt::AnyOwned<'_>,
     element_tydesc: &rtdt::TyDesc,
+    in_bounds_out: *mut bool,
 ) -> RtStatus {
     lend!("list_set_local";
         list_value_mut: list_tydesc.size as usize,
@@ -1916,6 +1936,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_set_local(
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(list_value_mut.as_ptr(), list_tydesc, "list_set:list");
     debug_assert_aligned(element_in.as_ptr(), element_tydesc, "list_set:element");
+    debug_assert!(!in_bounds_out.is_null(), "in_bounds_out is null");
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
         let list_tydesc_ref = rtdt::TyDescRef::from_ref(list_tydesc);
@@ -1931,6 +1952,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_set_local(
             index,
             element_in.as_ptr(),
             element_tydesc_ref,
+            in_bounds_out,
         )
     }
 }
@@ -2000,8 +2022,9 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_pop_local(
 /// Insert an element before `index`, or at the end for an index equal to the
 /// length, moving it in.
 ///
-/// An index past the end is `Error`. The element is taken either way, as every
-/// value moved into the runtime is: one that does not land is destroyed.
+/// Writes to `in_bounds_out` whether `index` was at most the length. The
+/// element is taken either way, as every value moved into the runtime is: one
+/// that does not land is destroyed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_list_insert_local(
     rt: LocalRtHandle,
@@ -2010,6 +2033,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_insert_local(
     index: rtdt::IndexRepr,
     element_in: rtdt::AnyOwned<'_>,
     element_tydesc: &rtdt::TyDesc,
+    in_bounds_out: *mut bool,
 ) -> RtStatus {
     lend!("list_insert_local";
         list_value_mut: list_tydesc.size as usize,
@@ -2018,6 +2042,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_insert_local(
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(list_value_mut.as_ptr(), list_tydesc, "list_insert:list");
     debug_assert_aligned(element_in.as_ptr(), element_tydesc, "list_insert:element");
+    debug_assert!(!in_bounds_out.is_null(), "in_bounds_out is null");
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
         let list_tydesc_ref = rtdt::TyDescRef::from_ref(list_tydesc);
@@ -2033,6 +2058,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_insert_local(
             index,
             element_in.as_ptr(),
             element_tydesc_ref,
+            in_bounds_out,
         )
     }
 }
@@ -2070,7 +2096,8 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_remove_local(
 
 /// Exchange the elements at `i` and `j` of a list where they are, which
 /// nothing written in datalove can do without taking one out and shifting the
-/// rest. `Error` if either is past the end, which leaves the list as it was.
+/// rest. Writes to `in_bounds_out` whether both were in bounds; if not, the
+/// list is left as it was.
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_list_swap_local(
     rt: LocalRtHandle,
@@ -2078,11 +2105,14 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_swap_local(
     list_tydesc: &rtdt::TyDesc,
     i: rtdt::IndexRepr,
     j: rtdt::IndexRepr,
+    in_bounds_out: *mut bool,
 ) -> RtStatus {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(list_value_mut.as_ptr(), list_tydesc, "list_swap:list");
+    debug_assert!(!in_bounds_out.is_null(), "in_bounds_out is null");
     unsafe {
-        crate::c::impls::list::list_swap_impl(list_value_mut.as_ptr(), rtdt::TyDescRef::from_ref(list_tydesc), i, j)
+        crate::c::impls::list::list_swap_impl(
+            list_value_mut.as_ptr(), rtdt::TyDescRef::from_ref(list_tydesc), i, j, in_bounds_out)
     }
 }
 
@@ -2248,45 +2278,44 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_destroy_local(
     }
 }
 
+/// Clone the element at `indices`, one per axis, into an option: `None` if an
+/// index is past the end of its axis.
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_tensor_get_local(
     rt: LocalRtHandle,
     tensor_value_ref: rtdt::AnyRef<'_>,
     tensor_tydesc: &rtdt::TyDesc,
     indices_ptr: *const rtdt::IndexRepr,
-    element_value_out: rtdt::AnyOut<'_>,
-    element_tydesc: &rtdt::TyDesc,
+    option_value_out: rtdt::AnyOut<'_>,
+    option_tydesc: &rtdt::TyDesc,
 ) -> RtStatus {
     lend!("tensor_get_local";
         tensor_value_ref: tensor_tydesc.size as usize,
-        element_value_out: element_tydesc.size as usize,
+        option_value_out: option_tydesc.size as usize,
     );
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(!indices_ptr.is_null(), "indices_ptr is null");
     debug_assert_aligned(tensor_value_ref.as_ptr(), tensor_tydesc, "tensor_get:tensor");
-    debug_assert_aligned(element_value_out.as_ptr(), element_tydesc, "tensor_get:element");
+    debug_assert_aligned(option_value_out.as_ptr(), option_tydesc, "tensor_get:option");
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
         let tensor_tydesc_ref = rtdt::TyDescRef::from_ref(tensor_tydesc);
-        debug_assert!(
-            same_tydesc(tensor_tydesc_ref.tensor_element_ty().as_ref(), element_tydesc),
-            "tensor_get: element_tydesc doesn't match tensor's element type"
-        );
         crate::c::impls::tensor::tensor_get_impl(
             rt_ref,
             tensor_value_ref.as_ptr(),
             tensor_tydesc_ref,
             indices_ptr,
-            element_value_out.as_ptr(),
+            option_value_out.as_ptr(),
+            rtdt::TyDescRef::from_ref(option_tydesc),
         )
     }
 }
 
 /// Replace the element at `indices`, one per axis, moving the new one in.
 ///
-/// An index past the end of its axis is `Error`, with the tensor as it was.
-/// The element is taken either way, as every value moved into the runtime is:
-/// one that does not land is destroyed.
+/// Writes to `in_bounds_out` whether every index was in bounds; if not, the
+/// tensor is as it was. The element is taken either way, as every value moved
+/// into the runtime is: one that does not land is destroyed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_tensor_set_local(
     rt: LocalRtHandle,
@@ -2295,6 +2324,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_set_local(
     indices_ptr: *const rtdt::IndexRepr,
     element_in: rtdt::AnyOwned<'_>,
     element_tydesc: &rtdt::TyDesc,
+    in_bounds_out: *mut bool,
 ) -> RtStatus {
     lend!("tensor_set_local";
         tensor_value_mut: tensor_tydesc.size as usize,
@@ -2304,6 +2334,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_set_local(
     debug_assert!(!indices_ptr.is_null(), "indices_ptr is null");
     debug_assert_aligned(tensor_value_mut.as_ptr(), tensor_tydesc, "tensor_set:tensor");
     debug_assert_aligned(element_in.as_ptr(), element_tydesc, "tensor_set:element");
+    debug_assert!(!in_bounds_out.is_null(), "in_bounds_out is null");
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
         let tensor_tydesc_ref = rtdt::TyDescRef::from_ref(tensor_tydesc);
@@ -2317,6 +2348,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_set_local(
             tensor_tydesc_ref,
             indices_ptr,
             element_in.as_ptr(),
+            in_bounds_out,
         )
     }
 }
@@ -2617,9 +2649,11 @@ pub unsafe extern "C-unwind" fn dtlv_rti_table_get_local(
 
 /// Replace the element at (row, col), moving the new one in.
 ///
-/// A row or column past the end is `Error`. The value is taken either way, as
-/// every value moved into the runtime is: one that does not land is destroyed.
+/// Writes to `in_bounds_out` whether `row` was in bounds. A column the table
+/// does not have is `Error`. The value is taken either way, as every value
+/// moved into the runtime is: one that does not land is destroyed.
 #[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C-unwind" fn dtlv_rti_table_set_local(
     rt: LocalRtHandle,
     table_mut: rtdt::AnyMut<'_>,
@@ -2628,6 +2662,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_table_set_local(
     col: u32,
     value_in: rtdt::AnyOwned<'_>,
     value_tydesc: &rtdt::TyDesc,
+    in_bounds_out: *mut bool,
 ) -> RtStatus {
     lend!("table_set_local";
         table_mut: table_tydesc.size as usize,
@@ -2636,6 +2671,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_table_set_local(
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(table_mut.as_ptr(), table_tydesc, "table_set:table");
     debug_assert_aligned(value_in.as_ptr(), value_tydesc, "table_set:value");
+    debug_assert!(!in_bounds_out.is_null(), "in_bounds_out is null");
     unsafe {
         let tydesc_ref = rtdt::TyDescRef::from_ref(table_tydesc);
         crate::c::impls::table::table_set_element(
@@ -2646,6 +2682,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_table_set_local(
             col,
             value_in.as_ptr(),
             value_tydesc,
+            in_bounds_out,
         )
     }
 }

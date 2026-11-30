@@ -1001,20 +1001,19 @@ pub unsafe extern "C-unwind" fn dlr_std__list_set(
     list_ptr: &mut rtdt::List, list_td: &rtdt::TyDesc,
     index_ptr: &rtdt::Index, _index_td: &rtdt::TyDesc,
     elem_ptr: rtdt::AnyOwned<'_>, elem_td: &rtdt::TyDesc,
-    _out: &mut MaybeUninit<u8>, _out_td: &rtdt::TyDesc,
+    out: &mut MaybeUninit<u8>, _out_td: &rtdt::TyDesc,
 ) -> u8 {
     let index = *index_ptr;
     let list_ty = rtdt::TyDescRef::from_ref(list_td);
     let elem_ty = rtdt::TyDescRef::from_ref(elem_td);
 
-    let status = unsafe {
+    // The runtime takes the element either way.
+    unsafe {
         datalove_rti::call::dtlv_rti_list_set_local(
             rt, rtdt::AnyMut::from_mut(list_ptr), list_ty.as_ref(), index.0, elem_ptr, elem_ty.as_ref(),
-        )
-    };
-    // The runtime has taken the element either way.
-    _out.write((status == datalove_rti::RtStatus::Ok) as u8);
-    OK
+            out.as_mut_ptr() as *mut bool,
+        ) as u8
+    }
 }
 
 #[no_mangle]
@@ -1023,20 +1022,19 @@ pub unsafe extern "C-unwind" fn dlr_std__list_insert(
     list_ptr: &mut rtdt::List, list_td: &rtdt::TyDesc,
     index_ptr: &rtdt::Index, _index_td: &rtdt::TyDesc,
     elem_ptr: rtdt::AnyOwned<'_>, elem_td: &rtdt::TyDesc,
-    _out: &mut MaybeUninit<u8>, _out_td: &rtdt::TyDesc,
+    out: &mut MaybeUninit<u8>, _out_td: &rtdt::TyDesc,
 ) -> u8 {
     let index = *index_ptr;
     let list_ty = rtdt::TyDescRef::from_ref(list_td);
     let elem_ty = rtdt::TyDescRef::from_ref(elem_td);
 
-    let status = unsafe {
+    // The runtime takes the element either way.
+    unsafe {
         datalove_rti::call::dtlv_rti_list_insert_local(
             rt, rtdt::AnyMut::from_mut(list_ptr), list_ty.as_ref(), index.0, elem_ptr, elem_ty.as_ref(),
-        )
-    };
-    // The runtime has taken the element either way.
-    _out.write((status == datalove_rti::RtStatus::Ok) as u8);
-    OK
+            out.as_mut_ptr() as *mut bool,
+        ) as u8
+    }
 }
 
 #[no_mangle]
@@ -1067,11 +1065,11 @@ pub unsafe extern "C-unwind" fn dlr_std__list_swap(
 ) -> u8 {
     let i = *i_ptr;
     let j = *j_ptr;
-    let status = unsafe {
-        datalove_rti::call::dtlv_rti_list_swap_local(rt, rtdt::AnyMut::from_mut(list_ptr), list_td, i.0, j.0)
-    };
-    out.write((status == datalove_rti::RtStatus::Ok) as u8);
-    OK
+    unsafe {
+        datalove_rti::call::dtlv_rti_list_swap_local(
+            rt, rtdt::AnyMut::from_mut(list_ptr), list_td, i.0, j.0, out.as_mut_ptr() as *mut bool,
+        ) as u8
+    }
 }
 
 #[no_mangle]

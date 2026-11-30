@@ -243,9 +243,11 @@ pub unsafe fn table_get_element_ptr(
 
 /// Replace the element at (row, col), moving the new one in.
 ///
-/// Returns Error if row or col is out of bounds. The value is taken either
-/// way, as `list_set_impl` takes its element: one that does not land is
-/// destroyed.
+/// Writes to `in_bounds_out` whether `row` was in bounds. A column the table
+/// does not have is `Error`: the column comes from the table's type. The value
+/// is taken either way, as `list_set_impl` takes its element: one that does
+/// not land is destroyed.
+#[allow(clippy::too_many_arguments)]
 pub unsafe fn table_set_element(
     rt: &mut rt_local::RtLocal,
     table_mut: *mut u8,
@@ -254,14 +256,20 @@ pub unsafe fn table_set_element(
     col: u32,
     value_in: *mut u8,
     value_tydesc: &rtdt::TyDesc,
+    in_bounds_out: *mut bool,
 ) -> RtStatus {
     unsafe {
         let table = &*(table_mut as *const rtdt::Table);
         let column_tydescs = collect_column_tydescs(tydesc);
 
-        if row >= table.len.0 || col as usize >= column_tydescs.len() {
+        if col as usize >= column_tydescs.len() {
             let _ = crate::c::impls::destroy::any_destroy_local(rt, value_in, value_tydesc);
             return RtStatus::Error;
+        }
+        let in_bounds = row < table.len.0;
+        *in_bounds_out = in_bounds;
+        if !in_bounds {
+            return crate::c::impls::destroy::any_destroy_local(rt, value_in, value_tydesc);
         }
 
         let dst = element_ptr_mut(

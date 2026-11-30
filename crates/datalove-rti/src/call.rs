@@ -206,8 +206,8 @@ pub unsafe fn dtlv_rti_int_neg(rt: LocalRtHandle, a_in: rtdt::AnyRef<'_>, a_tyde
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_int_div_checked(rt: LocalRtHandle, a_in: rtdt::AnyRef<'_>, a_tydesc: &rtdt::TyDesc, b_in: rtdt::AnyRef<'_>, b_tydesc: &rtdt::TyDesc, result_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc) -> RtStatus {
-    unsafe { (crate::table(rt).dtlv_rti_int_div_checked)(rt, a_in, a_tydesc, b_in, b_tydesc, result_out, result_tydesc) }
+pub unsafe fn dtlv_rti_int_div_checked(rt: LocalRtHandle, a_in: rtdt::AnyRef<'_>, a_tydesc: &rtdt::TyDesc, b_in: rtdt::AnyRef<'_>, b_tydesc: &rtdt::TyDesc, result_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc, overflow_out: *mut bool) -> RtStatus {
+    unsafe { (crate::table(rt).dtlv_rti_int_div_checked)(rt, a_in, a_tydesc, b_in, b_tydesc, result_out, result_tydesc, overflow_out) }
 }
 
 /// Calls [`RtiTable::dtlv_rti_int_add_assign`](crate::table::RtiTable::dtlv_rti_int_add_assign).
@@ -250,8 +250,8 @@ pub unsafe fn dtlv_rti_int_mul_assign(rt: LocalRtHandle, a_mut: rtdt::AnyMut<'_>
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_int_div_assign_checked(rt: LocalRtHandle, a_mut: rtdt::AnyMut<'_>, a_tydesc: &rtdt::TyDesc, b_in: rtdt::AnyRef<'_>, b_tydesc: &rtdt::TyDesc) -> RtStatus {
-    unsafe { (crate::table(rt).dtlv_rti_int_div_assign_checked)(rt, a_mut, a_tydesc, b_in, b_tydesc) }
+pub unsafe fn dtlv_rti_int_div_assign_checked(rt: LocalRtHandle, a_mut: rtdt::AnyMut<'_>, a_tydesc: &rtdt::TyDesc, b_in: rtdt::AnyRef<'_>, b_tydesc: &rtdt::TyDesc, overflow_out: *mut bool) -> RtStatus {
+    unsafe { (crate::table(rt).dtlv_rti_int_div_assign_checked)(rt, a_mut, a_tydesc, b_in, b_tydesc, overflow_out) }
 }
 
 /// Calls [`RtiTable::dtlv_rti_int_from_fixed`](crate::table::RtiTable::dtlv_rti_int_from_fixed).
@@ -635,8 +635,8 @@ pub unsafe fn dtlv_rti_btreemap_get_value_ref_local(rt: LocalRtHandle, btreemap_
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_btreemap_set_value_local(rt: LocalRtHandle, btreemap_value_mut: rtdt::AnyMut<'_>, btreemap_tydesc: &rtdt::TyDesc, key_ref: rtdt::AnyRef<'_>, key_tydesc: &rtdt::TyDesc, value_in: rtdt::AnyOwned<'_>, value_tydesc: &rtdt::TyDesc) -> RtStatus {
-    unsafe { (crate::table(rt).dtlv_rti_btreemap_set_value_local)(rt, btreemap_value_mut, btreemap_tydesc, key_ref, key_tydesc, value_in, value_tydesc) }
+pub unsafe fn dtlv_rti_btreemap_set_value_local(rt: LocalRtHandle, btreemap_value_mut: rtdt::AnyMut<'_>, btreemap_tydesc: &rtdt::TyDesc, key_ref: rtdt::AnyRef<'_>, key_tydesc: &rtdt::TyDesc, value_in: rtdt::AnyOwned<'_>, value_tydesc: &rtdt::TyDesc, found_out: *mut bool) -> RtStatus {
+    unsafe { (crate::table(rt).dtlv_rti_btreemap_set_value_local)(rt, btreemap_value_mut, btreemap_tydesc, key_ref, key_tydesc, value_in, value_tydesc, found_out) }
 }
 
 /// Calls [`RtiTable::dtlv_rti_btreeset_create_local`](crate::table::RtiTable::dtlv_rti_btreeset_create_local).
@@ -811,8 +811,8 @@ pub unsafe fn dtlv_rti_list_get_local(rt: LocalRtHandle, list_value_ref: rtdt::A
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_list_set_local(rt: LocalRtHandle, list_value_mut: rtdt::AnyMut<'_>, list_tydesc: &rtdt::TyDesc, index: rtdt::IndexRepr, element_in: rtdt::AnyOwned<'_>, element_tydesc: &rtdt::TyDesc) -> RtStatus {
-    unsafe { (crate::table(rt).dtlv_rti_list_set_local)(rt, list_value_mut, list_tydesc, index, element_in, element_tydesc) }
+pub unsafe fn dtlv_rti_list_set_local(rt: LocalRtHandle, list_value_mut: rtdt::AnyMut<'_>, list_tydesc: &rtdt::TyDesc, index: rtdt::IndexRepr, element_in: rtdt::AnyOwned<'_>, element_tydesc: &rtdt::TyDesc, in_bounds_out: *mut bool) -> RtStatus {
+    unsafe { (crate::table(rt).dtlv_rti_list_set_local)(rt, list_value_mut, list_tydesc, index, element_in, element_tydesc, in_bounds_out) }
 }
 
 /// Calls [`RtiTable::dtlv_rti_list_push_local`](crate::table::RtiTable::dtlv_rti_list_push_local).
@@ -844,8 +844,8 @@ pub unsafe fn dtlv_rti_list_pop_local(rt: LocalRtHandle, list_value_mut: rtdt::A
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_list_insert_local(rt: LocalRtHandle, list_value_mut: rtdt::AnyMut<'_>, list_tydesc: &rtdt::TyDesc, index: rtdt::IndexRepr, element_in: rtdt::AnyOwned<'_>, element_tydesc: &rtdt::TyDesc) -> RtStatus {
-    unsafe { (crate::table(rt).dtlv_rti_list_insert_local)(rt, list_value_mut, list_tydesc, index, element_in, element_tydesc) }
+pub unsafe fn dtlv_rti_list_insert_local(rt: LocalRtHandle, list_value_mut: rtdt::AnyMut<'_>, list_tydesc: &rtdt::TyDesc, index: rtdt::IndexRepr, element_in: rtdt::AnyOwned<'_>, element_tydesc: &rtdt::TyDesc, in_bounds_out: *mut bool) -> RtStatus {
+    unsafe { (crate::table(rt).dtlv_rti_list_insert_local)(rt, list_value_mut, list_tydesc, index, element_in, element_tydesc, in_bounds_out) }
 }
 
 /// Calls [`RtiTable::dtlv_rti_list_remove_local`](crate::table::RtiTable::dtlv_rti_list_remove_local).
@@ -866,8 +866,8 @@ pub unsafe fn dtlv_rti_list_remove_local(rt: LocalRtHandle, list_value_mut: rtdt
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_list_swap_local(rt: LocalRtHandle, list_value_mut: rtdt::AnyMut<'_>, list_tydesc: &rtdt::TyDesc, i: rtdt::IndexRepr, j: rtdt::IndexRepr) -> RtStatus {
-    unsafe { (crate::table(rt).dtlv_rti_list_swap_local)(rt, list_value_mut, list_tydesc, i, j) }
+pub unsafe fn dtlv_rti_list_swap_local(rt: LocalRtHandle, list_value_mut: rtdt::AnyMut<'_>, list_tydesc: &rtdt::TyDesc, i: rtdt::IndexRepr, j: rtdt::IndexRepr, in_bounds_out: *mut bool) -> RtStatus {
+    unsafe { (crate::table(rt).dtlv_rti_list_swap_local)(rt, list_value_mut, list_tydesc, i, j, in_bounds_out) }
 }
 
 /// Calls [`RtiTable::dtlv_rti_list_reserve_local`](crate::table::RtiTable::dtlv_rti_list_reserve_local).
@@ -943,8 +943,8 @@ pub unsafe fn dtlv_rti_tensor_destroy_local(rt: LocalRtHandle, tensor_value_in: 
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_tensor_get_local(rt: LocalRtHandle, tensor_value_ref: rtdt::AnyRef<'_>, tensor_tydesc: &rtdt::TyDesc, indices_ptr: *const rtdt::IndexRepr, element_value_out: rtdt::AnyOut<'_>, element_tydesc: &rtdt::TyDesc) -> RtStatus {
-    unsafe { (crate::table(rt).dtlv_rti_tensor_get_local)(rt, tensor_value_ref, tensor_tydesc, indices_ptr, element_value_out, element_tydesc) }
+pub unsafe fn dtlv_rti_tensor_get_local(rt: LocalRtHandle, tensor_value_ref: rtdt::AnyRef<'_>, tensor_tydesc: &rtdt::TyDesc, indices_ptr: *const rtdt::IndexRepr, option_value_out: rtdt::AnyOut<'_>, option_tydesc: &rtdt::TyDesc) -> RtStatus {
+    unsafe { (crate::table(rt).dtlv_rti_tensor_get_local)(rt, tensor_value_ref, tensor_tydesc, indices_ptr, option_value_out, option_tydesc) }
 }
 
 /// Calls [`RtiTable::dtlv_rti_tensor_set_local`](crate::table::RtiTable::dtlv_rti_tensor_set_local).
@@ -954,8 +954,8 @@ pub unsafe fn dtlv_rti_tensor_get_local(rt: LocalRtHandle, tensor_value_ref: rtd
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_tensor_set_local(rt: LocalRtHandle, tensor_value_mut: rtdt::AnyMut<'_>, tensor_tydesc: &rtdt::TyDesc, indices_ptr: *const rtdt::IndexRepr, element_in: rtdt::AnyOwned<'_>, element_tydesc: &rtdt::TyDesc) -> RtStatus {
-    unsafe { (crate::table(rt).dtlv_rti_tensor_set_local)(rt, tensor_value_mut, tensor_tydesc, indices_ptr, element_in, element_tydesc) }
+pub unsafe fn dtlv_rti_tensor_set_local(rt: LocalRtHandle, tensor_value_mut: rtdt::AnyMut<'_>, tensor_tydesc: &rtdt::TyDesc, indices_ptr: *const rtdt::IndexRepr, element_in: rtdt::AnyOwned<'_>, element_tydesc: &rtdt::TyDesc, in_bounds_out: *mut bool) -> RtStatus {
+    unsafe { (crate::table(rt).dtlv_rti_tensor_set_local)(rt, tensor_value_mut, tensor_tydesc, indices_ptr, element_in, element_tydesc, in_bounds_out) }
 }
 
 /// Calls [`RtiTable::dtlv_rti_tensor_transpose_local`](crate::table::RtiTable::dtlv_rti_tensor_transpose_local).
@@ -1075,8 +1075,8 @@ pub unsafe fn dtlv_rti_table_get_local(rt: LocalRtHandle, table_ref: rtdt::AnyRe
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_table_set_local(rt: LocalRtHandle, table_mut: rtdt::AnyMut<'_>, table_tydesc: &rtdt::TyDesc, row: rtdt::IndexRepr, col: u32, value_in: rtdt::AnyOwned<'_>, value_tydesc: &rtdt::TyDesc) -> RtStatus {
-    unsafe { (crate::table(rt).dtlv_rti_table_set_local)(rt, table_mut, table_tydesc, row, col, value_in, value_tydesc) }
+pub unsafe fn dtlv_rti_table_set_local(rt: LocalRtHandle, table_mut: rtdt::AnyMut<'_>, table_tydesc: &rtdt::TyDesc, row: rtdt::IndexRepr, col: u32, value_in: rtdt::AnyOwned<'_>, value_tydesc: &rtdt::TyDesc, in_bounds_out: *mut bool) -> RtStatus {
+    unsafe { (crate::table(rt).dtlv_rti_table_set_local)(rt, table_mut, table_tydesc, row, col, value_in, value_tydesc, in_bounds_out) }
 }
 
 /// Calls [`RtiTable::dtlv_rti_table_clear_local`](crate::table::RtiTable::dtlv_rti_table_clear_local).

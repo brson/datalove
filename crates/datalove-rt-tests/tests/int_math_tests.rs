@@ -29,6 +29,25 @@ unsafe fn cleanup_value(rt: &Runtime, ptr: *const u8, tydesc: *const datalove_rt
     }
 }
 
+/// Divide through `dtlv_rti_int_div_checked` by a divisor that is not zero.
+unsafe fn div_nonzero(
+    rt: *mut u8,
+    a: *const u8,
+    a_td: *const datalove_rtdt::TyDesc,
+    b: *const u8,
+    b_td: *const datalove_rtdt::TyDesc,
+    out: *mut u8,
+    out_td: *const datalove_rtdt::TyDesc,
+) -> RtStatus {
+    let mut overflow = true;
+    let status = unsafe {
+        datalove_rt::c::dtlv_rti_int_div_checked(
+            rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td, &mut overflow)
+    };
+    assert!(!overflow, "the divisor is not zero");
+    status
+}
+
 /// Helper to instantiate an int value from a datalit expression.
 fn instantiate_int<'db>(
     db: &'db Database,
@@ -510,7 +529,7 @@ fn test_int_div_exact() -> AnyResult<()> {
             &db, &rt, &mut tydesc_table,
             ": int / 42", ": int / 6", ": int / 7",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -529,7 +548,7 @@ fn test_int_div_truncate() -> AnyResult<()> {
             &db, &rt, &mut tydesc_table,
             ": int / 43", ": int / 6", ": int / 7",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -548,7 +567,7 @@ fn test_int_div_negative_dividend() -> AnyResult<()> {
             &db, &rt, &mut tydesc_table,
             ": int / -42", ": int / 6", ": int / -7",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -567,7 +586,7 @@ fn test_int_div_negative_divisor() -> AnyResult<()> {
             &db, &rt, &mut tydesc_table,
             ": int / 42", ": int / -6", ": int / -7",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -586,7 +605,7 @@ fn test_int_div_both_negative() -> AnyResult<()> {
             &db, &rt, &mut tydesc_table,
             ": int / -42", ": int / -6", ": int / 7",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -607,18 +626,21 @@ fn test_int_div_by_zero() -> AnyResult<()> {
     };
     assert!(!result_ptr.is_null());
 
+    let mut overflow = false;
     let status = unsafe {
         datalove_rt::c::dtlv_rti_int_div_checked(
             rt.handle(),
             AnyRef::new(ptr_a), &*tydesc_a,
             AnyRef::new(ptr_b), &*tydesc_b,
             AnyOut::new(result_ptr), &*tydesc_a,
+            &mut overflow,
         )
     };
-    assert_eq!(status, RtStatus::Error, "Division by zero should return Error");
+    assert_eq!(status, RtStatus::Ok);
+    assert!(overflow, "division by zero should say so");
 
     unsafe {
-        // Free result buffer (no destroy needed since division failed).
+        // Free result buffer (no destroy needed: the quotient is a zero).
         datalove_rt::c::dtlv_rti_mem_free_local(rt.handle(), &*tydesc_a, 1, result_ptr);
         cleanup_value(&rt, ptr_a, tydesc_a);
         cleanup_value(&rt, ptr_b, tydesc_b);
@@ -638,7 +660,7 @@ fn test_int_div_large() -> AnyResult<()> {
             &db, &rt, &mut tydesc_table,
             ": int / 1000000000000", ": int / 1000000", ": int / 1000000",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -657,7 +679,7 @@ fn test_int_div_zero_dividend() -> AnyResult<()> {
             &db, &rt, &mut tydesc_table,
             ": int / 0", ": int / 42", ": int / 0",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -685,7 +707,7 @@ fn test_int_div_multi_limb_divisor() -> AnyResult<()> {
             ": int / 10000000000",
             ": int / 1000000000",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -707,7 +729,7 @@ fn test_int_div_multi_limb_exact() -> AnyResult<()> {
             ": int / 4294967297",
             ": int / 3",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -728,7 +750,7 @@ fn test_int_div_multi_limb_with_remainder() -> AnyResult<()> {
             ": int / 4294967297",
             ": int / 3",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -749,7 +771,7 @@ fn test_int_div_multi_limb_negative() -> AnyResult<()> {
             ": int / 4294967297",
             ": int / -3",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -770,7 +792,7 @@ fn test_int_div_dividend_smaller_than_divisor() -> AnyResult<()> {
             ": int / 4294967297",
             ": int / 0",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -800,7 +822,7 @@ fn test_int_div_multi_limb_no_shift() -> AnyResult<()> {
             ": int / 9223372036854775808",
             ": int / 2",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -1191,9 +1213,7 @@ mod proptests {
                 datalove_rt::c::dtlv_rti_mem_alloc_local(rt.handle(), &*tydesc_a, 1)
             };
             let status2 = unsafe {
-                datalove_rt::c::dtlv_rti_int_div_checked(
-                    rt.handle(), AnyRef::new(tmp_ptr), &*tydesc_a, AnyRef::new(ptr_b), &*tydesc_b, AnyOut::new(result_ptr), &*tydesc_a,
-                )
+                div_nonzero(rt.handle(), tmp_ptr, tydesc_a, ptr_b, tydesc_b, result_ptr, tydesc_a)
             };
             prop_assert_eq!(status2, RtStatus::Ok);
 
@@ -1238,7 +1258,7 @@ fn test_int_div_knuth_refinement_three_limb_check() -> AnyResult<()> {
             ": int / 9223372041149743103",
             ": int / 4294967294",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -1262,7 +1282,7 @@ fn test_int_div_knuth_refinement_overflow_check() -> AnyResult<()> {
             ": int / 9223372036854775807",
             ": int / 4294967296",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -1287,7 +1307,7 @@ fn test_int_div_knuth_add_back() -> AnyResult<()> {
             ": int / 9223372041149743103",
             ": int / 4294967294",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -1310,7 +1330,7 @@ fn test_int_div_knuth_multiple_refinements() -> AnyResult<()> {
             ": int / 13835058055282163712",
             ": int / 5726623061",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -1334,7 +1354,7 @@ fn test_int_div_knuth_borrow_propagation() -> AnyResult<()> {
             ": int / 9223372041149743104",
             ": int / 18446744065119617027",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -1360,7 +1380,7 @@ fn test_int_div_knuth_refinement_break() -> AnyResult<()> {
             ": int / 9223372045444710399",
             ": int / 4294967294",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -1654,7 +1674,7 @@ fn test_int_div_wide_partial_product() -> AnyResult<()> {
             ": int / 1185984975656608777",
             ": int / 70289831572452108813",
             |rt, a, a_td, b, b_td, out, out_td| {
-                datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                div_nonzero(rt, a, a_td, b, b_td, out, out_td)
             },
         )?;
     }
@@ -1696,7 +1716,7 @@ fn test_int_div_matches_u128() -> AnyResult<()> {
                 &format!(": int / {divisor}"),
                 &format!(": int / {expected}"),
                 |rt, a, a_td, b, b_td, out, out_td| {
-                    datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                    div_nonzero(rt, a, a_td, b, b_td, out, out_td)
                 },
             ).with_context(|| format!("{dividend} / {divisor}"))?;
         }
@@ -1736,7 +1756,7 @@ proptest! {
                 &format!(": int / {divisor}"),
                 &format!(": int / {expected}"),
                 |rt, a, a_td, b, b_td, out, out_td| {
-                    datalove_rt::c::dtlv_rti_int_div_checked(rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td)
+                    div_nonzero(rt, a, a_td, b, b_td, out, out_td)
                 },
             ).expect("division matches");
         }
@@ -1803,14 +1823,18 @@ fn test_int_results_too_large() -> AnyResult<()> {
 // In-Place Update Tests
 // ============================================================================
 
-type BinaryIntOp = unsafe extern "C-unwind" fn(
-    *mut u8, AnyRef<'_>, &datalove_rtdt::TyDesc, AnyRef<'_>, &datalove_rtdt::TyDesc,
-    AnyOut<'_>, &datalove_rtdt::TyDesc,
-) -> RtStatus;
+/// A binary operator on two ints, writing its result, and saying whether it
+/// had one: division by zero has none.
+type BinaryIntOp = fn(*mut u8, *const u8, *const u8, *mut u8, &datalove_rtdt::TyDesc) -> bool;
 
-type AssignIntOp = unsafe extern "C-unwind" fn(
-    *mut u8, AnyMut<'_>, &datalove_rtdt::TyDesc, AnyRef<'_>, &datalove_rtdt::TyDesc,
-) -> RtStatus;
+/// The same operator updating a place, and saying whether it did.
+type AssignIntOp = fn(*mut u8, *mut u8, *const u8, &datalove_rtdt::TyDesc) -> bool;
+
+/// An operator that cannot fail did not.
+fn landed(status: RtStatus) -> bool {
+    assert_eq!(status, RtStatus::Ok);
+    true
+}
 
 /// Values around the edges of a limb, either sign, and several limbs long.
 ///
@@ -1882,10 +1906,31 @@ fn test_int_assign_agrees_with_binary_ops() -> AnyResult<()> {
     let rt = Runtime::new();
     let mut tydesc_table = TyDescTable::new(&db);
 
-    let add: (BinaryIntOp, AssignIntOp) = (datalove_rt::c::dtlv_rti_int_add, datalove_rt::c::dtlv_rti_int_add_assign);
-    let sub: (BinaryIntOp, AssignIntOp) = (datalove_rt::c::dtlv_rti_int_sub, datalove_rt::c::dtlv_rti_int_sub_assign);
-    let mul: (BinaryIntOp, AssignIntOp) = (datalove_rt::c::dtlv_rti_int_mul, datalove_rt::c::dtlv_rti_int_mul_assign);
-    let div: (BinaryIntOp, AssignIntOp) = (datalove_rt::c::dtlv_rti_int_div_checked, datalove_rt::c::dtlv_rti_int_div_assign_checked);
+    use datalove_rt::c::*;
+    let add: (BinaryIntOp, AssignIntOp) = (
+        |rt, a, b, out, td| landed(unsafe { dtlv_rti_int_add(rt, AnyRef::new(a), td, AnyRef::new(b), td, AnyOut::new(out), td) }),
+        |rt, a, b, td| landed(unsafe { dtlv_rti_int_add_assign(rt, AnyMut::new(a), td, AnyRef::new(b), td) }),
+    );
+    let sub: (BinaryIntOp, AssignIntOp) = (
+        |rt, a, b, out, td| landed(unsafe { dtlv_rti_int_sub(rt, AnyRef::new(a), td, AnyRef::new(b), td, AnyOut::new(out), td) }),
+        |rt, a, b, td| landed(unsafe { dtlv_rti_int_sub_assign(rt, AnyMut::new(a), td, AnyRef::new(b), td) }),
+    );
+    let mul: (BinaryIntOp, AssignIntOp) = (
+        |rt, a, b, out, td| landed(unsafe { dtlv_rti_int_mul(rt, AnyRef::new(a), td, AnyRef::new(b), td, AnyOut::new(out), td) }),
+        |rt, a, b, td| landed(unsafe { dtlv_rti_int_mul_assign(rt, AnyMut::new(a), td, AnyRef::new(b), td) }),
+    );
+    let div: (BinaryIntOp, AssignIntOp) = (
+        |rt, a, b, out, td| {
+            let mut overflow = false;
+            landed(unsafe { dtlv_rti_int_div_checked(rt, AnyRef::new(a), td, AnyRef::new(b), td, AnyOut::new(out), td, &mut overflow) });
+            !overflow
+        },
+        |rt, a, b, td| {
+            let mut overflow = false;
+            landed(unsafe { dtlv_rti_int_div_assign_checked(rt, AnyMut::new(a), td, AnyRef::new(b), td, &mut overflow) });
+            !overflow
+        },
+    );
     let run = [add, add, sub, sub, sub, add, mul, add, sub, div, sub, sub, add];
 
     let (values, tydesc) = assign_values(&db, &rt, &mut tydesc_table)?;
@@ -1896,10 +1941,10 @@ fn test_int_assign_agrees_with_binary_ops() -> AnyResult<()> {
             for (step, (binary, assign)) in run.iter().enumerate() {
                 unsafe {
                     let next = datalove_rt::c::dtlv_rti_mem_alloc_local(rt.handle(), &*tydesc, 1);
-                    let binary_status = binary(rt.handle(), AnyRef::new(expected), &*tydesc, AnyRef::new(b), &*tydesc, AnyOut::new(next), &*tydesc);
-                    let assign_status = assign(rt.handle(), AnyMut::new(place as *mut u8), &*tydesc, AnyRef::new(b), &*tydesc);
-                    assert_eq!(binary_status, assign_status, "{a_expr} and {b_expr}, step {step}");
-                    if binary_status == RtStatus::Ok {
+                    let binary_landed = binary(rt.handle(), expected, b, next, &*tydesc);
+                    let assign_landed = assign(rt.handle(), place as *mut u8, b, &*tydesc);
+                    assert_eq!(binary_landed, assign_landed, "{a_expr} and {b_expr}, step {step}");
+                    if binary_landed {
                         cleanup_value(&rt, expected, tydesc);
                         expected = next;
                     } else {

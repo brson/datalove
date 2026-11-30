@@ -1008,6 +1008,7 @@ fn test_list_insert_at_start() -> AnyResult<()> {
 
     // Insert 5 at index 0.
     let mut value = 5u32;
+    let mut in_bounds = false;
     let status = unsafe {
         datalove_rt::c::dtlv_rti_list_insert_local(
             rt,
@@ -1016,9 +1017,11 @@ fn test_list_insert_at_start() -> AnyResult<()> {
             0,
             rtdt::AnyOwned::new(&mut value as *mut u32 as *mut u8),
             &*element_tydesc,
+            &mut in_bounds,
         )
     };
     assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    assert!(in_bounds);
     assert_eq!(list.size, rtdt::Index(4));
 
     // Verify list is now [5, 10, 20, 30].
@@ -2041,6 +2044,7 @@ fn test_list_insert_at_start_string() -> AnyResult<()> {
 
     unsafe {
         let mut string_val = create_runtime_string(rt, "first", element_tydesc);
+        let mut in_bounds = false;
         let status = datalove_rt::c::dtlv_rti_list_insert_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
@@ -2048,8 +2052,10 @@ fn test_list_insert_at_start_string() -> AnyResult<()> {
             0,
             rtdt::AnyOwned::new(&mut string_val as *mut rtdt::String as *mut u8),
             &*element_tydesc,
+            &mut in_bounds,
         );
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+        assert!(in_bounds);
     }
 
     assert_eq!(list.size, rtdt::Index(4));
@@ -2202,6 +2208,7 @@ fn test_list_set_valid() -> AnyResult<()> {
 
     // Set index 1 to 999.
     let mut new_value = 999u32;
+    let mut in_bounds = false;
     let status = unsafe {
         datalove_rt::c::dtlv_rti_list_set_local(
             rt,
@@ -2210,9 +2217,11 @@ fn test_list_set_valid() -> AnyResult<()> {
             1,
             rtdt::AnyOwned::new(&mut new_value as *mut u32 as *mut u8),
             &*element_tydesc,
+            &mut in_bounds,
         )
     };
     assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    assert!(in_bounds);
 
     // Verify list is [10, 999, 30].
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
@@ -2298,6 +2307,7 @@ fn test_list_set_out_of_bounds() -> AnyResult<()> {
 
     // Try to set at index 5 (out of bounds).
     let mut new_value = 999u32;
+    let mut in_bounds = false;
     let status = unsafe {
         datalove_rt::c::dtlv_rti_list_set_local(
             rt,
@@ -2306,9 +2316,11 @@ fn test_list_set_out_of_bounds() -> AnyResult<()> {
             5,
             rtdt::AnyOwned::new(&mut new_value as *mut u32 as *mut u8),
             &*element_tydesc,
+            &mut in_bounds,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Error);
+    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    assert!(!in_bounds);
 
     let status = unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
@@ -2368,6 +2380,7 @@ fn test_list_set_string() -> AnyResult<()> {
     // Set index 1 to "REPLACED".
     unsafe {
         let mut new_string = create_runtime_string(rt, "REPLACED", element_tydesc);
+        let mut in_bounds = false;
         let status = datalove_rt::c::dtlv_rti_list_set_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
@@ -2375,8 +2388,10 @@ fn test_list_set_string() -> AnyResult<()> {
             1,
             rtdt::AnyOwned::new(&mut new_string as *mut rtdt::String as *mut u8),
             &*element_tydesc,
+            &mut in_bounds,
         );
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+        assert!(in_bounds);
     }
 
     assert_eq!(list.size, rtdt::Index(3));
@@ -2896,6 +2911,7 @@ fn test_list_insert_at_end() -> AnyResult<()> {
 
     // Insert 30 at end (index == size).
     let mut value = 30u32;
+    let mut in_bounds = false;
     let status = unsafe {
         datalove_rt::c::dtlv_rti_list_insert_local(
             rt,
@@ -2904,9 +2920,11 @@ fn test_list_insert_at_end() -> AnyResult<()> {
             2, // index == size
             rtdt::AnyOwned::new(&mut value as *mut u32 as *mut u8),
             &*element_tydesc,
+            &mut in_bounds,
         )
     };
     assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    assert!(in_bounds);
 
     assert_eq!(list.size, rtdt::Index(3));
 
@@ -2991,6 +3009,7 @@ fn test_list_insert_beyond_end() -> AnyResult<()> {
 
     // Try to insert at index 5 (beyond end).
     let mut value = 999u32;
+    let mut in_bounds = false;
     let status = unsafe {
         datalove_rt::c::dtlv_rti_list_insert_local(
             rt,
@@ -2999,9 +3018,11 @@ fn test_list_insert_beyond_end() -> AnyResult<()> {
             5,
             rtdt::AnyOwned::new(&mut value as *mut u32 as *mut u8),
             &*element_tydesc,
+            &mut in_bounds,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Error);
+    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    assert!(!in_bounds);
 
     // Size should be unchanged.
     assert_eq!(list.size, rtdt::Index(2));
@@ -3353,15 +3374,23 @@ fn test_list_swap() -> AnyResult<()> {
         unsafe { std::slice::from_raw_parts(list.data as *const u32, list.size.as_usize()).to_vec() }
     };
 
-    let swap = |i, j| unsafe { datalove_rt::c::dtlv_rti_list_swap_local(rt, rtdt::AnyMut::new(list_ptr), &*list_tydesc, i, j) };
-    assert_eq!(swap(1, 3), datalove_rt::c::RtStatus::Ok);
+    // Whether both indices were in bounds.
+    let swap = |i, j| {
+        let mut in_bounds = false;
+        let status = unsafe {
+            datalove_rt::c::dtlv_rti_list_swap_local(rt, rtdt::AnyMut::new(list_ptr), &*list_tydesc, i, j, &mut in_bounds)
+        };
+        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+        in_bounds
+    };
+    assert!(swap(1, 3));
     assert_eq!(elements(&list), vec![0, 30, 20, 10, 40]);
-    assert_eq!(swap(4, 0), datalove_rt::c::RtStatus::Ok);
+    assert!(swap(4, 0));
     assert_eq!(elements(&list), vec![40, 30, 20, 10, 0]);
-    assert_eq!(swap(2, 2), datalove_rt::c::RtStatus::Ok);
+    assert!(swap(2, 2));
     assert_eq!(elements(&list), vec![40, 30, 20, 10, 0]);
-    assert_eq!(swap(0, 5), datalove_rt::c::RtStatus::Error);
-    assert_eq!(swap(5, 5), datalove_rt::c::RtStatus::Error);
+    assert!(!swap(0, 5));
+    assert!(!swap(5, 5));
     assert_eq!(elements(&list), vec![40, 30, 20, 10, 0]);
 
     let status = unsafe { datalove_rt::c::dtlv_rti_list_destroy_local(rt, rtdt::AnyOwned::new(list_ptr), &*list_tydesc) };

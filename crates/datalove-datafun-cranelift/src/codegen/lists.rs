@@ -1,7 +1,7 @@
 //! List indexing instruction compilation.
 
 use rmx::prelude::*;
-use cranelift_codegen::ir::{self as cl_ir, BlockArg, InstBuilder, MemFlagsData};
+use cranelift_codegen::ir::{self as cl_ir, types as cl_types, BlockArg, InstBuilder, MemFlagsData};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::Module;
 
@@ -249,8 +249,26 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         Ok(())
     }
 
+    /// A byte on the stack for a runtime function to write a `bool` answer to,
+    /// and its address.
+    pub(super) fn bool_out_slot(builder: &mut FunctionBuilder) -> cl_ir::Value {
+        let slot = builder.create_sized_stack_slot(cl_ir::StackSlotData::new(
+            cl_ir::StackSlotKind::ExplicitSlot,
+            1,
+            types::align_shift(1),
+        ));
+        builder.ins().stack_addr(PTR_TYPE, slot, 0)
+    }
+
+    /// Read back the `bool` a runtime function wrote at `addr`.
+    pub(super) fn load_bool_out(builder: &mut FunctionBuilder, addr: cl_ir::Value) -> cl_ir::Value {
+        let byte = builder.ins().load(cl_types::I8, MemFlagsData::new(), addr, 0);
+        builder.ins().icmp_imm_s(cl_ir::condcodes::IntCC::NotEqual, byte, 0)
+    }
+
     /// Call one of the runtime's checked writes, `set`, with `args` between
-    /// the runtime handle and the value, and take `is_valid` from its status.
+    /// the runtime handle and the value, and take `is_valid` from what it
+    /// writes to its last argument.
     pub(super) fn compile_checked_set(
         &mut self,
         builder: &mut FunctionBuilder,
@@ -264,11 +282,10 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         })?;
         let value_ptr = self.get_operand_ptr(builder, value)?;
         let value_tydesc = self.operand_tydesc(builder, value)?;
+        let in_bounds_addr = Self::bool_out_slot(builder);
         let set_ref = self.module.declare_func_in_func(set, builder.func);
-        let call = builder.ins().call(set_ref, &[rt_handle, args[0], args[1], args[2], value_ptr, value_tydesc]);
-        let status = builder.inst_results(call)[0];
-        let ok = datalove_rt::c::RtStatus::Ok as i64;
-        let landed = builder.ins().icmp_imm_u(cl_ir::condcodes::IntCC::Equal, status, ok);
+        builder.ins().call(set_ref, &[rt_handle, args[0], args[1], args[2], value_ptr, value_tydesc, in_bounds_addr]);
+        let landed = Self::load_bool_out(builder, in_bounds_addr);
         self.values.insert(is_valid, landed);
         Ok(())
     }

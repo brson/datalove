@@ -1353,8 +1353,8 @@ pub unsafe fn btreemap_get_value_ref_impl(
 /// Set the value for an existing key in a map.
 ///
 /// Finds the key, destroys the old value, and stores the new value.
-/// Returns `Error` if the key is not found. The value is taken either way: one
-/// that does not land is destroyed.
+/// Writes to `found_out` whether the key was found. The value is taken either
+/// way: one that does not land is destroyed.
 pub unsafe fn btreemap_set_value_impl(
     rt: &mut RtLocal,
     btreemap_value_ref: *mut u8,
@@ -1363,6 +1363,7 @@ pub unsafe fn btreemap_set_value_impl(
     key_tydesc: rtdt::TyDescRef,
     value_in: *mut u8,
     value_tydesc: rtdt::TyDescRef,
+    found_out: *mut bool,
 ) -> RtStatus {
     unsafe {
         let ty = MapTy::of(btreemap_tydesc);
@@ -1371,11 +1372,12 @@ pub unsafe fn btreemap_set_value_impl(
         let map_ptr = btreemap_value_ref as *const Map;
         let root = (*map_ptr).root as *mut MapNode;
 
+        *found_out = false;
+
         // The key's descriptor is checked once here, where it used to be
         // checked at every comparison; a key of another type is in no map.
         if root.is_null() || !super::cmp::eq_tydesc(key_tydesc, ty.key) {
-            crate::c::impls::destroy::any_destroy_local(rt, value_in, value_tydesc.as_ref());
-            return RtStatus::Error;
+            return crate::c::impls::destroy::any_destroy_local(rt, value_in, value_tydesc.as_ref());
         }
 
         let leaf = find_leaf_for_key(root, key_ref, ty);
@@ -1404,11 +1406,11 @@ pub unsafe fn btreemap_set_value_impl(
                 value_size,
             );
 
+            *found_out = true;
             return RtStatus::Ok;
         }
 
-        crate::c::impls::destroy::any_destroy_local(rt, value_in, value_tydesc.as_ref());
-        RtStatus::Error
+        crate::c::impls::destroy::any_destroy_local(rt, value_in, value_tydesc.as_ref())
     }
 }
 

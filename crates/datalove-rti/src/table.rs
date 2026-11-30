@@ -24,7 +24,7 @@ pub const EXPORTED: usize = 123;
 /// runtime are checked against each other on. Anything that changes what a
 /// caller must pass changes this, order included: a field is reached by
 /// offset, so moving one breaks a caller as surely as changing its arguments.
-pub const TABLE_SHAPE: u64 = 0xcfbfefc2358ac3d2;
+pub const TABLE_SHAPE: u64 = 0xa908c08796a91072;
 
 /// Every function the runtime exports, by pointer.
 #[repr(C)]
@@ -46,11 +46,11 @@ pub struct RtiTable {
     pub dtlv_rti_int_sub: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_int_mul: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_int_neg: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
-    pub dtlv_rti_int_div_checked: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
+    pub dtlv_rti_int_div_checked: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyOut<'_>, &rtdt::TyDesc, *mut bool) -> RtStatus,
     pub dtlv_rti_int_add_assign: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_int_sub_assign: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_int_mul_assign: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc) -> RtStatus,
-    pub dtlv_rti_int_div_assign_checked: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc) -> RtStatus,
+    pub dtlv_rti_int_div_assign_checked: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc, *mut bool) -> RtStatus,
     pub dtlv_rti_int_from_fixed: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_int_from_limbs: unsafe extern "C-unwind" fn(LocalRtHandle, *const u32, u32, bool, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_any_destroy_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyOwned<'_>, &rtdt::TyDesc) -> RtStatus,
@@ -86,7 +86,7 @@ pub struct RtiTable {
     pub dtlv_rti_btreemap_clear_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_btreemap_contains_key_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc, *mut bool) -> RtStatus,
     pub dtlv_rti_btreemap_get_value_ref_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc, *mut *mut u8) -> RtStatus,
-    pub dtlv_rti_btreemap_set_value_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyOwned<'_>, &rtdt::TyDesc) -> RtStatus,
+    pub dtlv_rti_btreemap_set_value_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyOwned<'_>, &rtdt::TyDesc, *mut bool) -> RtStatus,
     pub dtlv_rti_btreeset_create_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_btreeset_destroy_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyOwned<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_btreeset_insert_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyOwned<'_>, &rtdt::TyDesc, rtdt::AnyOut<'_>) -> RtStatus,
@@ -102,12 +102,12 @@ pub struct RtiTable {
     pub dtlv_rti_list_clear_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_list_len_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::AnyOut<'_>) -> RtStatus,
     pub dtlv_rti_list_get_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::IndexRepr, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
-    pub dtlv_rti_list_set_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::IndexRepr, rtdt::AnyOwned<'_>, &rtdt::TyDesc) -> RtStatus,
+    pub dtlv_rti_list_set_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::IndexRepr, rtdt::AnyOwned<'_>, &rtdt::TyDesc, *mut bool) -> RtStatus,
     pub dtlv_rti_list_push_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyOwned<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_list_pop_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
-    pub dtlv_rti_list_insert_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::IndexRepr, rtdt::AnyOwned<'_>, &rtdt::TyDesc) -> RtStatus,
+    pub dtlv_rti_list_insert_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::IndexRepr, rtdt::AnyOwned<'_>, &rtdt::TyDesc, *mut bool) -> RtStatus,
     pub dtlv_rti_list_remove_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::IndexRepr, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
-    pub dtlv_rti_list_swap_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::IndexRepr, rtdt::IndexRepr) -> RtStatus,
+    pub dtlv_rti_list_swap_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::IndexRepr, rtdt::IndexRepr, *mut bool) -> RtStatus,
     pub dtlv_rti_list_reserve_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::IndexRepr) -> RtStatus,
     pub dtlv_rti_list_fill_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, rtdt::IndexRepr) -> RtStatus,
     pub dtlv_rti_list_shrink_to_fit_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc) -> RtStatus,
@@ -115,7 +115,7 @@ pub struct RtiTable {
     pub dtlv_rti_tensor_create_from_slice_local: unsafe extern "C-unwind" fn(LocalRtHandle, *const u8, rtdt::IndexRepr, &rtdt::TyDesc, rtdt::AnyOwned<'_>, &rtdt::TyDesc, u8, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_tensor_destroy_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyOwned<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_tensor_get_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, *const rtdt::IndexRepr, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
-    pub dtlv_rti_tensor_set_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, *const rtdt::IndexRepr, rtdt::AnyOwned<'_>, &rtdt::TyDesc) -> RtStatus,
+    pub dtlv_rti_tensor_set_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, *const rtdt::IndexRepr, rtdt::AnyOwned<'_>, &rtdt::TyDesc, *mut bool) -> RtStatus,
     pub dtlv_rti_tensor_transpose_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, *const u32, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_tensor_slice_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyOwned<'_>, &rtdt::TyDesc, *const rtdt::SliceRange, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_tensor_reshape_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyOwned<'_>, &rtdt::TyDesc, rtdt::AnyOwned<'_>, &rtdt::TyDesc, rtdt::AnyOut<'_>, &rtdt::TyDesc) -> RtStatus,
@@ -126,7 +126,7 @@ pub struct RtiTable {
     pub dtlv_rti_table_push_row_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::AnyRef<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_table_build_from_rows_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyOut<'_>, &rtdt::TyDesc, *mut u8, &rtdt::TyDesc, rtdt::IndexRepr) -> RtStatus,
     pub dtlv_rti_table_get_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc, rtdt::IndexRepr, u32) -> *const u8,
-    pub dtlv_rti_table_set_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::IndexRepr, u32, rtdt::AnyOwned<'_>, &rtdt::TyDesc) -> RtStatus,
+    pub dtlv_rti_table_set_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc, rtdt::IndexRepr, u32, rtdt::AnyOwned<'_>, &rtdt::TyDesc, *mut bool) -> RtStatus,
     pub dtlv_rti_table_clear_local: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyMut<'_>, &rtdt::TyDesc) -> RtStatus,
     pub dtlv_rti_table_len: unsafe extern "C-unwind" fn(LocalRtHandle, rtdt::AnyRef<'_>, &rtdt::TyDesc) -> rtdt::IndexRepr,
     pub dtlv_rti_abandon: unsafe extern "C-unwind" fn(LocalRtHandle, u8) -> RtStatus,

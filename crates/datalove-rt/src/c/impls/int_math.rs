@@ -767,15 +767,24 @@ pub(crate) unsafe fn int_mul_assign_impl(rt: &mut RtLocal, a_mut: *mut u8, b_in:
 }
 
 /// Divide `a` by `b`: a = a / b, leaving `a` as it was if `b` is zero.
-pub(crate) unsafe fn int_div_assign_checked_impl(rt: &mut RtLocal, a_mut: *mut u8, b_in: *const u8) -> RtStatus {
+///
+/// Writes to `overflow_out` whether `b` was zero.
+pub(crate) unsafe fn int_div_assign_checked_impl(
+    rt: &mut RtLocal,
+    a_mut: *mut u8,
+    b_in: *const u8,
+    overflow_out: *mut bool,
+) -> RtStatus {
     unsafe {
         let mut quotient = std::mem::MaybeUninit::<rtdt::Int>::uninit();
-        let status = int_div_checked_impl(rt, a_mut, b_in, quotient.as_mut_ptr() as *mut u8);
+        let status = int_div_checked_impl(rt, a_mut, b_in, quotient.as_mut_ptr() as *mut u8, overflow_out);
         if status != RtStatus::Ok {
-            // The quotient is a zero, holding nothing to free.
             return status;
         }
-        replace(rt, &mut *(a_mut as *mut rtdt::Int), quotient.assume_init());
+        // A zero divisor's quotient is a zero, holding nothing to free.
+        if !*overflow_out {
+            replace(rt, &mut *(a_mut as *mut rtdt::Int), quotient.assume_init());
+        }
     }
     RtStatus::Ok
 }
@@ -837,12 +846,14 @@ pub(crate) unsafe fn int_neg_impl(
 }
 
 /// Division of bigints: a / b.
-/// Returns RtStatus::Error if b is zero.
+///
+/// Writes to `overflow_out` whether `b` was zero.
 pub(crate) unsafe fn int_div_checked_impl(
     rt: &mut RtLocal,
     a_in: *const u8,
     b_in: *const u8,
     result_out: *mut u8,
+    overflow_out: *mut bool,
 ) -> RtStatus {
     unsafe {
         let a = &*(a_in as *const rtdt::Int);
@@ -858,11 +869,12 @@ pub(crate) unsafe fn int_div_checked_impl(
 
         // Check for division by zero. The result is still written, as zero, so
         // that a caller that goes on to drop it has a well formed Int to drop.
+        *overflow_out = b_abs_size == 0;
         if b_abs_size == 0 {
             result.data = std::ptr::null();
             result.size_and_sign = 0;
             result.capacity = rtdt::Index::ZERO;
-            return RtStatus::Error;
+            return RtStatus::Ok;
         }
 
         let b_limbs = std::slice::from_raw_parts(b.data, b_abs_size);

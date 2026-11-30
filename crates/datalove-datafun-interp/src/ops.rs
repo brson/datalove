@@ -800,8 +800,9 @@ impl IrInterpreter {
                 assert_eq!(op, BinOp::Div, "checked {:?} on an int place, which typecheck refuses", op);
                 let status = datalove_rt::c::dtlv_rti_int_div_assign_checked(
                     self.runtime.handle(), rtdt::AnyMut::new(place.ptr), &*place.tydesc, rtdt::AnyRef::new(rhs.ptr), &*rhs.tydesc,
+                    overflow_dest.ptr as *mut bool,
                 );
-                *(overflow_dest.ptr as *mut bool) = status != RtStatus::Ok;
+                assert_eq!(status, RtStatus::Ok, "int div_assign_checked failed");
                 return;
             }
             let mut scratch = 0u64;
@@ -840,9 +841,9 @@ impl IrInterpreter {
 
             let status = datalove_rt::c::dtlv_rti_int_div_checked(
                 rt_handle, rtdt::AnyRef::new(lhs.ptr), &*int_tydesc, rtdt::AnyRef::new(rhs.ptr), &*int_tydesc, rtdt::AnyOut::new(dest.ptr), &*int_tydesc,
+                overflow_dest.ptr as *mut bool,
             );
-
-            *(overflow_dest.ptr as *mut bool) = status != RtStatus::Ok;
+            assert_eq!(status, RtStatus::Ok, "int div_checked failed");
         }
     }
 

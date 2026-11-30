@@ -53,6 +53,35 @@ fn create_u32_tydesc(arena: &TyDescArena) -> *const rtdt::TyDesc {
     })
 }
 
+/// Create an Option<u32> type descriptor, its size and alignment computed.
+fn create_option_u32_tydesc(arena: &TyDescArena) -> *const rtdt::TyDesc {
+    let mut option_tydesc = rtdt::TyDesc {
+        type_tag: rtdt::TyTag::Option,
+        flags: 0,
+        size: 0,
+        align: 0,
+        type_info: rtdt::TyInfo {
+            option: rtdt::TyInfoOption { inner_tydesc: create_u32_tydesc(arena) },
+        },
+    };
+    let layout = rtdt::layout::compute_option_layout(rtdt::TyDescRef::from_ref(&option_tydesc));
+    option_tydesc.size = layout.size;
+    option_tydesc.align = layout.align;
+    arena.alloc(option_tydesc)
+}
+
+/// Read the Option<u32> that `tensor_get` wrote to `option`.
+unsafe fn read_option_u32(option: &[u64; 2], option_tydesc: *const rtdt::TyDesc) -> Option<u32> {
+    unsafe {
+        let layout = rtdt::layout::compute_option_layout(rtdt::TyDescRef::from_ptr(option_tydesc));
+        let base = option.as_ptr() as *const u8;
+        match *base == rtdt::OptionTag::Some as u8 {
+            true => Some(*(base.add(layout.payload_offset as usize) as *const u32)),
+            false => None,
+        }
+    }
+}
+
 /// Create a List<u32> type descriptor.
 fn create_list_u32_tydesc(arena: &TyDescArena) -> (*const rtdt::TyDesc, *const rtdt::TyDesc) {
     let element_tydesc = create_u32_tydesc(arena);
@@ -627,7 +656,8 @@ fn test_tensor_get_1d() -> AnyResult<()> {
     // Get each element and verify.
     for i in 0..5 {
         let indices = [i];
-        let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+        let option_tydesc = create_option_u32_tydesc(&arena);
+        let mut element_option = [0u64; 2];
 
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_get_local(
@@ -635,13 +665,13 @@ fn test_tensor_get_1d() -> AnyResult<()> {
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
-                rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-                &*element_tydesc,
+                rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+                &*option_tydesc,
             )
         };
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-        let mut value = unsafe { element_value.assume_init() };
+        let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
         assert_eq!(value, slice_data[i as usize]);
 
         // Destroy the cloned element.
@@ -724,7 +754,8 @@ fn test_tensor_get_2d() -> AnyResult<()> {
     ];
 
     for (indices, expected) in test_cases {
-        let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+        let option_tydesc = create_option_u32_tydesc(&arena);
+        let mut element_option = [0u64; 2];
 
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_get_local(
@@ -732,13 +763,13 @@ fn test_tensor_get_2d() -> AnyResult<()> {
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
-                rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-                &*element_tydesc,
+                rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+                &*option_tydesc,
             )
         };
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-        let mut value = unsafe { element_value.assume_init() };
+        let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
         assert_eq!(value, expected);
 
         // Destroy the cloned element.
@@ -820,7 +851,8 @@ fn test_tensor_get_3d() -> AnyResult<()> {
     ];
 
     for (indices, expected) in test_cases {
-        let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+        let option_tydesc = create_option_u32_tydesc(&arena);
+        let mut element_option = [0u64; 2];
 
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_get_local(
@@ -828,13 +860,13 @@ fn test_tensor_get_3d() -> AnyResult<()> {
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
-                rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-                &*element_tydesc,
+                rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+                &*option_tydesc,
             )
         };
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-        let mut value = unsafe { element_value.assume_init() };
+        let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
         assert_eq!(value, expected);
 
         // Destroy the cloned element.
@@ -912,7 +944,8 @@ fn test_tensor_get_out_of_bounds() -> AnyResult<()> {
     ];
 
     for indices in invalid_indices {
-        let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+        let option_tydesc = create_option_u32_tydesc(&arena);
+        let mut element_option = [0u64; 2];
 
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_get_local(
@@ -920,11 +953,12 @@ fn test_tensor_get_out_of_bounds() -> AnyResult<()> {
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
-                rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-                &*element_tydesc,
+                rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+                &*option_tydesc,
             )
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Error);
+        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+        assert_eq!(unsafe { read_option_u32(&element_option, option_tydesc) }, None);
     }
 
     // Destroy tensor.
@@ -1003,7 +1037,8 @@ fn test_tensor_get_col_major() -> AnyResult<()> {
     ];
 
     for (indices, expected) in test_cases {
-        let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+        let option_tydesc = create_option_u32_tydesc(&arena);
+        let mut element_option = [0u64; 2];
 
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_get_local(
@@ -1011,13 +1046,13 @@ fn test_tensor_get_col_major() -> AnyResult<()> {
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
-                rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-                &*element_tydesc,
+                rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+                &*option_tydesc,
             )
         };
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-        let mut value = unsafe { element_value.assume_init() };
+        let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
         assert_eq!(value, expected);
 
         // Destroy the cloned element.
@@ -1096,6 +1131,7 @@ fn test_tensor_set_1d() -> AnyResult<()> {
         let indices = [i];
         let new_value = 100 + i as u32 * 10;
 
+        let mut in_bounds = false;
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_set_local(
                 rt,
@@ -1104,15 +1140,18 @@ fn test_tensor_set_1d() -> AnyResult<()> {
                 indices.as_ptr(),
                 rtdt::AnyOwned::new(&mut { new_value } as *mut u32 as *mut u8),
                 &*element_tydesc,
+                &mut in_bounds,
             )
         };
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+        assert!(in_bounds);
     }
 
     // Verify all elements were updated.
     for i in 0..5 {
         let indices = [i];
-        let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+        let option_tydesc = create_option_u32_tydesc(&arena);
+        let mut element_option = [0u64; 2];
 
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_get_local(
@@ -1120,13 +1159,13 @@ fn test_tensor_set_1d() -> AnyResult<()> {
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
-                rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-                &*element_tydesc,
+                rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+                &*option_tydesc,
             )
         };
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-        let mut value = unsafe { element_value.assume_init() };
+        let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
         assert_eq!(value, 100 + i as u32 * 10);
 
         // Destroy the cloned element.
@@ -1206,6 +1245,7 @@ fn test_tensor_set_2d_row_major() -> AnyResult<()> {
     ];
 
     for (indices, new_value) in updates {
+        let mut in_bounds = false;
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_set_local(
                 rt,
@@ -1214,9 +1254,11 @@ fn test_tensor_set_2d_row_major() -> AnyResult<()> {
                 indices.as_ptr(),
                 rtdt::AnyOwned::new(&mut { new_value } as *mut u32 as *mut u8),
                 &*element_tydesc,
+                &mut in_bounds,
             )
         };
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+        assert!(in_bounds);
     }
 
     // Verify updates.
@@ -1230,7 +1272,8 @@ fn test_tensor_set_2d_row_major() -> AnyResult<()> {
     ];
 
     for (indices, expected_value) in expected {
-        let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+        let option_tydesc = create_option_u32_tydesc(&arena);
+        let mut element_option = [0u64; 2];
 
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_get_local(
@@ -1238,13 +1281,13 @@ fn test_tensor_set_2d_row_major() -> AnyResult<()> {
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
-                rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-                &*element_tydesc,
+                rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+                &*option_tydesc,
             )
         };
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-        let mut value = unsafe { element_value.assume_init() };
+        let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
         assert_eq!(value, expected_value);
 
         // Destroy the cloned element.
@@ -1318,6 +1361,7 @@ fn test_tensor_set_2d_col_major() -> AnyResult<()> {
     let new_value = 999u32;
     let indices = [1, 2];
 
+    let mut in_bounds = false;
     let status = unsafe {
         datalove_rt::c::dtlv_rti_tensor_set_local(
             rt,
@@ -1326,25 +1370,28 @@ fn test_tensor_set_2d_col_major() -> AnyResult<()> {
             indices.as_ptr(),
             rtdt::AnyOwned::new(&mut { new_value } as *mut u32 as *mut u8),
             &*element_tydesc,
+            &mut in_bounds,
         )
     };
     assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    assert!(in_bounds);
 
     // Verify the update.
-    let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+    let option_tydesc = create_option_u32_tydesc(&arena);
+    let mut element_option = [0u64; 2];
     let status = unsafe {
         datalove_rt::c::dtlv_rti_tensor_get_local(
             rt,
             rtdt::AnyRef::from_ref(&tensor),
             &*tensor_tydesc,
             indices.as_ptr(),
-            rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-            &*element_tydesc,
+            rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+            &*option_tydesc,
         )
     };
     assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let mut value = unsafe { element_value.assume_init() };
+    let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
     assert_eq!(value, 999);
 
     // Destroy the cloned element.
@@ -1421,6 +1468,7 @@ fn test_tensor_set_3d() -> AnyResult<()> {
     ];
 
     for (indices, new_value) in updates {
+        let mut in_bounds = false;
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_set_local(
                 rt,
@@ -1429,14 +1477,17 @@ fn test_tensor_set_3d() -> AnyResult<()> {
                 indices.as_ptr(),
                 rtdt::AnyOwned::new(&mut { new_value } as *mut u32 as *mut u8),
                 &*element_tydesc,
+                &mut in_bounds,
             )
         };
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+        assert!(in_bounds);
     }
 
     // Verify updates.
     for (indices, expected_value) in updates {
-        let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+        let option_tydesc = create_option_u32_tydesc(&arena);
+        let mut element_option = [0u64; 2];
 
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_get_local(
@@ -1444,13 +1495,13 @@ fn test_tensor_set_3d() -> AnyResult<()> {
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
-                rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-                &*element_tydesc,
+                rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+                &*option_tydesc,
             )
         };
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-        let mut value = unsafe { element_value.assume_init() };
+        let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
         assert_eq!(value, expected_value);
 
         // Destroy the cloned element.
@@ -1529,6 +1580,7 @@ fn test_tensor_set_out_of_bounds() -> AnyResult<()> {
 
     let new_value = 999u32;
     for indices in invalid_indices {
+        let mut in_bounds = false;
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_set_local(
                 rt,
@@ -1537,9 +1589,11 @@ fn test_tensor_set_out_of_bounds() -> AnyResult<()> {
                 indices.as_ptr(),
                 rtdt::AnyOwned::new(&mut { new_value } as *mut u32 as *mut u8),
                 &*element_tydesc,
+                &mut in_bounds,
             )
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Error);
+        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+        assert!(!in_bounds);
     }
 
     // Destroy tensor.
@@ -1657,20 +1711,21 @@ fn test_tensor_transpose_2d_row_major() -> AnyResult<()> {
     ];
 
     for (indices, expected) in test_cases {
-        let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+        let option_tydesc = create_option_u32_tydesc(&arena);
+        let mut element_option = [0u64; 2];
         let status = unsafe {
             datalove_rt::c::dtlv_rti_tensor_get_local(
                 rt,
                 rtdt::AnyRef::from_ref(&transposed),
                 &*tensor_tydesc,
                 indices.as_ptr(),
-                rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-                &*element_tydesc,
+                rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+                &*option_tydesc,
             )
         };
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-        let mut value = unsafe { element_value.assume_init() };
+        let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
         assert_eq!(value, expected);
 
         // Destroy the cloned element.
@@ -2171,7 +2226,8 @@ fn test_tensor_get_clones_and_caller_destroys() -> AnyResult<()> {
 
     // Get element at index 1 (value = 20).
     let indices = [1];
-    let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+    let option_tydesc = create_option_u32_tydesc(&arena);
+    let mut element_option = [0u64; 2];
 
     let status = unsafe {
         datalove_rt::c::dtlv_rti_tensor_get_local(
@@ -2179,14 +2235,14 @@ fn test_tensor_get_clones_and_caller_destroys() -> AnyResult<()> {
             rtdt::AnyRef::from_ref(&tensor),
             &*tensor_tydesc,
             indices.as_ptr(),
-            rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-            &*element_tydesc,
+            rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+            &*option_tydesc,
         )
     };
     assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify the cloned value.
-    let mut value = unsafe { element_value.assume_init() };
+    let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
     assert_eq!(value, 20);
 
     // Caller is responsible for destroying the cloned element.
@@ -2201,7 +2257,8 @@ fn test_tensor_get_clones_and_caller_destroys() -> AnyResult<()> {
 
     // Get another element to demonstrate the pattern multiple times.
     let indices = [2];
-    let mut element_value = std::mem::MaybeUninit::<u32>::uninit();
+    let option_tydesc = create_option_u32_tydesc(&arena);
+    let mut element_option = [0u64; 2];
 
     let status = unsafe {
         datalove_rt::c::dtlv_rti_tensor_get_local(
@@ -2209,13 +2266,13 @@ fn test_tensor_get_clones_and_caller_destroys() -> AnyResult<()> {
             rtdt::AnyRef::from_ref(&tensor),
             &*tensor_tydesc,
             indices.as_ptr(),
-            rtdt::AnyOut::new(element_value.as_mut_ptr() as *mut u8),
-            &*element_tydesc,
+            rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
+            &*option_tydesc,
         )
     };
     assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let mut value = unsafe { element_value.assume_init() };
+    let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
     assert_eq!(value, 30);
 
     // Again, caller destroys the cloned element.

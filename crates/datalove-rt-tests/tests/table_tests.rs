@@ -785,13 +785,16 @@ fn test_table_set_moves_the_value_in() {
         std::mem::forget(row);
     }
 
+    // The status, and whether the row was in bounds.
     let set = |row: u32, col: u32, text: &str| unsafe {
         let mut value = make_string(rt, string_tydesc, text);
+        let mut in_bounds = false;
         let status = datalove_rt::c::dtlv_rti_table_set_local(
             rt, rtdt::AnyMut::new(table_ptr), &*table_tydesc, row.into(), col,
-            rtdt::AnyOwned::new(&mut value as *mut rtdt::String as *mut u8), &*string_tydesc);
+            rtdt::AnyOwned::new(&mut value as *mut rtdt::String as *mut u8), &*string_tydesc,
+            &mut in_bounds);
         std::mem::forget(value);
-        status
+        (status, in_bounds)
     };
     let get = |row: u32| unsafe {
         let ptr = datalove_rt::c::dtlv_rti_table_get_local(
@@ -799,11 +802,12 @@ fn test_table_set_moves_the_value_in() {
         (*(ptr as *const rtdt::String)).as_str().S()
     };
 
-    assert_eq!(set(1, 0, "replaced"), datalove_rt::c::RtStatus::Ok);
+    assert_eq!(set(1, 0, "replaced"), (datalove_rt::c::RtStatus::Ok, true));
     assert_eq!(get(0), "first");
     assert_eq!(get(1), "replaced");
-    assert_eq!(set(2, 0, "past the last row"), datalove_rt::c::RtStatus::Error);
-    assert_eq!(set(0, 1, "past the last column"), datalove_rt::c::RtStatus::Error);
+    assert_eq!(set(2, 0, "past the last row"), (datalove_rt::c::RtStatus::Ok, false));
+    // A column comes from the table's type, so one it lacks is a bug.
+    assert_eq!(set(0, 1, "past the last column").0, datalove_rt::c::RtStatus::Error);
     assert_eq!(get(0), "first");
     assert_eq!(get(1), "replaced");
 

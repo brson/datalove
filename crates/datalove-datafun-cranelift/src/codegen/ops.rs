@@ -790,7 +790,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 BinOp::Mul => runtime.int_mul_assign,
                 _ => panic!("{:?} on an `int` place, which the typechecker refuses", op),
             };
-            self.call_int_assign(builder, func_id, place, rhs)?;
+            self.call_int_assign(builder, func_id, place, rhs, &[])?;
             return Ok(());
         }
 
@@ -839,10 +839,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         if matches!(ty, IrType::Int) {
             assert_eq!(op, BinOp::Div, "checked {:?} on an `int` place, which the typechecker refuses", op);
             let runtime = self.runtime;
-            let status = self.call_int_assign(builder, runtime.int_div_assign, place, rhs)?;
-            // RtStatus::Ok is 1; anything else is the zero divisor.
-            let ok = builder.ins().iconst(cl_types::I8, 1);
-            let overflow = builder.ins().icmp(cl_ir::condcodes::IntCC::NotEqual, status, ok);
+            let overflow_addr = Self::bool_out_slot(builder);
+            self.call_int_assign(builder, runtime.int_div_assign, place, rhs, &[overflow_addr])?;
+            let overflow = Self::load_bool_out(builder, overflow_addr);
             self.values.insert(overflow_dest, overflow);
             return Ok(());
         }
@@ -856,13 +855,15 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         Ok(())
     }
 
-    /// Call one of the runtime's `int` updates on a place, giving its status.
+    /// Call one of the runtime's `int` updates on a place, with `extra`
+    /// arguments after the operands, giving its status.
     fn call_int_assign(
         &mut self,
         builder: &mut FunctionBuilder,
         func_id: cranelift_module::FuncId,
         place: &Operand,
         rhs: &Operand,
+        extra: &[cl_ir::Value],
     ) -> Result<cl_ir::Value, CraneliftError> {
         let rt_handle = self.rt_handle_param.ok_or_else(|| {
             CraneliftError::Codegen("Int OpAssign requires runtime handle".into())
@@ -873,13 +874,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let int_tydesc_ptr = self.tydesc_value(builder, &IrType::Int)?;
 
         let func_ref = self.module.declare_func_in_func(func_id, builder.func);
-        let call = builder.ins().call(func_ref, &[
-            rt_handle,
-            place_ptr,
-            int_tydesc_ptr,
-            rhs_ptr,
-            int_tydesc_ptr,
-        ]);
+        let mut args = vec![rt_handle, place_ptr, int_tydesc_ptr, rhs_ptr, int_tydesc_ptr];
+        args.extend_from_slice(extra);
+        let call = builder.ins().call(func_ref, &args);
         Ok(builder.inst_results(call)[0])
     }
 
@@ -915,8 +912,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         let int_tydesc_ptr = self.tydesc_value(builder, &IrType::Int)?;
 
+        let overflow_addr = Self::bool_out_slot(builder);
         let func_ref = self.module.declare_func_in_func(runtime.int_div, builder.func);
-        let call = builder.ins().call(func_ref, &[
+        builder.ins().call(func_ref, &[
             rt_handle,
             lhs_ptr,
             int_tydesc_ptr,
@@ -924,12 +922,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             int_tydesc_ptr,
             result_ptr,
             int_tydesc_ptr,
+            overflow_addr,
         ]);
-        let status = builder.inst_results(call)[0];
-
-        // RtStatus::Ok is 1; anything else is the zero divisor.
-        let ok = builder.ins().iconst(cl_types::I8, 1);
-        let overflow = builder.ins().icmp(cl_ir::condcodes::IntCC::NotEqual, status, ok);
+        let overflow = Self::load_bool_out(builder, overflow_addr);
 
         self.values.insert(dest, result_ptr);
         self.values.insert(overflow_dest, overflow);

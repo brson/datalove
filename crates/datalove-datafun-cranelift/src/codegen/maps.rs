@@ -1,7 +1,7 @@
 //! Map indexing instruction compilation.
 
 use rmx::prelude::*;
-use cranelift_codegen::ir::{self as cl_ir, types as cl_types, BlockArg, InstBuilder, MemFlagsData};
+use cranelift_codegen::ir::{self as cl_ir, BlockArg, InstBuilder, MemFlagsData};
 use cranelift_frontend::FunctionBuilder;
 use cranelift_module::Module;
 
@@ -89,13 +89,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
     ) -> Result<(), CraneliftError> {
         let s = self.prepare_map_op(builder, "MapContainsKey", map, key)?;
 
-        // Allocate stack slot for bool result.
-        let result_slot = builder.create_sized_stack_slot(cl_ir::StackSlotData::new(
-            cl_ir::StackSlotKind::ExplicitSlot,
-            1,
-            types::align_shift(1),
-        ));
-        let result_addr = builder.ins().stack_addr(PTR_TYPE, result_slot, 0);
+        let result_addr = Self::bool_out_slot(builder);
 
         let func_ref = self.module.declare_func_in_func(s.runtime.map_contains_key, builder.func);
         builder.ins().call(func_ref, &[
@@ -107,13 +101,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             result_addr,
         ]);
 
-        // Load the bool result.
-        let result_val = builder.ins().load(cl_types::I8, MemFlagsData::new(), result_addr, 0);
-        let is_valid_val = builder.ins().icmp_imm_s(
-            cl_ir::condcodes::IntCC::NotEqual,
-            result_val,
-            0,
-        );
+        let is_valid_val = Self::load_bool_out(builder, result_addr);
         self.values.insert(is_valid, is_valid_val);
         Ok(())
     }
@@ -238,8 +226,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let value_ptr = self.get_operand_ptr(builder, value)?;
         let value_tydesc_ptr = self.resolve_tydesc_ptr(builder, &s.value_ty)?;
 
+        let found_addr = Self::bool_out_slot(builder);
         let func_ref = self.module.declare_func_in_func(s.runtime.map_set_value, builder.func);
-        let call = builder.ins().call(func_ref, &[
+        builder.ins().call(func_ref, &[
             s.rt_handle,
             s.map_ptr,
             s.map_tydesc_ptr,
@@ -247,10 +236,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             s.key_tydesc_ptr,
             value_ptr,
             value_tydesc_ptr,
+            found_addr,
         ]);
-        let status = builder.inst_results(call)[0];
-        let ok = datalove_rt::c::RtStatus::Ok as i64;
-        let found = builder.ins().icmp_imm_u(cl_ir::condcodes::IntCC::Equal, status, ok);
+        let found = Self::load_bool_out(builder, found_addr);
         self.values.insert(is_valid, found);
 
         Ok(())

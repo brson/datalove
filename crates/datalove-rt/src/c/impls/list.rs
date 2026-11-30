@@ -234,7 +234,7 @@ pub unsafe fn list_get_impl(
 
 /// Set an element at index (replace existing element).
 ///
-/// Returns Ok if successful, Error if index is out of bounds. The element is
+/// Writes to `in_bounds_out` whether the index was in bounds. The element is
 /// taken either way: one that does not land is destroyed.
 pub unsafe fn list_set_impl(
     rt: &mut RtLocal,
@@ -243,12 +243,14 @@ pub unsafe fn list_set_impl(
     index: rtdt::IndexRepr,
     element_in: *mut u8,
     element_tydesc: rtdt::TyDescRef,
+    in_bounds_out: *mut bool,
 ) -> RtStatus {
     let list = unsafe { ListMut::new(list_value_mut as *mut List, element_tydesc) };
 
-    if index >= list.size() {
-        unsafe { crate::c::impls::destroy::any_destroy_local(rt, element_in, element_tydesc.as_ref()) };
-        return RtStatus::Error;
+    let in_bounds = index < list.size();
+    unsafe { *in_bounds_out = in_bounds };
+    if !in_bounds {
+        return unsafe { crate::c::impls::destroy::any_destroy_local(rt, element_in, element_tydesc.as_ref()) };
     }
 
     // Destroy old element.
@@ -373,7 +375,7 @@ pub unsafe fn list_len_impl(
 
 /// Insert an element at index, shifting subsequent elements right.
 ///
-/// Returns Ok if successful, Error if index > len.
+/// Writes to `in_bounds_out` whether `index` was at most the length.
 /// index == len is equivalent to push.
 pub unsafe fn list_insert_impl(
     rt: &mut RtLocal,
@@ -382,6 +384,7 @@ pub unsafe fn list_insert_impl(
     index: rtdt::IndexRepr,
     element_in: *mut u8,
     element_tydesc: rtdt::TyDescRef,
+    in_bounds_out: *mut bool,
 ) -> RtStatus {
     let list_ptr = list_value_mut as *mut List;
     let mut list = unsafe { ListMut::new(list_ptr, element_tydesc) };
@@ -389,9 +392,10 @@ pub unsafe fn list_insert_impl(
 
     // Check bounds (can insert at size for push-like behavior). The element
     // is taken either way: one that does not land is destroyed.
-    if index > size {
-        unsafe { crate::c::impls::destroy::any_destroy_local(rt, element_in, element_tydesc.as_ref()) };
-        return RtStatus::Error;
+    let in_bounds = index <= size;
+    unsafe { *in_bounds_out = in_bounds };
+    if !in_bounds {
+        return unsafe { crate::c::impls::destroy::any_destroy_local(rt, element_in, element_tydesc.as_ref()) };
     }
 
     // Grow if needed.
@@ -471,18 +475,22 @@ pub unsafe fn list_remove_impl(
 
 /// Exchange the elements at `i` and `j` where they are.
 ///
-/// `Error` if either is past the end, which leaves the list as it was.
+/// Writes to `in_bounds_out` whether both were in bounds; if not, the list is
+/// left as it was.
 pub unsafe fn list_swap_impl(
     list_value_mut: *mut u8,
     list_tydesc: rtdt::TyDescRef,
     i: rtdt::IndexRepr,
     j: rtdt::IndexRepr,
+    in_bounds_out: *mut bool,
 ) -> RtStatus {
     let element_ty = list_tydesc.list_element_ty();
     let list = unsafe { ListMut::new(list_value_mut as *mut List, element_ty) };
     let size = list.size();
-    if i >= size || j >= size {
-        return RtStatus::Error;
+    let in_bounds = i < size && j < size;
+    unsafe { *in_bounds_out = in_bounds };
+    if !in_bounds {
+        return RtStatus::Ok;
     }
     if i != j {
         let element_size = element_ty.size() as usize;
@@ -966,7 +974,7 @@ impl ListMut {
 ///
 /// Encapsulates the tag/payload layout and provides safe methods
 /// for writing None or Some variants.
-struct OptionWriter {
+pub(crate) struct OptionWriter {
     tag_ptr: *mut u8,
     payload_ptr: *mut u8,
 }
@@ -978,7 +986,7 @@ impl OptionWriter {
     /// - `base` must be a valid, aligned, non-null pointer to Option storage.
     /// - The storage must remain valid for the lifetime of this writer.
     #[inline]
-    unsafe fn new(base: *mut u8, layout: &rtdt::OptionLayout) -> Self {
+    pub(crate) unsafe fn new(base: *mut u8, layout: &rtdt::OptionLayout) -> Self {
         debug_assert!(!base.is_null());
         Self {
             tag_ptr: base,
@@ -988,7 +996,7 @@ impl OptionWriter {
 
     /// Write a None variant (tag only, no payload).
     #[inline]
-    fn write_none(&mut self) {
+    pub(crate) fn write_none(&mut self) {
         unsafe {
             *self.tag_ptr = rtdt::OptionTag::None as u8;
         }
@@ -998,13 +1006,13 @@ impl OptionWriter {
     ///
     /// After writing the payload, call `write_some_tag()`.
     #[inline]
-    fn payload_ptr(&self) -> *mut u8 {
+    pub(crate) fn payload_ptr(&self) -> *mut u8 {
         self.payload_ptr
     }
 
     /// Write the Some tag after payload has been written.
     #[inline]
-    fn write_some_tag(&mut self) {
+    pub(crate) fn write_some_tag(&mut self) {
         unsafe {
             *self.tag_ptr = rtdt::OptionTag::Some as u8;
         }

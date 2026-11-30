@@ -1,6 +1,6 @@
 //! Tensor operations.
 
-use crate::c::{RtStatus, impls::rt_local::RtLocal};
+use crate::c::{RtStatus, impls::{list::OptionWriter, rt_local::RtLocal}};
 use datalove_rtdt as rtdt;
 use datalove_rtdt::TyDescRef;
 
@@ -487,26 +487,35 @@ pub unsafe fn tensor_init_impl(
     }
 }
 
-/// Gets an element at the specified indices by cloning it.
+/// Gets an element at the specified indices by cloning it into an option.
 ///
-/// An index past the end of its axis is `Error`.
+/// An index past the end of its axis is `None`.
 pub unsafe fn tensor_get_impl(
     rt_ref: &mut RtLocal,
     tensor_value_ref: *const u8,
     tensor_tydesc_ref: TyDescRef,
     indices_ptr: *const rtdt::IndexRepr,
-    element_value_out: *mut u8,
+    option_value_out: *mut u8,
+    option_tydesc: TyDescRef,
 ) -> RtStatus {
     unsafe {
+        let option_layout = rtdt::layout::compute_option_layout(option_tydesc);
+        let mut opt = OptionWriter::new(option_value_out, &option_layout);
         let Some(element_ptr) = tensor_element_slot(tensor_value_ref as *mut u8, tensor_tydesc_ref, indices_ptr) else {
-            return RtStatus::Error;
+            opt.write_none();
+            return RtStatus::Ok;
         };
-        crate::c::impls::clone::clone_value(
+        let status = crate::c::impls::clone::clone_value(
             rt_ref,
             element_ptr,
             tensor_tydesc_ref.tensor_element_ty().as_ref(),
-            element_value_out,
-        )
+            opt.payload_ptr(),
+        );
+        if status != RtStatus::Ok {
+            return status;
+        }
+        opt.write_some_tag();
+        RtStatus::Ok
     }
 }
 
@@ -548,20 +557,23 @@ pub unsafe fn tensor_element_slot(
 
 /// Replace the element at the specified indices, moving the new value in.
 ///
-/// Destroys the old value. An index past the end of its axis is `Error`, with
-/// the tensor as it was and the value destroyed: it is taken either way.
+/// Destroys the old value. Writes to `in_bounds_out` whether every index was
+/// in bounds; if not, the tensor is as it was and the value destroyed: it is
+/// taken either way.
 pub unsafe fn tensor_set_impl(
     rt_ref: &mut RtLocal,
     tensor_value_ref: *mut u8,
     tensor_tydesc_ref: TyDescRef,
     indices_ptr: *const rtdt::IndexRepr,
     value_in: *mut u8,
+    in_bounds_out: *mut bool,
 ) -> RtStatus {
     unsafe {
         let element_ty = tensor_tydesc_ref.tensor_element_ty();
-        let Some(element_ptr) = tensor_element_slot(tensor_value_ref, tensor_tydesc_ref, indices_ptr) else {
-            crate::c::impls::destroy::any_destroy_local(rt_ref, value_in, element_ty.as_ref());
-            return RtStatus::Error;
+        let slot = tensor_element_slot(tensor_value_ref, tensor_tydesc_ref, indices_ptr);
+        *in_bounds_out = slot.is_some();
+        let Some(element_ptr) = slot else {
+            return crate::c::impls::destroy::any_destroy_local(rt_ref, value_in, element_ty.as_ref());
         };
 
         let status = crate::c::impls::destroy::any_destroy_local(

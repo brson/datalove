@@ -461,9 +461,9 @@ impl CAotCompiler {
         for kind in ["list", "tensor", "tensor_row", "btreeset", "btreemap"] {
             writeln!(out, "extern uint8_t dtlv_rti_{kind}_cursor_begin_local(void* rt, const void* coll_ref, const dtlv_tydesc_t* coll_tydesc, void* cursor_out);").X();
         }
-        writeln!(out, "extern uint8_t dtlv_rti_list_set_local(void* rt, void* list_mut, const dtlv_tydesc_t* list_tydesc, index_t index, void* elem_in, const dtlv_tydesc_t* elem_tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_tensor_set_local(void* rt, void* tensor_mut, const dtlv_tydesc_t* tensor_tydesc, const index_t* indices, void* elem_in, const dtlv_tydesc_t* elem_tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_btreemap_set_value_local(void* rt, void* map_mut, const dtlv_tydesc_t* map_tydesc, const void* key_ref, const dtlv_tydesc_t* key_tydesc, void* value_in, const dtlv_tydesc_t* value_tydesc);").X();
+        writeln!(out, "extern uint8_t dtlv_rti_list_set_local(void* rt, void* list_mut, const dtlv_tydesc_t* list_tydesc, index_t index, void* elem_in, const dtlv_tydesc_t* elem_tydesc, bool_t* in_bounds_out);").X();
+        writeln!(out, "extern uint8_t dtlv_rti_tensor_set_local(void* rt, void* tensor_mut, const dtlv_tydesc_t* tensor_tydesc, const index_t* indices, void* elem_in, const dtlv_tydesc_t* elem_tydesc, bool_t* in_bounds_out);").X();
+        writeln!(out, "extern uint8_t dtlv_rti_btreemap_set_value_local(void* rt, void* map_mut, const dtlv_tydesc_t* map_tydesc, const void* key_ref, const dtlv_tydesc_t* key_tydesc, void* value_in, const dtlv_tydesc_t* value_tydesc, bool_t* found_out);").X();
         writeln!(out, "extern void* dtlv_rti_mem_alloc_raw_local(void* rt, uint32_t size, uint32_t align, index_t count);").X();
         writeln!(out, "extern uint8_t dtlv_rti_mem_free_raw_local(void* rt, uint32_t size, uint32_t align, index_t count, void* ptr);").X();
         writeln!(out, "extern uint8_t dtlv_rti_string_from_bytes(void* rt, const uint8_t* bytes, uint32_t len, void* result_out, const dtlv_tydesc_t* tydesc);").X();
@@ -481,11 +481,12 @@ impl CAotCompiler {
         writeln!(out, "extern uint8_t dtlv_rti_int_add(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
         writeln!(out, "extern uint8_t dtlv_rti_int_sub(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
         writeln!(out, "extern uint8_t dtlv_rti_int_mul(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_int_div_checked(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
+        writeln!(out, "extern uint8_t dtlv_rti_int_div_checked(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc, bool_t* overflow_out);").X();
         writeln!(out, "extern uint8_t dtlv_rti_int_neg(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
-        for name in ["dtlv_rti_int_add_assign", "dtlv_rti_int_sub_assign", "dtlv_rti_int_mul_assign", "dtlv_rti_int_div_assign_checked"] {
+        for name in ["dtlv_rti_int_add_assign", "dtlv_rti_int_sub_assign", "dtlv_rti_int_mul_assign"] {
             writeln!(out, "extern uint8_t {name}(void* rt, void* a_mut, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc);").X();
         }
+        writeln!(out, "extern uint8_t dtlv_rti_int_div_assign_checked(void* rt, void* a_mut, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, bool_t* overflow_out);").X();
         writeln!(out, "extern uint8_t dtlv_rti_int_from_fixed(void* rt, const void* src_in, const dtlv_tydesc_t* src_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
         writeln!(out, "extern uint8_t dtlv_rti_int_from_limbs(void* rt, const uint32_t* limbs_ptr, uint32_t limb_count, uint8_t negative, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
         writeln!(out, "extern int8_t dtlv_rti_cmp_local(void* rt, const void* a_ref, const dtlv_tydesc_t* a_tydesc, const void* b_ref, const dtlv_tydesc_t* b_tydesc);").X();

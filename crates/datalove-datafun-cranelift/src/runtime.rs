@@ -34,9 +34,9 @@ pub struct RuntimeImports {
     pub tydesc_instantiate: FuncId,
     /// `dtlv_rti_shadow_alloc(rt, size: u32, align: u32) -> *mut u8`
     pub shadow_alloc: FuncId,
-    /// `dtlv_rti_list_set_local(rt, list, list_td, index, value, value_td) -> RtStatus`
+    /// `dtlv_rti_list_set_local(rt, list, list_td, index, value, value_td, in_bounds_out) -> RtStatus`
     pub list_set: FuncId,
-    /// `dtlv_rti_tensor_set_local(rt, tensor, tensor_td, indices, value, value_td) -> RtStatus`
+    /// `dtlv_rti_tensor_set_local(rt, tensor, tensor_td, indices, value, value_td, in_bounds_out) -> RtStatus`
     pub tensor_set: FuncId,
     /// `dtlv_rti_mem_alloc_raw_local(rt: LocalRtHandle, size: u32, align: u32, count: u32) -> *mut u8`
     pub mem_alloc_raw: FuncId,
@@ -82,7 +82,7 @@ pub struct RuntimeImports {
     pub int_sub: FuncId,
     /// `dtlv_rti_int_mul(rt, a_in, a_tydesc, b_in, b_tydesc, result_out, result_tydesc) -> RtStatus`
     pub int_mul: FuncId,
-    /// `dtlv_rti_int_div_checked(rt, a_in, a_tydesc, b_in, b_tydesc, result_out, result_tydesc) -> RtStatus`
+    /// `dtlv_rti_int_div_checked(rt, a_in, a_tydesc, b_in, b_tydesc, result_out, result_tydesc, overflow_out) -> RtStatus`
     pub int_div: FuncId,
     /// `dtlv_rti_int_neg(rt, a_in, a_tydesc, result_out, result_tydesc) -> RtStatus`
     pub int_neg: FuncId,
@@ -92,7 +92,7 @@ pub struct RuntimeImports {
     pub int_sub_assign: FuncId,
     /// `dtlv_rti_int_mul_assign(rt, a_mut, a_tydesc, b_in, b_tydesc) -> RtStatus`
     pub int_mul_assign: FuncId,
-    /// `dtlv_rti_int_div_assign_checked(rt, a_mut, a_tydesc, b_in, b_tydesc) -> RtStatus`
+    /// `dtlv_rti_int_div_assign_checked(rt, a_mut, a_tydesc, b_in, b_tydesc, overflow_out) -> RtStatus`
     pub int_div_assign: FuncId,
     /// `dtlv_rti_int_from_fixed(rt, src_in, src_tydesc, result_out, result_tydesc) -> RtStatus`
     pub int_from_fixed: FuncId,
@@ -116,7 +116,7 @@ pub struct RuntimeImports {
     pub map_contains_key: FuncId,
     /// `dtlv_rti_btreemap_get_value_ref_local(rt, map_ref, map_tydesc, key_ref, key_tydesc, value_ptr_out) -> RtStatus`
     pub map_get_value_ref: FuncId,
-    /// `dtlv_rti_btreemap_set_value_local(rt, map_mut, map_tydesc, key_ref, key_tydesc, value_in, value_tydesc) -> RtStatus`
+    /// `dtlv_rti_btreemap_set_value_local(rt, map_mut, map_tydesc, key_ref, key_tydesc, value_in, value_tydesc, found_out) -> RtStatus`
     pub map_set_value: FuncId,
 
     // Boxing functions.
@@ -401,7 +401,7 @@ impl RuntimeImports {
                 .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_btreemap_get_value_ref_local: {}", e)))?
         };
 
-        // dtlv_rti_btreemap_set_value_local(rt, map_mut, map_tydesc, key_ref, key_tydesc, value_in, value_tydesc) -> u8
+        // dtlv_rti_btreemap_set_value_local(rt, map_mut, map_tydesc, key_ref, key_tydesc, value_in, value_tydesc, found_out) -> u8
         let map_set_value = {
             let mut sig = cl_ir::Signature::new(call_conv);
             sig.params.push(AbiParam::new(PTR_TYPE)); // rt handle
@@ -411,6 +411,7 @@ impl RuntimeImports {
             sig.params.push(AbiParam::new(PTR_TYPE)); // key_tydesc
             sig.params.push(AbiParam::new(PTR_TYPE)); // value_in
             sig.params.push(AbiParam::new(PTR_TYPE)); // value_tydesc
+            sig.params.push(AbiParam::new(PTR_TYPE)); // found_out
             sig.returns.push(AbiParam::new(cl_types::I8));
             module
                 .declare_function("dtlv_rti_btreemap_set_value_local", Linkage::Import, &sig)
@@ -515,8 +516,14 @@ impl RuntimeImports {
             .declare_function("dtlv_rti_int_mul", Linkage::Import, &int_binop_sig())
             .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_int_mul: {}", e)))?;
 
+        // As the others, with somewhere to say whether the divisor was zero.
+        let int_div_sig = {
+            let mut sig = int_binop_sig();
+            sig.params.push(AbiParam::new(PTR_TYPE)); // overflow_out
+            sig
+        };
         let int_div = module
-            .declare_function("dtlv_rti_int_div_checked", Linkage::Import, &int_binop_sig())
+            .declare_function("dtlv_rti_int_div_checked", Linkage::Import, &int_div_sig)
             .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_int_div_checked: {}", e)))?;
 
         // Int (bigint) unary operation: (rt, a_in, a_tydesc, result_out, result_tydesc) -> u8
@@ -545,7 +552,13 @@ impl RuntimeImports {
         let int_add_assign = declare_assign(module, "dtlv_rti_int_add_assign")?;
         let int_sub_assign = declare_assign(module, "dtlv_rti_int_sub_assign")?;
         let int_mul_assign = declare_assign(module, "dtlv_rti_int_mul_assign")?;
-        let int_div_assign = declare_assign(module, "dtlv_rti_int_div_assign_checked")?;
+        let int_div_assign = {
+            let mut sig = int_unary_sig();
+            sig.params.push(AbiParam::new(PTR_TYPE)); // overflow_out
+            module
+                .declare_function("dtlv_rti_int_div_assign_checked", Linkage::Import, &sig)
+                .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_int_div_assign_checked: {}", e)))?
+        };
 
         let int_from_fixed = module
             .declare_function("dtlv_rti_int_from_fixed", Linkage::Import, &int_unary_sig())
@@ -767,6 +780,7 @@ impl RuntimeImports {
             sig.params.push(AbiParam::new(INDEX_TYPE));    // index
             sig.params.push(AbiParam::new(PTR_TYPE));      // value
             sig.params.push(AbiParam::new(PTR_TYPE));      // value tydesc
+            sig.params.push(AbiParam::new(PTR_TYPE));      // in_bounds_out
             sig.returns.push(AbiParam::new(cl_types::I8));
             module
                 .declare_function("dtlv_rti_list_set_local", Linkage::Import, &sig)
@@ -775,8 +789,8 @@ impl RuntimeImports {
         };
         let tensor_set = {
             let mut sig = module.make_signature();
-            for _ in 0..6 {
-                sig.params.push(AbiParam::new(PTR_TYPE));  // rt, tensor, tydesc, indices, value, tydesc
+            for _ in 0..7 {
+                sig.params.push(AbiParam::new(PTR_TYPE));  // rt, tensor, tydesc, indices, value, tydesc, in_bounds_out
             }
             sig.returns.push(AbiParam::new(cl_types::I8));
             module

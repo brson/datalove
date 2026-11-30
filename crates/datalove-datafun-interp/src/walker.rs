@@ -967,13 +967,14 @@ impl IrInterpreter {
 
                 // The runtime checks the index and destroys what was there. It
                 // takes the value whether or not it lands.
+                let is_valid_dest = frame.value_dest(*is_valid);
                 let status = unsafe {
                     datalove_rt::c::dtlv_rti_list_set_local(
                         self.runtime.handle(), AnyMut::new(list_val.ptr as *mut u8), &*list_val.tydesc,
-                        idx, AnyOwned::new(value_val.ptr as *mut u8), &*value_val.tydesc)
+                        idx, AnyOwned::new(value_val.ptr as *mut u8), &*value_val.tydesc,
+                        is_valid_dest.ptr as *mut bool)
                 };
-                let is_valid_dest = frame.value_dest(*is_valid);
-                unsafe { *(is_valid_dest.ptr as *mut bool) = status == datalove_rt::c::RtStatus::Ok; }
+                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "ListSet failed");
                 frame.mark_value_live(*is_valid);
                 Self::mark_source_dropped_local(value, frame);
             }
@@ -1021,6 +1022,7 @@ impl IrInterpreter {
 
                 // The runtime takes the value whether or not the key is there.
                 let rt_handle = self.runtime.handle();
+                let is_valid_dest = frame.value_dest(*is_valid);
                 let status = unsafe {
                     datalove_rt::c::dtlv_rti_btreemap_set_value_local(
                         rt_handle,
@@ -1030,10 +1032,10 @@ impl IrInterpreter {
                         &*key_val.tydesc,
                         AnyOwned::new(value_val.ptr as *mut u8),
                         &*value_val.tydesc,
+                        is_valid_dest.ptr as *mut bool,
                     )
                 };
-                let is_valid_dest = frame.value_dest(*is_valid);
-                unsafe { *(is_valid_dest.ptr as *mut bool) = status == datalove_rt::c::RtStatus::Ok; }
+                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "MapSetValue failed");
                 frame.mark_value_live(*is_valid);
 
                 // Mark value operand as consumed (moved into map).
@@ -1174,14 +1176,15 @@ impl IrInterpreter {
                 let value_val = self.read_operand(value, frame, frames);
 
                 // As ListSet. Rank 1 only, so the index is the indices array.
+                let is_valid_dest = frame.value_dest(*is_valid);
                 let status = unsafe {
                     datalove_rt::c::dtlv_rti_tensor_set_local(
                         self.runtime.handle(), AnyMut::new(tensor_val.ptr as *mut u8), &*tensor_val.tydesc,
                         idx_val.ptr as *const rtdt::IndexRepr,
-                        AnyOwned::new(value_val.ptr as *mut u8), &*value_val.tydesc)
+                        AnyOwned::new(value_val.ptr as *mut u8), &*value_val.tydesc,
+                        is_valid_dest.ptr as *mut bool)
                 };
-                let is_valid_dest = frame.value_dest(*is_valid);
-                unsafe { *(is_valid_dest.ptr as *mut bool) = status == datalove_rt::c::RtStatus::Ok; }
+                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "TensorSet failed");
                 frame.mark_value_live(*is_valid);
                 Self::mark_source_dropped_local(value, frame);
             }

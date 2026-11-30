@@ -1469,7 +1469,6 @@ impl<'a> FunctionCodegenContext<'a> {
             BinOp::Add => "dtlv_rti_int_add",
             BinOp::Sub => "dtlv_rti_int_sub",
             BinOp::Mul => "dtlv_rti_int_mul",
-            BinOp::Div => "dtlv_rti_int_div_checked",
             BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge | BinOp::Eq | BinOp::Ne => {
                 // Comparison - use cmp and then test the RtOrdering tag.
                 // RtOrdering is Less=1, Equal=2, Greater=3, so it must be
@@ -1654,8 +1653,8 @@ impl<'a> FunctionCodegenContext<'a> {
             }
             let tydesc = self.tydesc_name(&IrType::Int);
             writeln!(out,
-                "    *(bool_t*){} = dtlv_rti_int_div_checked(rt, {}, &{}, {}, &{}, {}, &{}) != 1;",
-                overflow_addr, lhs_addr, tydesc, rhs_addr, tydesc, dest_addr, tydesc).X();
+                "    dtlv_rti_int_div_checked(rt, {}, &{}, {}, &{}, {}, &{}, (bool_t*){});",
+                lhs_addr, tydesc, rhs_addr, tydesc, dest_addr, tydesc, overflow_addr).X();
             return Ok(());
         }
 
@@ -1824,8 +1823,8 @@ impl<'a> FunctionCodegenContext<'a> {
         if matches!(ty, IrType::Int) {
             assert_eq!(op, BinOp::Div, "checked {:?} on an `int` place, which the typechecker refuses", op);
             let tydesc = self.tydesc_name(&IrType::Int);
-            writeln!(out, "    *(bool_t*){overflow_addr} = \
-                dtlv_rti_int_div_assign_checked(rt, {place_addr}, &{tydesc}, {rhs_addr}, &{tydesc}) != 1;").X();
+            writeln!(out, "    dtlv_rti_int_div_assign_checked(rt, {place_addr}, &{tydesc}, {rhs_addr}, &{tydesc}, \
+                (bool_t*){overflow_addr});").X();
             return Ok(());
         }
 
@@ -3245,8 +3244,8 @@ impl<'a> FunctionCodegenContext<'a> {
         // value; past the end it destroys the value instead.
         let list_tydesc = self.operand_tydesc(list);
         let value_tydesc = self.operand_tydesc(value);
-        writeln!(out, "    *(bool_t*){} = dtlv_rti_list_set_local(rt, {}, {}, *(index_t*){}, {}, {}) == 1;",
-            self.value_addr(is_valid), list_addr, list_tydesc, index_addr, value_addr, value_tydesc).X();
+        writeln!(out, "    dtlv_rti_list_set_local(rt, {}, {}, *(index_t*){}, {}, {}, (bool_t*){});",
+            list_addr, list_tydesc, index_addr, value_addr, value_tydesc, self.value_addr(is_valid)).X();
         Ok(())
     }
 
@@ -3394,8 +3393,8 @@ impl<'a> FunctionCodegenContext<'a> {
         let value_tydesc = self.operand_tydesc(value);
 
         // The runtime takes the value whether or not the key is there.
-        writeln!(out, "    *(bool_t*){} = dtlv_rti_btreemap_set_value_local(rt, {}, {}, {}, &{}, {}, {}) == 1;",
-            self.value_addr(is_valid), map_addr, map_tydesc, key_addr, key_tydesc, value_addr, value_tydesc).X();
+        writeln!(out, "    dtlv_rti_btreemap_set_value_local(rt, {}, {}, {}, &{}, {}, {}, (bool_t*){});",
+            map_addr, map_tydesc, key_addr, key_tydesc, value_addr, value_tydesc, self.value_addr(is_valid)).X();
         Ok(())
     }
 
@@ -4348,8 +4347,8 @@ impl<'a> FunctionCodegenContext<'a> {
         let value_addr = self.operand_addr(value);
         let tensor_tydesc = self.operand_tydesc(tensor);
         let value_tydesc = self.operand_tydesc(value);
-        writeln!(out, "    *(bool_t*){} = dtlv_rti_tensor_set_local(rt, {}, {}, (const index_t*){}, {}, {}) == 1;",
-            self.value_addr(is_valid), tensor_addr, tensor_tydesc, index_addr, value_addr, value_tydesc).X();
+        writeln!(out, "    dtlv_rti_tensor_set_local(rt, {}, {}, (const index_t*){}, {}, {}, (bool_t*){});",
+            tensor_addr, tensor_tydesc, index_addr, value_addr, value_tydesc, self.value_addr(is_valid)).X();
         Ok(())
     }
 
