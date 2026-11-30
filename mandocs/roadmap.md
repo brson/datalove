@@ -45,12 +45,12 @@ Focus on ergonomic scripting experience and the REPL.
 ## In progress
 
 - ordered binary serialization
-- tydesc construction algorithmic improvements
 - reactive algorithm documentation
 
 
 ## On deck
 
+- io pipelines
 - recursive types documentation
 
 
@@ -61,7 +61,6 @@ Focus on ergonomic scripting experience and the REPL.
 - work stacks for runtime traversals / dtors
 - interactive math ergonomics
 - rational numbers
-- saturating and wrapping math ops
 - date-time types
 - enum subtyping
 - tuned generics specialization
