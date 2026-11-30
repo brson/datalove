@@ -14,7 +14,7 @@ Analysis(
                 ir: """
                     fn add(p0, p1):
                     block0:
-                        v0 = intrinsic AddWrappingU32(p0, p1)
+                        v0 = add.wrap p0, p1
                         return v0
                     
                     fn pick(p0, p1, p2):
@@ -49,11 +49,11 @@ Analysis(
                     block3:
                         v8 = copy s0
                         v9 = copy s1
-                        v7 = intrinsic AddWrappingU32(v8, v9)
+                        v7 = add.wrap v8, v9
                         store.copy s0, v7
                         v4 = const 1u32
                         v11 = copy s1
-                        v10 = intrinsic AddWrappingU32(v11, v4)
+                        v10 = add.wrap v11, v4
                         store.copy s1, v10
                         goto block1
                 """,
@@ -99,7 +99,7 @@ Analysis(
                     block3(v5):
                         debuglog v5
                         v6 = const 5u32
-                        v14 = intrinsic AddWrappingU32(v1, v6)
+                        v14 = add.wrap v1, v6
                         drop v5
                         return v14
                 """,

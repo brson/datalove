@@ -33,7 +33,7 @@ fun given_by_a_loop(n: u32): string
   var i: u32 = 0
   loop
     set s = "again"
-    set i = icall add_wrapping_u32(i, 1)
+    set i +%= 1
     if i == n
       break
     end if

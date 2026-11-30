@@ -123,12 +123,11 @@ Analysis(
                         v5 = div s0, v4
                         store.copy s0, v5
                         v6 = const 1u32
-                        v7 = intrinsic AddWrappingU32(s1, v6)
-                        store.copy s1, v7
+                        add.wrap.assign s1, v6
                         goto block1
                     block3:
-                        v8 = load.copy s1
-                        return v8
+                        v7 = load.copy s1
+                        return v7
                     
                     fn intrinsics(p0, p1, p2, p3, p4, p5):
                     block0:

@@ -31,12 +31,12 @@ Analysis(
                     
                     fn add_index(p0, p1):
                     block0:
-                        v0 = intrinsic AddWrappingIndex(p0, p1)
+                        v0 = add.wrap p0, p1
                         return v0
                     
                     fn double_index(p0):
                     block0:
-                        v0 = intrinsic AddWrappingIndex(p0, p0)
+                        v0 = add.wrap p0, p0
                         return v0
                     
                     fn is_zero_index(p0):

@@ -181,20 +181,17 @@ Analysis(
                         branch v4, block4, block5
                     block4:
                         v5 = const 1index
-                        v6 = intrinsic AddWrappingIndex(s0, v5)
-                        store.copy s0, v6
-                        v7 = const 1index
-                        v8 = intrinsic AddWrappingIndex(s2, v7)
-                        store.copy s2, v8
+                        add.wrap.assign s0, v5
+                        v6 = const 1index
+                        add.wrap.assign s2, v6
                         goto block3
                     block5:
-                        v9 = const 1index
-                        v10 = intrinsic AddWrappingIndex(s1, v9)
-                        store.copy s1, v10
+                        v7 = const 1index
+                        add.wrap.assign s1, v7
                         goto block1
                     block6:
-                        v11 = load.copy s0
-                        return v11
+                        v8 = load.copy s0
+                        return v8
                     
                     fn latest(p0):
                     block0:

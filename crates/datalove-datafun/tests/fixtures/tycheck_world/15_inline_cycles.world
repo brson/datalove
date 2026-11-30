@@ -19,7 +19,7 @@ fun ping(n: u32): u32
     if n == 0
         ret 0
     end if
-    ret pong(icall sub_wrapping_u32(n, : u32 / 1))
+    ret pong(n -% (: u32 / 1))
 end fun
 
 fun pong(n: u32): u32
@@ -43,7 +43,7 @@ fun plain(n: u32): u32
     if n == 0
         ret 0
     end if
-    ret outer(icall sub_wrapping_u32(n, : u32 / 1))
+    ret outer(n -% (: u32 / 1))
 end fun
 
 ----------

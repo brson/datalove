@@ -55,24 +55,23 @@ Analysis(
                         v8 = getfield *v7.0
                         v9 = getfield v8.0
                         v10 = const 7u32
-                        v11 = intrinsic AddWrappingU32(v9, v10)
-                        v12 = intrinsic AddWrappingU32(s0, v11)
-                        store.copy s0, v12
-                        v13 = const 1index
-                        v14, v15 = add.checked s1, v13
-                        branch v15, block5, block6
+                        v11 = add.wrap v9, v10
+                        add.wrap.assign s0, v11
+                        v12 = const 1index
+                        v13, v14 = add.checked s1, v12
+                        branch v14, block5, block6
                     block5:
-                        v16 = const "arithmetic overflow"
-                        v17 = error_from v16
-                        v18 = err v17
-                        return v18
+                        v15 = const "arithmetic overflow"
+                        v16 = error_from v15
+                        v17 = err v16
+                        return v17
                     block6:
-                        store.copy s1, v14
+                        store.copy s1, v13
                         goto block1
                     block7:
-                        v19 = load.copy s0
-                        v20 = ok v19
-                        return v20
+                        v18 = load.copy s0
+                        v19 = ok v18
+                        return v19
                 """,
             ),
             output: "(fragment executed)",

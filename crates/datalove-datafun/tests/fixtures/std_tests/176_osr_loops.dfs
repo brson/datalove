@@ -87,7 +87,7 @@ fun counts(ref words: [string]): !%{string -> u32}
     var i: index = 0
     loop while i .< list.len(ref words)
         call map.add(mut seen, ref words[i]!@, 1)!
-        set i = icall add_wrapping_index(i, : index / 1)
+        set i +%= 1
     end loop
     ret ok seen
 end fun
@@ -98,7 +98,7 @@ fun total(ref xs: [u64]): !u64
     var i: index = 0
     loop while i .< list.len(ref xs)
         set sum +!= xs[i]!
-        set i = icall add_wrapping_index(i, : index / 1)
+        set i +%= 1
     end loop
     ret ok sum
 end fun
@@ -117,8 +117,8 @@ fun count<T>(ref xs: [T]): index
     var n: index = 0
     var i: index = 0
     loop while i .< list.len(ref xs)
-        set n = icall add_wrapping_index(n, : index / 1)
-        set i = icall add_wrapping_index(i, : index / 1)
+        set n +%= 1
+        set i +%= 1
     end loop
     ret n
 end fun
@@ -130,7 +130,7 @@ fun first_over(ref xs: [u64], limit: u64): !index
         if xs[i]! .> limit
             break
         end if
-        set i = icall add_wrapping_index(i, : index / 1)
+        set i +%= 1
     end loop
     ret ok i
 end fun

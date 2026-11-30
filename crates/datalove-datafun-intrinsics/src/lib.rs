@@ -30,16 +30,12 @@ pub enum IntrinsicId {
     SwapBytesU32 = 30,
     ReverseBitsU32 = 31,
 
-    // Wrapping arithmetic (40-49).
-    AddWrappingU32 = 40,
-    SubWrappingU32 = 41,
-    MulWrappingU32 = 42,
+    // Remainder (40-49). The gaps here and below are `RETIRED`.
     RemU32 = 43,
 
     // Type conversion (50-59).
     U32ToI32 = 50,
     I32ToU32 = 51,
-    NegWrappingI32 = 52,
 
     // Platform queries (60-69).
     IsBigEndian = 60,
@@ -105,15 +101,11 @@ pub enum IntrinsicId {
     ClzU8 = 167,
     CtzU8 = 168,
     ReverseBitsU8 = 169,
-    AddWrappingU8 = 170,
-    SubWrappingU8 = 171,
-    MulWrappingU8 = 172,
     RemU8 = 173,
     U8ToI8 = 174,
     I8ToU8 = 175,
 
     // I8 operations (176-179).
-    NegWrappingI8 = 176,
     SshrI8 = 177,
     SremI8 = 178,
 
@@ -129,15 +121,11 @@ pub enum IntrinsicId {
     CtzU16 = 188,
     SwapBytesU16 = 189,
     ReverseBitsU16 = 190,
-    AddWrappingU16 = 191,
-    SubWrappingU16 = 192,
-    MulWrappingU16 = 193,
     RemU16 = 194,
     U16ToI16 = 195,
     I16ToU16 = 196,
 
     // I16 operations (197-199).
-    NegWrappingI16 = 197,
     SshrI16 = 198,
     SremI16 = 199,
 
@@ -151,13 +139,9 @@ pub enum IntrinsicId {
     CtzU64 = 206,
     SwapBytesU64 = 207,
     ReverseBitsU64 = 208,
-    AddWrappingU64 = 209,
-    SubWrappingU64 = 210,
-    MulWrappingU64 = 211,
     RemU64 = 212,
 
     // I64 operations (213-219).
-    NegWrappingI64 = 213,
     SshrI64 = 214,
     SremI64 = 215,
 
@@ -173,9 +157,6 @@ pub enum IntrinsicId {
     CtzIndex = 228,
     SwapBytesIndex = 229,
     ReverseBitsIndex = 230,
-    AddWrappingIndex = 231,
-    SubWrappingIndex = 232,
-    MulWrappingIndex = 233,
     RemIndex = 234,
     IndexToOffset = 235,
     IndexBits = 236,
@@ -184,7 +165,6 @@ pub enum IntrinsicId {
 
     // Offset operations (250-269).
     OffsetToIndex = 250,
-    NegWrappingOffset = 251,
     SshrOffset = 252,
     SremOffset = 253,
     OffsetToI64 = 254,
@@ -214,6 +194,17 @@ pub enum IntrinsicId {
     I64ToI16 = 290,
     I64ToI32 = 291,
 }
+
+/// Discriminants no intrinsic has any longer, and none may take again.
+///
+/// The wrapping arithmetic, `add_wrapping_u32` and its siblings at every width
+/// and `neg_wrapping_i32` and its, replaced by the `+%` and `-%` operators. A
+/// discriminant is what a serialized intrinsic is, so a new intrinsic at one of
+/// these would be read as the old one.
+pub const RETIRED: &[u16] = &[
+    40, 41, 42, 52, 170, 171, 172, 176, 191, 192, 193, 197, 209, 210, 211, 213, 231, 232, 233,
+    251,
+];
 
 /// Simplified type for intrinsic parameters and return values.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
@@ -322,25 +313,7 @@ pub static INTRINSICS: &[IntrinsicDef] = &[
         ret: IntrinsicType::U32,
     },
 
-    // Wrapping arithmetic.
-    IntrinsicDef {
-        id: IntrinsicId::AddWrappingU32,
-        name: "add_wrapping_u32",
-        params: &[IntrinsicType::U32, IntrinsicType::U32],
-        ret: IntrinsicType::U32,
-    },
-    IntrinsicDef {
-        id: IntrinsicId::SubWrappingU32,
-        name: "sub_wrapping_u32",
-        params: &[IntrinsicType::U32, IntrinsicType::U32],
-        ret: IntrinsicType::U32,
-    },
-    IntrinsicDef {
-        id: IntrinsicId::MulWrappingU32,
-        name: "mul_wrapping_u32",
-        params: &[IntrinsicType::U32, IntrinsicType::U32],
-        ret: IntrinsicType::U32,
-    },
+    // Remainder.
     IntrinsicDef {
         id: IntrinsicId::RemU32,
         name: "rem_u32",
@@ -360,12 +333,6 @@ pub static INTRINSICS: &[IntrinsicDef] = &[
         name: "i32_to_u32",
         params: &[IntrinsicType::I32],
         ret: IntrinsicType::U32,
-    },
-    IntrinsicDef {
-        id: IntrinsicId::NegWrappingI32,
-        name: "neg_wrapping_i32",
-        params: &[IntrinsicType::I32],
-        ret: IntrinsicType::I32,
     },
 
     // Platform queries.
@@ -670,25 +637,7 @@ pub static INTRINSICS: &[IntrinsicDef] = &[
         ret: IntrinsicType::U8,
     },
 
-    // U8 wrapping arithmetic.
-    IntrinsicDef {
-        id: IntrinsicId::AddWrappingU8,
-        name: "add_wrapping_u8",
-        params: &[IntrinsicType::U8, IntrinsicType::U8],
-        ret: IntrinsicType::U8,
-    },
-    IntrinsicDef {
-        id: IntrinsicId::SubWrappingU8,
-        name: "sub_wrapping_u8",
-        params: &[IntrinsicType::U8, IntrinsicType::U8],
-        ret: IntrinsicType::U8,
-    },
-    IntrinsicDef {
-        id: IntrinsicId::MulWrappingU8,
-        name: "mul_wrapping_u8",
-        params: &[IntrinsicType::U8, IntrinsicType::U8],
-        ret: IntrinsicType::U8,
-    },
+    // U8 remainder.
     IntrinsicDef {
         id: IntrinsicId::RemU8,
         name: "rem_u8",
@@ -711,12 +660,6 @@ pub static INTRINSICS: &[IntrinsicDef] = &[
     },
 
     // I8 operations.
-    IntrinsicDef {
-        id: IntrinsicId::NegWrappingI8,
-        name: "neg_wrapping_i8",
-        params: &[IntrinsicType::I8],
-        ret: IntrinsicType::I8,
-    },
     IntrinsicDef {
         id: IntrinsicId::SshrI8,
         name: "sshr_i8",
@@ -804,25 +747,7 @@ pub static INTRINSICS: &[IntrinsicDef] = &[
         ret: IntrinsicType::U16,
     },
 
-    // U16 wrapping arithmetic.
-    IntrinsicDef {
-        id: IntrinsicId::AddWrappingU16,
-        name: "add_wrapping_u16",
-        params: &[IntrinsicType::U16, IntrinsicType::U16],
-        ret: IntrinsicType::U16,
-    },
-    IntrinsicDef {
-        id: IntrinsicId::SubWrappingU16,
-        name: "sub_wrapping_u16",
-        params: &[IntrinsicType::U16, IntrinsicType::U16],
-        ret: IntrinsicType::U16,
-    },
-    IntrinsicDef {
-        id: IntrinsicId::MulWrappingU16,
-        name: "mul_wrapping_u16",
-        params: &[IntrinsicType::U16, IntrinsicType::U16],
-        ret: IntrinsicType::U16,
-    },
+    // U16 remainder.
     IntrinsicDef {
         id: IntrinsicId::RemU16,
         name: "rem_u16",
@@ -845,12 +770,6 @@ pub static INTRINSICS: &[IntrinsicDef] = &[
     },
 
     // I16 operations.
-    IntrinsicDef {
-        id: IntrinsicId::NegWrappingI16,
-        name: "neg_wrapping_i16",
-        params: &[IntrinsicType::I16],
-        ret: IntrinsicType::I16,
-    },
     IntrinsicDef {
         id: IntrinsicId::SshrI16,
         name: "sshr_i16",
@@ -926,25 +845,7 @@ pub static INTRINSICS: &[IntrinsicDef] = &[
         ret: IntrinsicType::U64,
     },
 
-    // U64 wrapping arithmetic.
-    IntrinsicDef {
-        id: IntrinsicId::AddWrappingU64,
-        name: "add_wrapping_u64",
-        params: &[IntrinsicType::U64, IntrinsicType::U64],
-        ret: IntrinsicType::U64,
-    },
-    IntrinsicDef {
-        id: IntrinsicId::SubWrappingU64,
-        name: "sub_wrapping_u64",
-        params: &[IntrinsicType::U64, IntrinsicType::U64],
-        ret: IntrinsicType::U64,
-    },
-    IntrinsicDef {
-        id: IntrinsicId::MulWrappingU64,
-        name: "mul_wrapping_u64",
-        params: &[IntrinsicType::U64, IntrinsicType::U64],
-        ret: IntrinsicType::U64,
-    },
+    // U64 remainder.
     IntrinsicDef {
         id: IntrinsicId::RemU64,
         name: "rem_u64",
@@ -953,12 +854,6 @@ pub static INTRINSICS: &[IntrinsicDef] = &[
     },
 
     // I64 operations.
-    IntrinsicDef {
-        id: IntrinsicId::NegWrappingI64,
-        name: "neg_wrapping_i64",
-        params: &[IntrinsicType::I64],
-        ret: IntrinsicType::I64,
-    },
     IntrinsicDef {
         id: IntrinsicId::SshrI64,
         name: "sshr_i64",
@@ -1046,25 +941,7 @@ pub static INTRINSICS: &[IntrinsicDef] = &[
         ret: IntrinsicType::Index,
     },
 
-    // Index wrapping arithmetic.
-    IntrinsicDef {
-        id: IntrinsicId::AddWrappingIndex,
-        name: "add_wrapping_index",
-        params: &[IntrinsicType::Index, IntrinsicType::Index],
-        ret: IntrinsicType::Index,
-    },
-    IntrinsicDef {
-        id: IntrinsicId::SubWrappingIndex,
-        name: "sub_wrapping_index",
-        params: &[IntrinsicType::Index, IntrinsicType::Index],
-        ret: IntrinsicType::Index,
-    },
-    IntrinsicDef {
-        id: IntrinsicId::MulWrappingIndex,
-        name: "mul_wrapping_index",
-        params: &[IntrinsicType::Index, IntrinsicType::Index],
-        ret: IntrinsicType::Index,
-    },
+    // Index remainder.
     IntrinsicDef {
         id: IntrinsicId::RemIndex,
         name: "rem_index",
@@ -1097,12 +974,6 @@ pub static INTRINSICS: &[IntrinsicDef] = &[
     },
 
     // Offset operations.
-    IntrinsicDef {
-        id: IntrinsicId::NegWrappingOffset,
-        name: "neg_wrapping_offset",
-        params: &[IntrinsicType::Offset],
-        ret: IntrinsicType::Offset,
-    },
     IntrinsicDef {
         id: IntrinsicId::SshrOffset,
         name: "sshr_offset",
@@ -1307,6 +1178,13 @@ mod tests {
     #[test]
     fn test_lookup_unknown() {
         assert!(lookup_intrinsic("unknown_intrinsic").is_none());
+    }
+
+    #[test]
+    fn test_retired_stay_retired() {
+        for def in INTRINSICS {
+            assert!(!RETIRED.contains(&(def.id as u16)), "{:?} takes a retired discriminant", def.id);
+        }
     }
 
     #[test]

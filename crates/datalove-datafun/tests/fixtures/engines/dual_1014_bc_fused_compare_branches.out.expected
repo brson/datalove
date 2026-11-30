@@ -52,12 +52,11 @@ Analysis(
                         v5 = div s0, v4
                         store.copy s0, v5
                         v6 = const 1u32
-                        v7 = intrinsic AddWrappingU32(s1, v6)
-                        store.copy s1, v7
+                        add.wrap.assign s1, v6
                         goto block1
                     block3:
-                        v8 = load.copy s1
-                        return v8
+                        v7 = load.copy s1
+                        return v7
                     
                     fn halves64(p0):
                     block0:
@@ -75,12 +74,11 @@ Analysis(
                         v5 = div s0, v4
                         store.copy s0, v5
                         v6 = const 1u32
-                        v7 = intrinsic AddWrappingU32(s1, v6)
-                        store.copy s1, v7
+                        add.wrap.assign s1, v6
                         goto block1
                     block3:
-                        v8 = load.copy s1
-                        return v8
+                        v7 = load.copy s1
+                        return v7
                     
                     fn down_from(p0):
                     block0:
@@ -172,13 +170,12 @@ Analysis(
                         goto block7
                     block7:
                         v10 = const 1index
-                        v11 = intrinsic AddWrappingIndex(s0, v10)
-                        store.copy s0, v11
+                        add.wrap.assign s0, v10
                         goto block1
                     block8:
-                        v12 = load.copy s0
-                        v13 = ok v12
-                        return v13
+                        v11 = load.copy s0
+                        v12 = ok v11
+                        return v12
                 """,
             ),
             output: "(fragment executed)",

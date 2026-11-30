@@ -39,7 +39,7 @@ Analysis(
                     
                     fn double(p0):
                     block0:
-                        v0 = intrinsic AddWrappingU32(p0, p0)
+                        v0 = add.wrap p0, p0
                         return v0
                     
                     fn get_doubled(p0, p1):

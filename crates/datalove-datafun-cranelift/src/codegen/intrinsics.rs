@@ -95,24 +95,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 builder.ins().bitrev(a)
             }
 
-            // Wrapping arithmetic on u32.
-            // These use the same instructions as regular arithmetic since Cranelift
-            // arithmetic naturally wraps.
-            AddWrappingU32 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().iadd(a, b)
-            }
-            SubWrappingU32 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().isub(a, b)
-            }
-            MulWrappingU32 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().imul(a, b)
-            }
+            // Remainder on u32.
             RemU32 => {
                 let a = self.get_operand_value(builder, &args[0])?;
                 let b = self.get_operand_value(builder, &args[1])?;
@@ -126,10 +109,6 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             }
             I32ToU32 => {
                 self.get_operand_value(builder, &args[0])?
-            }
-            NegWrappingI32 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                builder.ins().ineg(a)
             }
 
             // Platform queries.
@@ -393,22 +372,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 builder.ins().bitrev(a)
             }
 
-            // U8 wrapping arithmetic.
-            AddWrappingU8 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().iadd(a, b)
-            }
-            SubWrappingU8 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().isub(a, b)
-            }
-            MulWrappingU8 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().imul(a, b)
-            }
+            // U8 remainder.
             RemU8 => {
                 let a = self.get_operand_value(builder, &args[0])?;
                 let b = self.get_operand_value(builder, &args[1])?;
@@ -424,10 +388,6 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             }
 
             // I8 operations.
-            NegWrappingI8 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                builder.ins().ineg(a)
-            }
             SshrI8 => {
                 let a = self.get_operand_value(builder, &args[0])?;
                 let b = self.get_operand_value(builder, &args[1])?;
@@ -502,22 +462,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 builder.ins().bitrev(a)
             }
 
-            // U16 wrapping arithmetic.
-            AddWrappingU16 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().iadd(a, b)
-            }
-            SubWrappingU16 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().isub(a, b)
-            }
-            MulWrappingU16 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().imul(a, b)
-            }
+            // U16 remainder.
             RemU16 => {
                 let a = self.get_operand_value(builder, &args[0])?;
                 let b = self.get_operand_value(builder, &args[1])?;
@@ -533,10 +478,6 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             }
 
             // I16 operations.
-            NegWrappingI16 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                builder.ins().ineg(a)
-            }
             SshrI16 => {
                 let a = self.get_operand_value(builder, &args[0])?;
                 let b = self.get_operand_value(builder, &args[1])?;
@@ -601,22 +542,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 builder.ins().bitrev(a)
             }
 
-            // U64 wrapping arithmetic.
-            AddWrappingU64 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().iadd(a, b)
-            }
-            SubWrappingU64 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().isub(a, b)
-            }
-            MulWrappingU64 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().imul(a, b)
-            }
+            // U64 remainder.
             RemU64 => {
                 let a = self.get_operand_value(builder, &args[0])?;
                 let b = self.get_operand_value(builder, &args[1])?;
@@ -624,10 +550,6 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             }
 
             // I64 operations.
-            NegWrappingI64 => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                builder.ins().ineg(a)
-            }
             SshrI64 => {
                 let a = self.get_operand_value(builder, &args[0])?;
                 let b = self.get_operand_value(builder, &args[1])?;
@@ -718,22 +640,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 builder.ins().bitrev(a)
             }
 
-            // Index wrapping arithmetic.
-            AddWrappingIndex => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().iadd(a, b)
-            }
-            SubWrappingIndex => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().isub(a, b)
-            }
-            MulWrappingIndex => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                let b = self.get_operand_value(builder, &args[1])?;
-                builder.ins().imul(a, b)
-            }
+            // Index remainder.
             RemIndex => {
                 let a = self.get_operand_value(builder, &args[0])?;
                 let b = self.get_operand_value(builder, &args[1])?;
@@ -766,10 +673,6 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             }
 
             // Offset operations.
-            NegWrappingOffset => {
-                let a = self.get_operand_value(builder, &args[0])?;
-                builder.ins().ineg(a)
-            }
             SshrOffset => {
                 let a = self.get_operand_value(builder, &args[0])?;
                 let b = self.get_operand_value(builder, &args[1])?;

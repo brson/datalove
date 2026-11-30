@@ -16,7 +16,7 @@ fun after_the_loop(n: u32): u32
   var i: u32 = 0
   loop while i .< n
     set s = "again"
-    set i = icall add_wrapping_u32(i, 1)
+    set i +%= 1
   end loop
   ret i
 end fun
@@ -30,7 +30,7 @@ fun returning_from_the_body(n: u32): u32
       ret i
     end if
     set s = "again"
-    set i = icall add_wrapping_u32(i, 1)
+    set i +%= 1
   end loop
   ret 10
 end fun
@@ -43,9 +43,9 @@ fun nested(n: u32): u32
     var j: u32 = 0
     loop while j .< 2
       set s = "inner"
-      set j = icall add_wrapping_u32(j, 1)
+      set j +%= 1
     end loop
-    set i = icall add_wrapping_u32(i, 1)
+    set i +%= 1
   end loop
   ret i
 end fun
@@ -55,7 +55,7 @@ fun continuing(n: u32): u32
   let gone = s
   var i: u32 = 0
   loop while i .< n
-    set i = icall add_wrapping_u32(i, 1)
+    set i +%= 1
     set s = "again"
     if i == 1
       continue
@@ -78,7 +78,7 @@ fun trying(n: u32): !u32
   loop while i .< n
     set s = "again"
     let k = check(i)!
-    set i = icall add_wrapping_u32(k, 1)
+    set i = k +% 1
   end loop
   ret ok i
 end fun

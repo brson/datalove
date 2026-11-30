@@ -10,7 +10,7 @@ fun set_sum(ref s: #{int}): (index, int)
   var n: index = : index / 0
   var total = 0
   for x in ref s
-    set n = icall add_wrapping_index(n, : index / 1)
+    set n +%= 1
     set total = total + x
   end for
   ret (n, total)
@@ -21,7 +21,7 @@ fun map_sum(ref m: %{string -> int}): (index, int, ?string)
   var total = 0
   var last: ?string = none
   for k, v in ref m
-    set n = icall add_wrapping_index(n, : index / 1)
+    set n +%= 1
     set total = total + v
     set last = some k@
   end for
@@ -33,7 +33,7 @@ fun count_entries<K, V>(ref m: %{K -> V}): (index, ?K, ?V) where { K is ord }
   var last_key: ?K = none
   var last_value: ?V = none
   for k, v in ref m
-    set n = icall add_wrapping_index(n, : index / 1)
+    set n +%= 1
     set last_key = some k@
     set last_value = some v@
   end for

@@ -23,21 +23,21 @@ end fun
 var tot: u32 = 0
 loop while tot .< 3
   let ea: enum { term A string, atom C } = term A "x"
-  set tot = icall add_wrapping_u32(tot, tag(ea))
+  set tot +%= icall bitor_u32(tag(ea), : u32 / 0)
 end loop
 
 // Moved in a function body, where the drop at the end of the body is the
 // second one.
 fun moved_in_body(): u32
   let xs: [string] = ["a", "b"]
-  ret icall add_wrapping_u32(: u32 / 1, weigh(xs))
+  ret icall bitor_u32(: u32 / 1, weigh(xs))
 end fun
 
 // A `?` inside an intrinsic's arguments can return early, with an owned
 // binding still held, which has to be dropped on the way out.
 fun first_weighed(xss: [[string]], i: index): ?u32
   let held: [string] = ["kept"]
-  let n = icall add_wrapping_u32(weigh(held), weigh(xss[i]?@))
+  let n = icall bitor_u32(weigh(held), weigh(xss[i]?@))
   ret some n
 end fun
 let xss: [[string]] = [["p"], ["q"]]

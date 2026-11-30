@@ -1204,18 +1204,12 @@ impl<'a> Lowering<'a> {
         let (Some(a), Some(b)) = (self.loc(x), self.loc(y)) else { return false };
         let dst = self.value_loc(dest);
         let op = match intrinsic {
-            IntrinsicId::AddWrappingU32 => Op::AddWrapU32 { dst, a, b },
-            IntrinsicId::SubWrappingU32 => Op::SubWrapU32 { dst, a, b },
-            IntrinsicId::MulWrappingU32 => Op::MulWrapU32 { dst, a, b },
             IntrinsicId::RemU32 => Op::RemU32 { dst, a, b },
             IntrinsicId::ShrU32 => Op::ShrU32 { dst, a, b },
             IntrinsicId::ShlU32 => Op::ShlU32 { dst, a, b },
             IntrinsicId::BitandU32 => Op::AndU32 { dst, a, b },
             IntrinsicId::BitxorU32 => Op::XorU32 { dst, a, b },
             IntrinsicId::BitorU32 => Op::OrU32 { dst, a, b },
-            IntrinsicId::AddWrappingIndex => Op::AddWrapIndex { dst, a, b },
-            IntrinsicId::SubWrappingIndex => Op::SubWrapIndex { dst, a, b },
-            IntrinsicId::MulWrappingIndex => Op::MulWrapIndex { dst, a, b },
             IntrinsicId::ShrIndex => Op::ShrIndex { dst, a, b },
             _ => return false,
         };

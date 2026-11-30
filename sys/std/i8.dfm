@@ -47,7 +47,7 @@ end fun
 // Wrapping absolute value.
 fun abs(self: i8): i8
   if self .< 0
-    ret icall neg_wrapping_i8(self)
+    ret -%self
   else
     ret self
   end if
@@ -109,7 +109,7 @@ end fun
 
 fun count_zeros(self: i8): u32
   inline
-  ret icall sub_wrapping_u32(bits(), count_ones(self))
+  ret bits() -% count_ones(self)
 end fun
 
 fun leading_zeros(self: i8): u32
@@ -207,7 +207,7 @@ fun neg_checked(self: i8): ?i8
   if self == min_value()
     ret none
   else
-    ret some icall neg_wrapping_i8(self)
+    ret some -%self
   end if
 end fun
 
@@ -388,7 +388,7 @@ fun rotate_left(self: i8, n: u32): i8
   let n_mod = icall bitand_u32(n, 7)
   let u = icall i8_to_u8(self)
   let left_part = icall shl_u8(u, n_mod)
-  let right_amount = icall sub_wrapping_u32(8, n_mod)
+  let right_amount = 8 -% n_mod
   let right_part = icall shr_u8(u, right_amount)
   let result = icall bitor_u8(left_part, right_part)
   ret icall u8_to_i8(result)
@@ -398,7 +398,7 @@ fun rotate_right(self: i8, n: u32): i8
   let n_mod = icall bitand_u32(n, 7)
   let u = icall i8_to_u8(self)
   let right_part = icall shr_u8(u, n_mod)
-  let left_amount = icall sub_wrapping_u32(8, n_mod)
+  let left_amount = 8 -% n_mod
   let left_part = icall shl_u8(u, left_amount)
   let result = icall bitor_u8(left_part, right_part)
   ret icall u8_to_i8(result)

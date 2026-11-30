@@ -10,7 +10,7 @@ use datalove_script_engine::{Engine, Eval, SessionId, Unit};
 const M: &str = "fun f(x: int): int\n    ret x\nend fun\n";
 
 /// A function that overflows the stack, which is a runtime error.
-const DOWN: &str = "fun down(s: string): u32\n  let t = s@\n  ret icall add_wrapping_u32(down(t), : u32 / 1)\nend fun";
+const DOWN: &str = "fun down(s: string): u32\n  let t = s@\n  ret down(t) +% (: u32 / 1)\nend fun";
 
 /// An engine over the system library and `local/test/m`.
 fn engine_with_module(source: &str) -> Engine {

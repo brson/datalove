@@ -42,7 +42,7 @@ end fun
 fun count(ref xs: [string]): index
   var n: index = : index / 0
   for x in ref xs
-    set n = icall add_wrapping_index(n, : index / 1)
+    set n +%= 1
   end for
   ret n
 end fun

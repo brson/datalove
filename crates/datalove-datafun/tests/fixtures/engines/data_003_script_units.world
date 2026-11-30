@@ -32,7 +32,7 @@ fun count(): index
     var n: index = 0
     loop
         if word_at(n) |word|
-            set n = icall add_wrapping_index(n, : index / 1)
+            set n +%= 1
         else
             break
         end if

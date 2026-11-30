@@ -21,7 +21,7 @@ fun count_up(n: index): index
   var i: index = : index / 0
   loop while i .< n
     call push(mut built, i)
-    set i = icall add_wrapping_index(i, : index / 1)
+    set i +%= 1
   end loop
   ret len(ref built)
 end fun
@@ -40,7 +40,7 @@ fun count_up_set(n: index): index
   var i: index = : index / 0
   loop while i .< n
     let added = insert(mut built, i)
-    set i = icall add_wrapping_index(i, : index / 1)
+    set i +%= 1
   end loop
   ret i
 end fun

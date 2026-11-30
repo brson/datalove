@@ -34,11 +34,11 @@ end fun
 fun keyed(ref m: %{string -> [string]}): !(index, index)
   var a: index = : index / 0
   for x in ref m["a key long enough to be on the heap rather than inline"]!
-    set a = icall add_wrapping_index(a, : index / 1)
+    set a +%= 1
   end for
   var b: index = : index / 0
   for x in ref m[key()]!
-    set b = icall add_wrapping_index(b, : index / 1)
+    set b +%= 1
   end for
   ret ok (a, b)
 end fun

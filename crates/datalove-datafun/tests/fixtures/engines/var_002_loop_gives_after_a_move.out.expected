@@ -61,14 +61,13 @@ Analysis(
                         drop.tracked s0
                         store.move.tracked s0, v4
                         v5 = const 1u32
-                        v6 = intrinsic AddWrappingU32(s1, v5)
-                        store.copy s1, v6
+                        add.wrap.assign s1, v5
                         goto block1
                     block3:
-                        v7 = load.copy s1
+                        v6 = load.copy s1
                         drop.tracked s0
                         drop v1
-                        return v7
+                        return v6
                     
                     fn returning_from_the_body(p0):
                     block0:
@@ -97,14 +96,13 @@ Analysis(
                         drop.tracked s0
                         store.move.tracked s0, v7
                         v8 = const 1u32
-                        v9 = intrinsic AddWrappingU32(s1, v8)
-                        store.copy s1, v9
+                        add.wrap.assign s1, v8
                         goto block1
                     block6:
-                        v10 = const 10u32
+                        v9 = const 10u32
                         drop.tracked s0
                         drop v1
-                        return v10
+                        return v9
                     
                     fn nested(p0):
                     block0:
@@ -130,19 +128,17 @@ Analysis(
                         drop.tracked s0
                         store.move.tracked s0, v7
                         v8 = const 1u32
-                        v9 = intrinsic AddWrappingU32(s2, v8)
-                        store.copy s2, v9
+                        add.wrap.assign s2, v8
                         goto block3
                     block5:
-                        v10 = const 1u32
-                        v11 = intrinsic AddWrappingU32(s1, v10)
-                        store.copy s1, v11
+                        v9 = const 1u32
+                        add.wrap.assign s1, v9
                         goto block1
                     block6:
-                        v12 = load.copy s1
+                        v10 = load.copy s1
                         drop.tracked s0
                         drop v1
-                        return v12
+                        return v10
                     
                     fn continuing(p0):
                     block0:
@@ -157,14 +153,13 @@ Analysis(
                         branch v3, block2, block6
                     block2:
                         v4 = const 1u32
-                        v5 = intrinsic AddWrappingU32(s1, v4)
-                        store.copy s1, v5
-                        v6 = const "again"
+                        add.wrap.assign s1, v4
+                        v5 = const "again"
                         drop.tracked s0
-                        store.move.tracked s0, v6
-                        v7 = const 1u32
-                        v8 = eq s1, v7
-                        branch v8, block3, block4
+                        store.move.tracked s0, v5
+                        v6 = const 1u32
+                        v7 = eq s1, v6
+                        branch v7, block3, block4
                     block3:
                         goto block1
                     block4:
@@ -172,10 +167,10 @@ Analysis(
                     block5:
                         goto block1
                     block6:
-                        v9 = load.copy s1
+                        v8 = load.copy s1
                         drop.tracked s0
                         drop v1
-                        return v9
+                        return v8
                     
                     fn check(p0):
                     block0:
@@ -219,7 +214,7 @@ Analysis(
                         return v9
                     block4:
                         v10 = const 1u32
-                        v11 = intrinsic AddWrappingU32(v6, v10)
+                        v11 = add.wrap v6, v10
                         store.copy s1, v11
                         goto block1
                     block5:

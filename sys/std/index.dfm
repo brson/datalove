@@ -13,7 +13,7 @@ const BITS: u32 = icall index_bits()
 
 // One less than the width, which is what a shift amount is taken modulo and
 // what the highest bit is indexed by.
-const SHIFT_MASK: u32 = icall sub_wrapping_u32(BITS, 1)
+const SHIFT_MASK: u32 = BITS -% 1
 
 // Every bit set, which for an unsigned type is the largest value it holds.
 const MAX: index = icall bitnot_index(0)
@@ -64,7 +64,7 @@ end fun
 
 fun count_zeros(self: index): u32
   inline
-  ret icall sub_wrapping_u32(bits(), count_ones(self))
+  ret bits() -% count_ones(self)
 end fun
 
 fun leading_zeros(self: index): u32
@@ -102,7 +102,7 @@ fun ilog2(self: index): ?u32
   if self == zero
     ret none
   else
-    ret some icall sub_wrapping_u32(icall sub_wrapping_u32(bits(), 1), leading_zeros(self))
+    ret some (bits() -% 1 -% leading_zeros(self))
   end if
 end fun
 
@@ -116,7 +116,7 @@ fun next_power_of_two(self: index): ?index
     else
       // self > 1 and not a power of two, so we need 2^(ilog2(self) + 1).
       if ilog2(self) |log|
-        let next_exp = icall add_wrapping_u32(log, 1)
+        let next_exp = log +% 1
         if next_exp >= bits()
           ret none
         else
@@ -333,7 +333,7 @@ fun add_checked_signed(self: index, other: offset): ?index
     let other_index = icall offset_to_index(other)
     ret some (self +? other_index)
   else
-    let neg_other = icall neg_wrapping_offset(other)
+    let neg_other = -%other
     let abs_other = icall offset_to_index(neg_other)
     ret some (self -? abs_other)
   end if
@@ -345,7 +345,7 @@ fun sub_checked_signed(self: index, other: offset): ?index
     let other_index = icall offset_to_index(other)
     ret some (self -? other_index)
   else
-    let neg_other = icall neg_wrapping_offset(other)
+    let neg_other = -%other
     let abs_other = icall offset_to_index(neg_other)
     ret some (self +? abs_other)
   end if
@@ -386,7 +386,7 @@ fun add_saturating_signed(self: index, other: offset): index
     let other_index = icall offset_to_index(other)
     ret add_saturating(self, other_index)
   else
-    let neg_other = icall neg_wrapping_offset(other)
+    let neg_other = -%other
     let abs_other = icall offset_to_index(neg_other)
     ret sub_saturating(self, abs_other)
   end if
@@ -397,7 +397,7 @@ fun sub_saturating_signed(self: index, other: offset): index
     let other_index = icall offset_to_index(other)
     ret sub_saturating(self, other_index)
   else
-    let neg_other = icall neg_wrapping_offset(other)
+    let neg_other = -%other
     let abs_other = icall offset_to_index(neg_other)
     ret add_saturating(self, abs_other)
   end if
@@ -437,7 +437,7 @@ fun add_wrapping_signed(self: index, other: offset): index
     let other_index = icall offset_to_index(other)
     ret add_wrapping(self, other_index)
   else
-    let neg_other = icall neg_wrapping_offset(other)
+    let neg_other = -%other
     let abs_other = icall offset_to_index(neg_other)
     ret sub_wrapping(self, abs_other)
   end if
@@ -448,7 +448,7 @@ fun sub_wrapping_signed(self: index, other: offset): index
     let other_index = icall offset_to_index(other)
     ret sub_wrapping(self, other_index)
   else
-    let neg_other = icall neg_wrapping_offset(other)
+    let neg_other = -%other
     let abs_other = icall offset_to_index(neg_other)
     ret add_wrapping(self, abs_other)
   end if
@@ -525,7 +525,7 @@ end fun
 fun rotate_left(self: index, n: u32): index
   let n_mod = icall bitand_u32(n, SHIFT_MASK)
   if shift_left(self, n_mod) |left_part|
-    let right_amount = icall sub_wrapping_u32(BITS, n_mod)
+    let right_amount = BITS -% n_mod
     if shift_right(self, right_amount) |right_part|
       ret bitor(left_part, right_part)
     else
@@ -539,7 +539,7 @@ end fun
 fun rotate_right(self: index, n: u32): index
   let n_mod = icall bitand_u32(n, SHIFT_MASK)
   if shift_right(self, n_mod) |right_part|
-    let left_amount = icall sub_wrapping_u32(BITS, n_mod)
+    let left_amount = BITS -% n_mod
     if shift_left(self, left_amount) |left_part|
       ret bitor(left_part, right_part)
     else

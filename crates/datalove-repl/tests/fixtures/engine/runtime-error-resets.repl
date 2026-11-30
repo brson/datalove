@@ -3,7 +3,7 @@
 // and the line after the error runs as the first of a new session.
 fun down(s: string): u32
   let t = s@
-  ret icall add_wrapping_u32(down(t), : u32 / 1)
+  ret down(t) +% (: u32 / 1)
 end fun
 ---
 let keep = "kept"

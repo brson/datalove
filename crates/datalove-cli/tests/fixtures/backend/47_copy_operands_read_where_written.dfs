@@ -24,7 +24,7 @@ debuglog (c, set9(mut c))
 debuglog c
 
 var d: u8 = : u8 / 1
-debuglog icall add_wrapping_u8(d, set9(mut d))
+debuglog d +% set9(mut d)
 debuglog d
 
 ret ok ()

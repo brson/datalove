@@ -19,14 +19,14 @@ Analysis(
                     fn inc(p0):
                     block0:
                         v0 = const 1u32
-                        v1 = intrinsic AddWrappingU32(p0, v0)
+                        v1 = add.wrap p0, v0
                         return v1
                     
                     fn bump(p0):
                     block0:
                         v0 = const 0u32
                         v3 = const 1u32
-                        v4 = intrinsic AddWrappingU32(v0, v3)
+                        v4 = add.wrap v0, v3
                         v2 = call u2(p0, v4)
                         return
                     
@@ -66,9 +66,9 @@ Analysis(
                     fn twice(p0):
                     block0:
                         v2 = const 1u32
-                        v3 = intrinsic AddWrappingU32(p0, v2)
+                        v3 = add.wrap p0, v2
                         v5 = const 1u32
-                        v6 = intrinsic AddWrappingU32(v3, v5)
+                        v6 = add.wrap v3, v5
                         return v6
                     
                     fn fresh():
@@ -77,7 +77,7 @@ Analysis(
                         store.move s0, v0
                         v3 = const 0u32
                         v6 = const 1u32
-                        v7 = intrinsic AddWrappingU32(v3, v6)
+                        v7 = add.wrap v3, v6
                         v5 = call unit1.u2(s0, v7)
                         v2 = load.move s0
                         return v2

@@ -14,9 +14,9 @@ fun tree(depth: u32): Tree
     call list.push(mut node, none)
     ret node
   end if
-  call list.push(mut node, some tree(icall sub_wrapping_u32(depth, 1)))
+  call list.push(mut node, some tree(depth -% 1))
   call list.push(mut node, none)
-  call list.push(mut node, some tree(icall sub_wrapping_u32(depth, 1)))
+  call list.push(mut node, some tree(depth -% 1))
   ret node
 end fun
 

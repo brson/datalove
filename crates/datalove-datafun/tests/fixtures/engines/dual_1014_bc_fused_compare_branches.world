@@ -10,7 +10,7 @@ fun halves32(x: f32): u32
   var n: u32 = 0
   loop while v .> 1.0
     set v = v / 2.0
-    set n = icall add_wrapping_u32(n, : u32 / 1)
+    set n +%= 1
   end loop
   ret n
 end fun
@@ -20,7 +20,7 @@ fun halves64(x: f64): u32
   var n: u32 = 0
   loop while v .> 1.0
     set v = v / 2.0
-    set n = icall add_wrapping_u32(n, : u32 / 1)
+    set n +%= 1
   end loop
   ret n
 end fun
@@ -49,7 +49,7 @@ fun first_over(ref xs: [u32], n: index, limit: u32): !index
     if xs[i]! .> limit
       ret ok i
     end if
-    set i = icall add_wrapping_index(i, : index / 1)
+    set i +%= 1
   end loop
   ret ok i
 end fun

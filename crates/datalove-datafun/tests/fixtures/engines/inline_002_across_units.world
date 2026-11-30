@@ -6,7 +6,7 @@ scriptunit-fragment
 // unit's function, its own calls into its unit named from there.
 fun inc(x: u32): u32
   inline
-  ret icall add_wrapping_u32(x, : u32 / 1)
+  ret x +% (: u32 / 1)
 end fun
 
 fun bump(mut s: [u32])

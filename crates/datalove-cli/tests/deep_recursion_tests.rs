@@ -25,7 +25,7 @@ fun down(n: u32): u32
   if n == 0
     ret 0
   end if
-  ret icall add_wrapping_u32(down(icall sub_wrapping_u32(n, : u32 / 1)), : u32 / 1)
+  ret down(n -% (: u32 / 1)) +% (: u32 / 1)
 end fun
 debuglog(down({depth}))
 ")).X();
@@ -66,7 +66,7 @@ fun down<T>(x: T, n: u32): u32
   if n == 0
     ret 0
   end if
-  ret icall add_wrapping_u32(down(x, icall sub_wrapping_u32(n, : u32 / 1)), : u32 / 1)
+  ret down(x, n -% (: u32 / 1)) +% (: u32 / 1)
 end fun
 debuglog(down(\"s\", : u32 / 200000))
 ").X();
@@ -123,7 +123,7 @@ fn run_aot(script: &str, c: bool) -> Output {
 fn aot_recursion_without_end_is_reported(c: bool) {
     let output = run_aot("\
 fun down(n: u32): u32
-  ret icall add_wrapping_u32(down(n), : u32 / 1)
+  ret down(n) +% (: u32 / 1)
 end fun
 debuglog(down(: u32 / 5))
 ", c);
@@ -168,7 +168,7 @@ fn run_checking_leaks(script: &str, env: &[(&str, &str)], args: &[&str]) -> Outp
 const LEAKY: &str = "\
 fun down(s: string): u32
   let t = s@
-  ret icall add_wrapping_u32(down(t), : u32 / 1)
+  ret down(t) +% (: u32 / 1)
 end fun
 ";
 

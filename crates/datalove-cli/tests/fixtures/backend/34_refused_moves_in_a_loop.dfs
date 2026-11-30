@@ -34,11 +34,11 @@ fun fill<T>(x: T, n: u32): u32
   var refused: u32 = 0
   var i: u32 = 0
   loop while i .< n
-    set refused = icall add_wrapping_u32(refused, count(put_list(mut xs, x@)))
-    set refused = icall add_wrapping_u32(refused, count(put_tensor(mut t, x@)))
-    set refused = icall add_wrapping_u32(refused, count(put_map(mut m, : u32 / 7, x@)))
-    set refused = icall add_wrapping_u32(refused, count(put_map(mut m, : u32 / 1, x@)))
-    set i = icall add_wrapping_u32(i, : u32 / 1)
+    set refused +%= count(put_list(mut xs, x@))
+    set refused +%= count(put_tensor(mut t, x@))
+    set refused +%= count(put_map(mut m, : u32 / 7, x@))
+    set refused +%= count(put_map(mut m, : u32 / 1, x@))
+    set i +%= 1
   end loop
   debuglog (xs, t, m)
   ret refused

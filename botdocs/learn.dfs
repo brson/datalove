@@ -719,7 +719,7 @@ fun tally(ref words: [string]): !%{string -> u32}
       let seen = get_or(ref counts, ref word, : u32 / 0)
       call insert(mut counts, word, seen +! : u32 / 1)
     end if
-    set i = icall add_wrapping_index(i, : index / 1)
+    set i +%= 1
   end loop
   ret ok counts
 end fun

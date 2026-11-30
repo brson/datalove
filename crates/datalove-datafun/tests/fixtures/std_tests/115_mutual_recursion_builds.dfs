@@ -18,7 +18,7 @@ fun make_a<T>(x: T, n: u32): [T]
     call push(mut out, x)
     ret out
   else
-    ret make_b(x, icall sub_wrapping_u32(n, : u32 / 1))
+    ret make_b(x, n -% (: u32 / 1))
   end if
 end fun
 

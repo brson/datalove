@@ -18,7 +18,7 @@ fun keep_concrete(n: u32): [[u32]]
   loop while i .< n
     call push(mut out, v)
     set v = [3]
-    set i = icall add_wrapping_u32(i, : u32 / 1)
+    set i +%= 1
   end loop
   ret out
 end fun
@@ -30,7 +30,7 @@ fun keep_generic<T>(x: T, n: u32): [T]
   loop while i .< n
     call push(mut out, v)
     set v = x@
-    set i = icall add_wrapping_u32(i, : u32 / 1)
+    set i +%= 1
   end loop
   ret out
 end fun
@@ -45,7 +45,7 @@ fun relay(n: u32): [u32]
   loop while i .< n
     let w = id(v)
     set v = w
-    set i = icall add_wrapping_u32(i, : u32 / 1)
+    set i +%= 1
   end loop
   ret v
 end fun

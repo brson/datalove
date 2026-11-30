@@ -20,8 +20,8 @@
         {
           "message": "an inline function cannot be",
           "span": [
-            457,
-            460
+            437,
+            440
           ],
           "text": "fun"
         }

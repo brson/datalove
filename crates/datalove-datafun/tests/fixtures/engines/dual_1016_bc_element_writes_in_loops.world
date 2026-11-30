@@ -11,7 +11,7 @@ fun fill(ps: [{x: u32, y: u32}], upto: index): ?[{x: u32, y: u32}]
   var i: index = 0
   loop while i .< upto
     set qs[i]? = {x = 7, y = 8}
-    set i = icall add_wrapping_index(i, : index / 1)
+    set i +%= 1
   end loop
   ret some qs
 end fun
@@ -21,7 +21,7 @@ fun bump(ps: [{x: u32, y: u32}], upto: index): ?[{x: u32, y: u32}]
   var i: index = 0
   loop while i .< upto
     set qs[i]?.y = 100
-    set i = icall add_wrapping_index(i, : index / 1)
+    set i +%= 1
   end loop
   ret some qs
 end fun

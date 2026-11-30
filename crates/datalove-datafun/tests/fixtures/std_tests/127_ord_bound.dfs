@@ -128,14 +128,14 @@ fun adjacent_equal<T>(ref self: [T]): index where { T is ord, }
         let same = equal(ref before, ref elem)
         let unwanted_before = before
         if same
-          set pairs = icall add_wrapping_index(pairs, : index / 1)
+          set pairs +%= 1
         end if
         set previous = some elem
       else
         set previous = some elem
       end if
     end if
-    set i = icall add_wrapping_index(i, : index / 1)
+    set i +%= 1
   end loop
   if previous |last|
     let unwanted_last = last

@@ -26,20 +26,19 @@ Analysis(
                     block2:
                         v3 = cursorelem s2
                         v4 = const 1index
-                        v5 = intrinsic AddWrappingIndex(s0, v4)
-                        store.copy s0, v5
-                        v6 = add s1, *v3
+                        add.wrap.assign s0, v4
+                        v5 = add s1, *v3
                         drop s1
-                        store.move s1, v6
+                        store.move s1, v5
                         goto block3
                     block3:
                         cursoradvance s2, p0
                         goto block1
                     block4:
-                        v7 = load.copy s0
-                        v8 = load.move s1
-                        v9 = pack tuple/2 {v7, v8}
-                        return v9
+                        v6 = load.copy s0
+                        v7 = load.move s1
+                        v8 = pack tuple/2 {v6, v7}
+                        return v8
                     
                     fn map_sum(p0):
                     block0:
@@ -58,25 +57,24 @@ Analysis(
                         v4 = cursorelem s3
                         v5 = cursorvalue s3
                         v6 = const 1index
-                        v7 = intrinsic AddWrappingIndex(s0, v6)
-                        store.copy s0, v7
-                        v8 = add s1, *v5
+                        add.wrap.assign s0, v6
+                        v7 = add s1, *v5
                         drop s1
-                        store.move s1, v8
-                        v9 = clone *v4
-                        v10 = some v9
+                        store.move s1, v7
+                        v8 = clone *v4
+                        v9 = some v8
                         drop s2
-                        store.move s2, v10
+                        store.move s2, v9
                         goto block3
                     block3:
                         cursoradvance s3, p0
                         goto block1
                     block4:
-                        v11 = load.copy s0
-                        v12 = load.move s1
-                        v13 = load.move s2
-                        v14 = pack tuple/3 {v11, v12, v13}
-                        return v14
+                        v10 = load.copy s0
+                        v11 = load.move s1
+                        v12 = load.move s2
+                        v13 = pack tuple/3 {v10, v11, v12}
+                        return v13
                     
                     fn count_entries(p0):
                       desc0 = param<0>
@@ -101,26 +99,25 @@ Analysis(
                         v4 = cursorelem s3
                         v5 = cursorvalue s3
                         v6 = const 1index
-                        v7 = intrinsic AddWrappingIndex(s0, v6)
-                        store.copy s0, v7
-                        v8 = clone *v4
-                        v9 = some v8
+                        add.wrap.assign s0, v6
+                        v7 = clone *v4
+                        v8 = some v7
                         drop s1
-                        store.move s1, v9
-                        v10 = clone *v5
-                        v11 = some v10
+                        store.move s1, v8
+                        v9 = clone *v5
+                        v10 = some v9
                         drop s2
-                        store.move s2, v11
+                        store.move s2, v10
                         goto block3
                     block3:
                         cursoradvance s3, p0
                         goto block1
                     block4:
-                        v12 = load.copy s0
-                        v13 = load.move s1
-                        v14 = load.move s2
-                        v15 = pack tuple/3 {v12, v13, v14}
-                        return v15
+                        v11 = load.copy s0
+                        v12 = load.move s1
+                        v13 = load.move s2
+                        v14 = pack tuple/3 {v11, v12, v13}
+                        return v14
                     
                     fn main():
                     block0:

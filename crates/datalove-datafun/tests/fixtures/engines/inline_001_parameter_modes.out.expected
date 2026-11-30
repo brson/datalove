@@ -41,14 +41,14 @@ Analysis(
                     
                     fn add(p0, p1):
                     block0:
-                        v0 = intrinsic AddWrappingU32(p0, p1)
+                        v0 = add.wrap p0, p1
                         return v0
                     
                     fn bump(p0):
                     block0:
                         v0 = const 1u32
                         v3 = copy p0
-                        v2 = intrinsic AddWrappingU32(v3, v0)
+                        v2 = add.wrap v3, v0
                         store p0, v2
                         return
                     
@@ -176,11 +176,11 @@ Analysis(
                     block3:
                         v18 = copy s0
                         v19 = copy s1
-                        v17 = intrinsic AddWrappingU32(v18, v19)
+                        v17 = add.wrap v18, v19
                         store.copy s0, v17
                         v22 = const 1u32
                         v25 = copy s1
-                        v24 = intrinsic AddWrappingU32(v25, v22)
+                        v24 = add.wrap v25, v22
                         store.copy s1, v24
                         goto block1
                     
@@ -326,13 +326,13 @@ Analysis(
                     block7:
                         v11 = const 1u32
                         v23 = copy s0
-                        v22 = intrinsic AddWrappingU32(v23, v11)
+                        v22 = add.wrap v23, v11
                         store.copy s0, v22
                         goto block8
                     block8:
                         v13 = const 1u32
                         v26 = copy s1
-                        v25 = intrinsic AddWrappingU32(v26, v13)
+                        v25 = add.wrap v26, v13
                         store.copy s1, v25
                         drop v8
                         goto block1

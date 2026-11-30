@@ -13,8 +13,8 @@ fun count<T>(ref x: T, n: u32): !u32
   var i: u32 = 0
   loop while i .< n
     let pair = wrap(x@)!
-    set total = icall add_wrapping_u32(total, pair.1)
-    set i = icall add_wrapping_u32(i, : u32 / 1)
+    set total +%= pair.1
+    set i +%= 1
   end loop
   ret ok total
 end fun

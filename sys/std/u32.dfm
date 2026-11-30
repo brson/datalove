@@ -335,7 +335,7 @@ fun add_checked_signed(self: u32, other: i32): ?u32
     let other_u32 = icall i32_to_u32(other)
     ret some (self +? other_u32)
   else
-    let neg_other = icall neg_wrapping_i32(other)
+    let neg_other = -%other
     let abs_other = icall i32_to_u32(neg_other)
     ret some (self -? abs_other)
   end if
@@ -348,7 +348,7 @@ fun sub_checked_signed(self: u32, other: i32): ?u32
     let other_u32 = icall i32_to_u32(other)
     ret some (self -? other_u32)
   else
-    let neg_other = icall neg_wrapping_i32(other)
+    let neg_other = -%other
     let abs_other = icall i32_to_u32(neg_other)
     ret some (self +? abs_other)
   end if
@@ -389,7 +389,7 @@ fun add_saturating_signed(self: u32, other: i32): u32
     let other_u32 = icall i32_to_u32(other)
     ret add_saturating(self, other_u32)
   else
-    let neg_other = icall neg_wrapping_i32(other)
+    let neg_other = -%other
     let abs_other = icall i32_to_u32(neg_other)
     ret sub_saturating(self, abs_other)
   end if
@@ -400,7 +400,7 @@ fun sub_saturating_signed(self: u32, other: i32): u32
     let other_u32 = icall i32_to_u32(other)
     ret sub_saturating(self, other_u32)
   else
-    let neg_other = icall neg_wrapping_i32(other)
+    let neg_other = -%other
     let abs_other = icall i32_to_u32(neg_other)
     ret add_saturating(self, abs_other)
   end if
@@ -440,7 +440,7 @@ fun add_wrapping_signed(self: u32, other: i32): u32
     let other_u32 = icall i32_to_u32(other)
     ret add_wrapping(self, other_u32)
   else
-    let neg_other = icall neg_wrapping_i32(other)
+    let neg_other = -%other
     let abs_other = icall i32_to_u32(neg_other)
     ret sub_wrapping(self, abs_other)
   end if
@@ -451,7 +451,7 @@ fun sub_wrapping_signed(self: u32, other: i32): u32
     let other_u32 = icall i32_to_u32(other)
     ret sub_wrapping(self, other_u32)
   else
-    let neg_other = icall neg_wrapping_i32(other)
+    let neg_other = -%other
     let abs_other = icall i32_to_u32(neg_other)
     ret add_wrapping(self, abs_other)
   end if

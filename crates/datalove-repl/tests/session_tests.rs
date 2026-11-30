@@ -145,7 +145,7 @@ fn input_queued_behind_a_runtime_error_is_kept() {
     };
     // Replayed, so all four are submitted before the engine answers any.
     app.replay(vec![
-        unit("fun down(s: string): u32\n  let t = s@\n  ret icall add_wrapping_u32(down(t), : u32 / 1)\nend fun"),
+        unit("fun down(s: string): u32\n  let t = s@\n  ret down(t) +% (: u32 / 1)\nend fun"),
         unit("let keep = \"kept\""),
         unit("let x = down(\"abc\")"),
         unit("let z = 4"),

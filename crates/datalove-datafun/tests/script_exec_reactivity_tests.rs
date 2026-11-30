@@ -687,7 +687,7 @@ fn a_module_signature_change_is_reported_against_the_importing_unit() {
 #[test]
 fn an_edited_function_runs_as_edited_under_the_jit() {
     let unit = |n: u32| format!(
-        "fun f(x: u32): u32\n  ret icall add_wrapping_u32(x, : u32 / {n})\nend fun\n\
+        "fun f(x: u32): u32\n  ret x +% (: u32 / {n})\nend fun\n\
          debuglog f(: u32 / 100)\n");
     let mut session = Session::new();
     let jit = datalove_datafun_cranelift_jit::JitEngine::new(1).expect("a jit");

@@ -15,7 +15,7 @@ const BITS: u32 = icall index_bits()
 
 // One less than the width, which is what a shift amount is taken modulo and
 // what the sign bit is indexed by.
-const SHIFT_MASK: u32 = icall sub_wrapping_u32(BITS, 1)
+const SHIFT_MASK: u32 = BITS -% 1
 
 // The sign bit alone, which read as signed is the most negative value.
 const MIN: offset = icall index_to_offset(icall shl_index(1, SHIFT_MASK))
@@ -68,7 +68,7 @@ end fun
 // Wrapping absolute value.
 fun abs(self: offset): offset
   if self .< 0
-    ret icall neg_wrapping_offset(self)
+    ret -%self
   else
     ret self
   end if
@@ -131,7 +131,7 @@ end fun
 fun count_zeros(self: offset): u32
   let u = icall offset_to_index(self)
   let ones = icall popcount_index(u)
-  ret icall sub_wrapping_u32(BITS, ones)
+  ret BITS -% ones
 end fun
 
 fun leading_zeros(self: offset): u32
@@ -193,7 +193,7 @@ fun neg_checked(self: offset): ?offset
   if self == min_value()
     ret none
   else
-    ret some icall neg_wrapping_offset(self)
+    ret some -%self
   end if
 end fun
 
@@ -377,7 +377,7 @@ fun rotate_left(self: offset, n: u32): offset
   let n_mod = icall bitand_u32(n, SHIFT_MASK)
   let u = icall offset_to_index(self)
   let left_part = icall shl_index(u, n_mod)
-  let right_amount = icall sub_wrapping_u32(BITS, n_mod)
+  let right_amount = BITS -% n_mod
   let right_part = icall shr_index(u, right_amount)
   let result = icall bitor_index(left_part, right_part)
   ret icall index_to_offset(result)
@@ -387,7 +387,7 @@ fun rotate_right(self: offset, n: u32): offset
   let n_mod = icall bitand_u32(n, SHIFT_MASK)
   let u = icall offset_to_index(self)
   let right_part = icall shr_index(u, n_mod)
-  let left_amount = icall sub_wrapping_u32(BITS, n_mod)
+  let left_amount = BITS -% n_mod
   let left_part = icall shl_index(u, left_amount)
   let result = icall bitor_index(left_part, right_part)
   ret icall index_to_offset(result)

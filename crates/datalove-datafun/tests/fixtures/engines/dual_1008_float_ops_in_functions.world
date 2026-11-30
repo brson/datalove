@@ -29,7 +29,7 @@ fun halvings(x: f64): u32
   var n: u32 = 0
   loop while v .> 1.0
     set v = v / 2.0
-    set n = icall add_wrapping_u32(n, : u32 / 1)
+    set n +%= 1
   end loop
   ret n
 end fun

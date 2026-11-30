@@ -15,8 +15,8 @@ fun go(n: u32): u32
     let (s, a) = describe("s")
     let (u, b) = describe(: u8 / 2)
     let (l, c) = describe([: u64 / 3])
-    set total = icall add_wrapping_u32(total, icall add_wrapping_u32(a, icall add_wrapping_u32(b, c)))
-    set i = icall add_wrapping_u32(i, : u32 / 1)
+    set total +%= (a +% (b +% c))
+    set i +%= 1
   end loop
   ret total
 end fun

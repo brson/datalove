@@ -4,7 +4,7 @@ scriptunit-fragment
 
 // Index into list, then pass the value to another function.
 fun double(v: u32): u32
-    ret icall add_wrapping_u32(v, v)
+    ret v +% v
 end fun
 
 fun get_doubled(a: [u32], i: index): ?u32

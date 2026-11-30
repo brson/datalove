@@ -16,12 +16,12 @@ fun bytes(): u32
   var i: u32 = 0
   loop while i .< 100
     call list.push(mut xs, 7)
-    set i = icall add_wrapping_u32(i, 1)
+    set i +%= 1
   end loop
   var total: u32 = 0
   loop
     if list.pop(mut xs) |x|
-      set total = icall add_wrapping_u32(total, x@)
+      set total +%= x@
     else
       break
     end if
@@ -68,7 +68,7 @@ fun wide(): !u64
   var w: Wide = { a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, i = 0, j = 11 }
   call mem.swap(mut w, mut ws[0]!)
   if list.pop(mut ws) |x|
-    ret ok icall add_wrapping_u64(w.a, x.j)
+    ret ok (w.a +% x.j)
   end if
   ret ok 0
 end fun

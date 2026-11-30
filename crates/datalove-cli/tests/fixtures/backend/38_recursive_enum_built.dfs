@@ -11,7 +11,7 @@ fun numbers(n: u32): Json
   var i: u32 = 0
   loop while i .< n
     call list.push(mut items, term Num 1.5)
-    set i = icall add_wrapping_u32(i, 1)
+    set i +%= 1
   end loop
   ret term Arr items
 end fun

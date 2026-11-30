@@ -4,7 +4,7 @@
 
 fun add(a: u32, b: u32): u32
   inline
-  ret icall add_wrapping_u32(a, b)
+  ret a +% b
 end fun
 
 fun twice<T>(x: T): (T, u32)

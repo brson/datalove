@@ -3,11 +3,11 @@ scriptunit-fragment
 ----------
 
 fun add_index(a: index, b: index): index
-    ret icall add_wrapping_index(a, b)
+    ret a +% b
 end fun
 
 fun double_index(n: index): index
-    ret icall add_wrapping_index(n, n)
+    ret n +% n
 end fun
 
 fun is_zero_index(n: index): bool

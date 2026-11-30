@@ -472,7 +472,7 @@ icall(n) = (T₁, ..., Tₙ) → R    Γ ⊢ eᵢ ⇐ Tᵢ
 Γ ⊢ icall n(e₁, ..., eₙ) ⇒ R
 ```
 
-So in `icall add_wrapping_u32(a, 2)` the `2` is a `u32`. Arguments take no
+So in `icall bitand_u32(a, 2)` the `2` is a `u32`. Arguments take no
 mode markers (F057). An unknown intrinsic is F102, and a wrong argument count
 F045, as for a function.
 

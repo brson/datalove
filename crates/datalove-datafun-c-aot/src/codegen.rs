@@ -3657,15 +3657,6 @@ impl<'a> FunctionCodegenContext<'a> {
             IntrinsicId::ReverseBitsU32 => {
                 writeln!(out, "    {{ uint32_t __v = *(uint32_t*){}; __v = ((__v >> 1) & 0x55555555u) | ((__v & 0x55555555u) << 1); __v = ((__v >> 2) & 0x33333333u) | ((__v & 0x33333333u) << 2); __v = ((__v >> 4) & 0x0F0F0F0Fu) | ((__v & 0x0F0F0F0Fu) << 4); *(uint32_t*){} = __builtin_bswap32(__v); }}", arg0(), dest_addr).X();
             }
-            IntrinsicId::AddWrappingU32 => {
-                writeln!(out, "    *(uint32_t*){} = *(uint32_t*){} + *(uint32_t*){};", dest_addr, arg0(), arg1()).X();
-            }
-            IntrinsicId::SubWrappingU32 => {
-                writeln!(out, "    *(uint32_t*){} = *(uint32_t*){} - *(uint32_t*){};", dest_addr, arg0(), arg1()).X();
-            }
-            IntrinsicId::MulWrappingU32 => {
-                writeln!(out, "    *(uint32_t*){} = *(uint32_t*){} * *(uint32_t*){};", dest_addr, arg0(), arg1()).X();
-            }
             IntrinsicId::RemU32 => {
                 writeln!(out, "    *(uint32_t*){} = *(uint32_t*){} % *(uint32_t*){};", dest_addr, arg0(), arg1()).X();
             }
@@ -3674,11 +3665,6 @@ impl<'a> FunctionCodegenContext<'a> {
             }
             IntrinsicId::I32ToU32 => {
                 writeln!(out, "    *(uint32_t*){} = (uint32_t)*(int32_t*){};", dest_addr, arg0()).X();
-            }
-            IntrinsicId::NegWrappingI32 => {
-                // In the unsigned type: negating the least value in its own
-                // type is undefined.
-                writeln!(out, "    *(int32_t*){} = (int32_t)(0 - (uint32_t)*(int32_t*){});", dest_addr, arg0()).X();
             }
             IntrinsicId::SshrI32 => {
                 writeln!(out, "    *(int32_t*){} = *(int32_t*){} >> (*(uint32_t*){} & (sizeof(int32_t) * 8 - 1));", dest_addr, arg0(), arg1()).X();
@@ -3862,15 +3848,6 @@ impl<'a> FunctionCodegenContext<'a> {
             IntrinsicId::ReverseBitsU64 => {
                 writeln!(out, "    {{ uint64_t __v = *(uint64_t*){}; __v = ((__v >> 1) & 0x5555555555555555ull) | ((__v & 0x5555555555555555ull) << 1); __v = ((__v >> 2) & 0x3333333333333333ull) | ((__v & 0x3333333333333333ull) << 2); __v = ((__v >> 4) & 0x0F0F0F0F0F0F0F0Full) | ((__v & 0x0F0F0F0F0F0F0F0Full) << 4); *(uint64_t*){} = __builtin_bswap64(__v); }}", arg0(), dest_addr).X();
             }
-            IntrinsicId::AddWrappingU64 => {
-                writeln!(out, "    *(uint64_t*){} = *(uint64_t*){} + *(uint64_t*){};", dest_addr, arg0(), arg1()).X();
-            }
-            IntrinsicId::SubWrappingU64 => {
-                writeln!(out, "    *(uint64_t*){} = *(uint64_t*){} - *(uint64_t*){};", dest_addr, arg0(), arg1()).X();
-            }
-            IntrinsicId::MulWrappingU64 => {
-                writeln!(out, "    *(uint64_t*){} = *(uint64_t*){} * *(uint64_t*){};", dest_addr, arg0(), arg1()).X();
-            }
             IntrinsicId::RemU64 => {
                 writeln!(out, "    *(uint64_t*){} = *(uint64_t*){} % *(uint64_t*){};", dest_addr, arg0(), arg1()).X();
             }
@@ -3879,11 +3856,6 @@ impl<'a> FunctionCodegenContext<'a> {
             }
             IntrinsicId::I64ToU64 => {
                 writeln!(out, "    *(uint64_t*){} = (uint64_t)*(int64_t*){};", dest_addr, arg0()).X();
-            }
-            IntrinsicId::NegWrappingI64 => {
-                // In the unsigned type: negating the least value in its own
-                // type is undefined.
-                writeln!(out, "    *(int64_t*){} = (int64_t)(0 - (uint64_t)*(int64_t*){});", dest_addr, arg0()).X();
             }
             IntrinsicId::SshrI64 => {
                 writeln!(out, "    *(int64_t*){} = *(int64_t*){} >> (*(uint32_t*){} & (sizeof(int64_t) * 8 - 1));", dest_addr, arg0(), arg1()).X();
@@ -3923,15 +3895,6 @@ impl<'a> FunctionCodegenContext<'a> {
             IntrinsicId::ReverseBitsU8 => {
                 writeln!(out, "    {{ uint8_t __v = *(uint8_t*){}; __v = ((__v >> 1) & 0x55) | ((__v & 0x55) << 1); __v = ((__v >> 2) & 0x33) | ((__v & 0x33) << 2); *(uint8_t*){} = (__v >> 4) | (__v << 4); }}", arg0(), dest_addr).X();
             }
-            IntrinsicId::AddWrappingU8 => {
-                writeln!(out, "    *(uint8_t*){} = (uint8_t)(*(uint8_t*){} + *(uint8_t*){});", dest_addr, arg0(), arg1()).X();
-            }
-            IntrinsicId::SubWrappingU8 => {
-                writeln!(out, "    *(uint8_t*){} = (uint8_t)(*(uint8_t*){} - *(uint8_t*){});", dest_addr, arg0(), arg1()).X();
-            }
-            IntrinsicId::MulWrappingU8 => {
-                writeln!(out, "    *(uint8_t*){} = (uint8_t)(*(uint8_t*){} * *(uint8_t*){});", dest_addr, arg0(), arg1()).X();
-            }
             IntrinsicId::RemU8 => {
                 writeln!(out, "    *(uint8_t*){} = *(uint8_t*){} % *(uint8_t*){};", dest_addr, arg0(), arg1()).X();
             }
@@ -3940,9 +3903,6 @@ impl<'a> FunctionCodegenContext<'a> {
             }
             IntrinsicId::I8ToU8 => {
                 writeln!(out, "    *(uint8_t*){} = (uint8_t)*(int8_t*){};", dest_addr, arg0()).X();
-            }
-            IntrinsicId::NegWrappingI8 => {
-                writeln!(out, "    *(int8_t*){} = -*(int8_t*){};", dest_addr, arg0()).X();
             }
             IntrinsicId::SshrI8 => {
                 writeln!(out, "    *(int8_t*){} = *(int8_t*){} >> (*(uint32_t*){} & (sizeof(int8_t) * 8 - 1));", dest_addr, arg0(), arg1()).X();
@@ -3985,17 +3945,6 @@ impl<'a> FunctionCodegenContext<'a> {
             IntrinsicId::ReverseBitsU16 => {
                 writeln!(out, "    {{ uint16_t __v = *(uint16_t*){}; __v = ((__v >> 1) & 0x5555) | ((__v & 0x5555) << 1); __v = ((__v >> 2) & 0x3333) | ((__v & 0x3333) << 2); __v = ((__v >> 4) & 0x0F0F) | ((__v & 0x0F0F) << 4); *(uint16_t*){} = __builtin_bswap16(__v); }}", arg0(), dest_addr).X();
             }
-            IntrinsicId::AddWrappingU16 => {
-                writeln!(out, "    *(uint16_t*){} = (uint16_t)(*(uint16_t*){} + *(uint16_t*){});", dest_addr, arg0(), arg1()).X();
-            }
-            IntrinsicId::SubWrappingU16 => {
-                writeln!(out, "    *(uint16_t*){} = (uint16_t)(*(uint16_t*){} - *(uint16_t*){});", dest_addr, arg0(), arg1()).X();
-            }
-            IntrinsicId::MulWrappingU16 => {
-                // Widened first: two `uint16_t`s promote to `int`, whose
-                // product of the largest overflows, which is undefined.
-                writeln!(out, "    *(uint16_t*){} = (uint16_t)((uint32_t)*(uint16_t*){} * (uint32_t)*(uint16_t*){});", dest_addr, arg0(), arg1()).X();
-            }
             IntrinsicId::RemU16 => {
                 writeln!(out, "    *(uint16_t*){} = *(uint16_t*){} % *(uint16_t*){};", dest_addr, arg0(), arg1()).X();
             }
@@ -4004,9 +3953,6 @@ impl<'a> FunctionCodegenContext<'a> {
             }
             IntrinsicId::I16ToU16 => {
                 writeln!(out, "    *(uint16_t*){} = (uint16_t)*(int16_t*){};", dest_addr, arg0()).X();
-            }
-            IntrinsicId::NegWrappingI16 => {
-                writeln!(out, "    *(int16_t*){} = -*(int16_t*){};", dest_addr, arg0()).X();
             }
             IntrinsicId::SshrI16 => {
                 writeln!(out, "    *(int16_t*){} = *(int16_t*){} >> (*(uint32_t*){} & (sizeof(int16_t) * 8 - 1));", dest_addr, arg0(), arg1()).X();
@@ -4064,15 +4010,6 @@ impl<'a> FunctionCodegenContext<'a> {
                 #[cfg(feature = "index-64")]
                 writeln!(out, "    {{ index_t __v = *(index_t*){}; __v = ((__v >> 1) & 0x5555555555555555ull) | ((__v & 0x5555555555555555ull) << 1); __v = ((__v >> 2) & 0x3333333333333333ull) | ((__v & 0x3333333333333333ull) << 2); __v = ((__v >> 4) & 0x0F0F0F0F0F0F0F0Full) | ((__v & 0x0F0F0F0F0F0F0F0Full) << 4); *(index_t*){} = __builtin_bswap64(__v); }}", arg0(), dest_addr).X();
             }
-            IntrinsicId::AddWrappingIndex => {
-                writeln!(out, "    *(index_t*){} = *(index_t*){} + *(index_t*){};", dest_addr, arg0(), arg1()).X();
-            }
-            IntrinsicId::SubWrappingIndex => {
-                writeln!(out, "    *(index_t*){} = *(index_t*){} - *(index_t*){};", dest_addr, arg0(), arg1()).X();
-            }
-            IntrinsicId::MulWrappingIndex => {
-                writeln!(out, "    *(index_t*){} = *(index_t*){} * *(index_t*){};", dest_addr, arg0(), arg1()).X();
-            }
             IntrinsicId::RemIndex => {
                 writeln!(out, "    *(index_t*){} = *(index_t*){} % *(index_t*){};", dest_addr, arg0(), arg1()).X();
             }
@@ -4098,11 +4035,6 @@ impl<'a> FunctionCodegenContext<'a> {
             }
             IntrinsicId::I64ToOffset => {
                 writeln!(out, "    *(offset_t*){} = (offset_t)*(int64_t*){};", dest_addr, arg0()).X();
-            }
-            IntrinsicId::NegWrappingOffset => {
-                // In the unsigned type: negating the least value in its own
-                // type is undefined.
-                writeln!(out, "    *(offset_t*){} = (offset_t)(0 - (index_t)*(offset_t*){});", dest_addr, arg0()).X();
             }
             IntrinsicId::SshrOffset => {
                 writeln!(out, "    *(offset_t*){} = *(offset_t*){} >> (*(uint32_t*){} & (sizeof(offset_t) * 8 - 1));", dest_addr, arg0(), arg1()).X();

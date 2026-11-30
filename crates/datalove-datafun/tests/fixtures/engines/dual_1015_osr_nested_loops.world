@@ -42,10 +42,10 @@ fun pairs<T>(ref xs: [T], n: index): index
   loop while i .< n
     var j: index = 0
     loop while j .< i
-      set count = icall add_wrapping_index(count, : index / 1)
-      set j = icall add_wrapping_index(j, : index / 1)
+      set count +%= 1
+      set j +%= 1
     end loop
-    set i = icall add_wrapping_index(i, : index / 1)
+    set i +%= 1
   end loop
   ret count
 end fun

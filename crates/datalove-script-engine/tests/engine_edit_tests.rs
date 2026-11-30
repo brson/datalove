@@ -439,7 +439,7 @@ fn a_unit_that_did_not_parse_stays_and_can_be_fixed() {
 
 /// A B C, where B returns early through `!` and C reads what B binds.
 const EARLY: &str = "let xs: [u32] = []\n---\nlet x = xs[(: index / 5)]!\n---\n\
-    let y = icall add_wrapping_u32(x, : u32 / 1)";
+    let y = x +% (: u32 / 1)";
 
 /// **A unit that returns early stays, offers nothing, and blocks what reads it.**
 ///
@@ -499,7 +499,7 @@ fn a_unit_that_returned_early_shadows_and_offers_nothing() {
     run(&mut engine, 
         "let n: u32 = 1\n---\nlet xs: [u32] = []\n---\n\
          let made = \"made\"\nlet n = xs[(: index / 5)]!\n---\n\
-         let m = icall add_wrapping_u32(n, : u32 / 1)");
+         let m = n +% (: u32 / 1)");
 
     assert!(!bound(&mut engine, "made"), "bound before the return, and not offered");
     assert!(!bound(&mut engine, "n"), "the nearest `n` is the one that was never written");
@@ -923,7 +923,7 @@ fn a_write_is_an_overwrite_only_when_it_needs_nothing_the_binding_held() {
 #[test]
 fn a_runtime_error_in_a_rerun_empties_the_session() {
     let mut engine = engine();
-    run(&mut engine, "fun down(s: string): u32\n  let t = s@\n  ret icall add_wrapping_u32(down(t), : u32 / 1)\nend fun\n\
+    run(&mut engine, "fun down(s: string): u32\n  let t = s@\n  ret down(t) +% (: u32 / 1)\nend fun\n\
         ---\nlet a = 1\n---\nlet b = a");
 
     let reports = engine.edit_unit(2, "let a = down(\"abc\")");
@@ -942,7 +942,7 @@ fn a_runtime_error_in_a_rerun_empties_the_session() {
 /// unit 5 finds `n` set and never recurses.
 #[test]
 fn a_move_does_not_run_the_session_between_its_halves() {
-    let units = "fun down(s: string): u32\n  let t = s@\n  ret icall add_wrapping_u32(down(t), : u32 / 1)\nend fun\n\
+    let units = "fun down(s: string): u32\n  let t = s@\n  ret down(t) +% (: u32 / 1)\nend fun\n\
         ---\nvar n = 0\n---\nvar w = 1\n---\nset n = 1\n\
         ---\nvar a: u32 = 1\nif n == 0\n  set a = down(\"abc\")\nend if";
 

@@ -1043,8 +1043,6 @@ directly. Most come in a version per fixed-width type, named by a suffix
 - shifts: `shl`, `shr`, and `sshr` on signed types
 - bit counting and byte order: `popcount`, `clz`, `ctz`, `swap_bytes`,
   `reverse_bits`
-- wrapping arithmetic: `add_wrapping`, `sub_wrapping`, `mul_wrapping`,
-  `neg_wrapping`, older than the `+%` operators, which do the same
 - remainders: `rem`, and `srem` on signed types
 - float math: `sqrt`, `floor`, `ceil`, `trunc`, `round`, `abs`, `min`, `max`,
   `copysign`, `is_nan`, `is_infinite`
@@ -1575,7 +1573,7 @@ body, replaces every call to the function by its body:
 ```datalove
 fun add(a: u32, b: u32): u32
     inline
-    ret icall add_wrapping_u32(a, b)
+    ret a +% b
 end fun
 ```
 
@@ -2388,7 +2386,7 @@ parameter being forwarded.
 
 ```datalove
 fun bump(mut x: u32)
-    set x = icall add_wrapping_u32(x, 1)
+    set x +%= 1
 end fun
 
 var v: u32 = 1

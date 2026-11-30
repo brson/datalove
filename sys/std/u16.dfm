@@ -50,7 +50,7 @@ end fun
 
 fun count_zeros(self: u16): u32
   inline
-  ret icall sub_wrapping_u32(bits(), count_ones(self))
+  ret bits() -% count_ones(self)
 end fun
 
 fun leading_zeros(self: u16): u32
@@ -86,7 +86,7 @@ fun ilog2(self: u16): ?u32
   if self == 0
     ret none
   else
-    ret some icall sub_wrapping_u32(icall sub_wrapping_u32(bits(), 1), leading_zeros(self))
+    ret some (bits() -% 1 -% leading_zeros(self))
   end if
 end fun
 
@@ -102,7 +102,7 @@ fun next_power_of_two(self: u16): ?u16
     else
       // self > 1 and not a power of two, so we need 2^(ilog2(self) + 1).
       if ilog2(self) |log|
-        let next_exp = icall add_wrapping_u32(log, 1)
+        let next_exp = log +% 1
         if next_exp >= bits()
           ret none
         else
@@ -340,7 +340,7 @@ fun add_checked_signed(self: u16, other: i16): ?u16
     let other_u16 = icall i16_to_u16(other)
     ret some (self +? other_u16)
   else
-    let neg_other = icall neg_wrapping_i16(other)
+    let neg_other = -%other
     let abs_other = icall i16_to_u16(neg_other)
     ret some (self -? abs_other)
   end if
@@ -353,7 +353,7 @@ fun sub_checked_signed(self: u16, other: i16): ?u16
     let other_u16 = icall i16_to_u16(other)
     ret some (self -? other_u16)
   else
-    let neg_other = icall neg_wrapping_i16(other)
+    let neg_other = -%other
     let abs_other = icall i16_to_u16(neg_other)
     ret some (self +? abs_other)
   end if
@@ -394,7 +394,7 @@ fun add_saturating_signed(self: u16, other: i16): u16
     let other_u16 = icall i16_to_u16(other)
     ret add_saturating(self, other_u16)
   else
-    let neg_other = icall neg_wrapping_i16(other)
+    let neg_other = -%other
     let abs_other = icall i16_to_u16(neg_other)
     ret sub_saturating(self, abs_other)
   end if
@@ -405,7 +405,7 @@ fun sub_saturating_signed(self: u16, other: i16): u16
     let other_u16 = icall i16_to_u16(other)
     ret sub_saturating(self, other_u16)
   else
-    let neg_other = icall neg_wrapping_i16(other)
+    let neg_other = -%other
     let abs_other = icall i16_to_u16(neg_other)
     ret add_saturating(self, abs_other)
   end if
@@ -445,7 +445,7 @@ fun add_wrapping_signed(self: u16, other: i16): u16
     let other_u16 = icall i16_to_u16(other)
     ret add_wrapping(self, other_u16)
   else
-    let neg_other = icall neg_wrapping_i16(other)
+    let neg_other = -%other
     let abs_other = icall i16_to_u16(neg_other)
     ret sub_wrapping(self, abs_other)
   end if
@@ -456,7 +456,7 @@ fun sub_wrapping_signed(self: u16, other: i16): u16
     let other_u16 = icall i16_to_u16(other)
     ret sub_wrapping(self, other_u16)
   else
-    let neg_other = icall neg_wrapping_i16(other)
+    let neg_other = -%other
     let abs_other = icall i16_to_u16(neg_other)
     ret add_wrapping(self, abs_other)
   end if
@@ -533,7 +533,7 @@ end fun
 fun rotate_left(self: u16, n: u32): u16
   let n_mod = icall bitand_u32(n, 15)
   let left_part = shift_left_wrapping(self, n_mod)
-  let right_amount = icall sub_wrapping_u32(16, n_mod)
+  let right_amount = 16 -% n_mod
   let right_part = shift_right_wrapping(self, right_amount)
   ret bitor(left_part, right_part)
 end fun
@@ -541,7 +541,7 @@ end fun
 fun rotate_right(self: u16, n: u32): u16
   let n_mod = icall bitand_u32(n, 15)
   let right_part = shift_right_wrapping(self, n_mod)
-  let left_amount = icall sub_wrapping_u32(16, n_mod)
+  let left_amount = 16 -% n_mod
   let left_part = shift_left_wrapping(self, left_amount)
   ret bitor(left_part, right_part)
 end fun

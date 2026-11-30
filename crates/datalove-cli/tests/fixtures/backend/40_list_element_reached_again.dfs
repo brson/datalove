@@ -8,7 +8,7 @@ require module sys/std/list
 require module sys/std/mem
 
 fun bump(mut x: u32)
-  set x = icall add_wrapping_u32(x, 1)
+  set x +%= 1
 end fun
 
 fun twice(mut xs: [u32], i: index): !u32

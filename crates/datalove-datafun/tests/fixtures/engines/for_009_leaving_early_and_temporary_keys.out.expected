@@ -102,47 +102,45 @@ Analysis(
                     block4:
                         v8 = cursorelem s1
                         v9 = const 1index
-                        v10 = intrinsic AddWrappingIndex(s0, v9)
-                        store.copy s0, v10
+                        add.wrap.assign s0, v9
                         goto block5
                     block5:
                         cursoradvance s1, *v6
                         goto block3
                     block6:
-                        v11 = const 0index
-                        store.copy s2, v11
-                        v12 = call m0.u0()
-                        v13 = mapcontainskey p0[v12]
-                        branch v13, block8, block7
+                        v10 = const 0index
+                        store.copy s2, v10
+                        v11 = call m0.u0()
+                        v12 = mapcontainskey p0[v11]
+                        branch v12, block8, block7
                     block7:
-                        v14 = const "key not found"
-                        v15 = error_from v14
-                        v16 = err v15
-                        drop v12
-                        return v16
+                        v13 = const "key not found"
+                        v14 = error_from v13
+                        v15 = err v14
+                        drop v11
+                        return v15
                     block8:
-                        v17 = mapvalueref p0[v12]
-                        drop v12
-                        cursorbegin s3, *v17
+                        v16 = mapvalueref p0[v11]
+                        drop v11
+                        cursorbegin s3, *v16
                         goto block9
                     block9:
-                        v18 = cursordone s3
-                        branch v18, block12, block10
+                        v17 = cursordone s3
+                        branch v17, block12, block10
                     block10:
-                        v19 = cursorelem s3
-                        v20 = const 1index
-                        v21 = intrinsic AddWrappingIndex(s2, v20)
-                        store.copy s2, v21
+                        v18 = cursorelem s3
+                        v19 = const 1index
+                        add.wrap.assign s2, v19
                         goto block11
                     block11:
-                        cursoradvance s3, *v17
+                        cursoradvance s3, *v16
                         goto block9
                     block12:
-                        v22 = load.copy s0
-                        v23 = load.copy s2
-                        v24 = pack tuple/2 {v22, v23}
-                        v25 = ok v24
-                        return v25
+                        v20 = load.copy s0
+                        v21 = load.copy s2
+                        v22 = pack tuple/2 {v20, v21}
+                        v23 = ok v22
+                        return v23
                     
                     fn main():
                     block0:

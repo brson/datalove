@@ -140,7 +140,7 @@ fun count_of<T>(ref self: [T], ref elem: T): index where { T is ord, }
   var seen: index = 0
   for item in ref self
     if equal(ref item, ref elem)
-      set seen = icall add_wrapping_index(seen, 1)
+      set seen +%= 1
     end if
   end for
   ret seen
@@ -182,14 +182,14 @@ fun is_sorted<T>(ref self: [T]): bool where { T is ord, }
   let n = list_len(ref self)
   var i: index = 1
   loop while i .< n
-    let i_prev = icall sub_wrapping_index(i, 1)
+    let i_prev = i -% 1
     if greater_at(ref self, i_prev, i) |out_of_order|
       if out_of_order
         set ordered = false
         break
       end if
     end if
-    set i = icall add_wrapping_index(i, 1)
+    set i +%= 1
   end loop
   ret ordered
 end fun
@@ -213,8 +213,8 @@ fun sorted<T>(ref self: [T]): [T] where { T is ord, }
     loop while lo .< n
       // The runs [lo, mid) and [mid, hi), sized from what remains so that
       // nothing here can overflow.
-      let mid = icall add_wrapping_index(lo, index.min(width, icall sub_wrapping_index(n, lo)))
-      let hi = icall add_wrapping_index(mid, index.min(width, icall sub_wrapping_index(n, mid)))
+      let mid = lo +% index.min(width, n -% lo)
+      let hi = mid +% index.min(width, n -% mid)
       var i = lo
       var j = mid
       loop while i .< mid or j .< hi
@@ -229,12 +229,12 @@ fun sorted<T>(ref self: [T]): [T] where { T is ord, }
           if list_get(ref src, i) |elem|
             call list_push(mut dst, elem)
           end if
-          set i = icall add_wrapping_index(i, 1)
+          set i +%= 1
         else
           if list_get(ref src, j) |elem|
             call list_push(mut dst, elem)
           end if
-          set j = icall add_wrapping_index(j, 1)
+          set j +%= 1
         end if
       end loop
       set lo = hi
@@ -271,15 +271,15 @@ fun binary_search<T>(ref self: [T], ref elem: T): ?index where { T is ord, }
   var low: index = 0
   var high: index = list_len(ref self)
   loop while low .< high
-    let span = icall sub_wrapping_index(high, low)
-    let mid = icall add_wrapping_index(low, shift_right_wrapping(span, 1))
+    let span = high -% low
+    let mid = low +% shift_right_wrapping(span, 1)
     let order = compare(ref self[mid]?, ref elem)
     if order == 0
       set found = some mid
       break
     end if
     if order .< 0
-      set low = icall add_wrapping_index(mid, 1)
+      set low = mid +% 1
     else
       set high = mid
     end if
@@ -298,14 +298,14 @@ fun deduped<T>(ref self: [T]): [T] where { T is ord, }
   let n = list_len(ref self)
   var i: index = 1
   loop while i .< n
-    if equal_at(ref self, icall sub_wrapping_index(i, 1), i) |same|
+    if equal_at(ref self, i -% 1, i) |same|
       if not same
         if list_get(ref self, i) |elem|
           call list_push(mut out, elem)
         end if
       end if
     end if
-    set i = icall add_wrapping_index(i, 1)
+    set i +%= 1
   end loop
   ret out
 end fun

@@ -82,8 +82,7 @@ Analysis(
                         branch v3, block2, block3
                     block2:
                         v4 = const 1index
-                        v5 = intrinsic AddWrappingIndex(s0, v4)
-                        store.copy s0, v5
+                        add.wrap.assign s0, v4
                         drop v2
                         goto block4
                     block3:
@@ -91,8 +90,8 @@ Analysis(
                     block4:
                         goto block1
                     block5:
-                        v6 = load.copy s0
-                        return v6
+                        v5 = load.copy s0
+                        return v5
                 """,
             ),
             output: "(fragment executed)",

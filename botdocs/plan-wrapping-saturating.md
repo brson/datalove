@@ -221,11 +221,15 @@ A literal under a prefix operator other than bare `-` is not checked against
 the expected type, so `const N: i8 = -|(-128)` is F026, the `-128` being an
 `int`. The same holds of `-?` and `-!`; it was so before, and is left.
 
+The wrapping intrinsics were then retired, every caller moved to the
+operators: the stdlib, the test fixtures and the botdocs. Their discriminants
+are `RETIRED` in the intrinsics crate, so that none is taken again. The
+bytecode's `AddWrapU32` and `AddWrapIndex` families, which were theirs, are
+the operators' now.
+
 `mandocs/` is not updated: its operator table, its numerics section and the
 roadmap's punted list are the user's.
 
 ## Open questions
 
-- Whether to retire the wrapping intrinsics once the stdlib no longer calls
-  them.
 - Whether `-|` on a concrete unsigned type should warn.

@@ -19,15 +19,15 @@ Analysis(
                         v2 = const 0offset
                         v3 = const 2147483647offset
                         v4 = const -2147483648offset
-                        v5 = intrinsic NegWrappingOffset(v0)
+                        v5 = neg.wrap v0
                         debuglog v5
-                        v6 = intrinsic NegWrappingOffset(v1)
+                        v6 = neg.wrap v1
                         debuglog v6
-                        v7 = intrinsic NegWrappingOffset(v2)
+                        v7 = neg.wrap v2
                         debuglog v7
-                        v8 = intrinsic NegWrappingOffset(v3)
+                        v8 = neg.wrap v3
                         debuglog v8
-                        v9 = intrinsic NegWrappingOffset(v4)
+                        v9 = neg.wrap v4
                         debuglog v9
                         unit_end
                 """,

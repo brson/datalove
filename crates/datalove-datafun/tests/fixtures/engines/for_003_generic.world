@@ -24,7 +24,7 @@ end fun
 fun members<T>(ref s: #{T}): index where { T is ord }
   var n: index = : index / 0
   for x in ref s
-    set n = icall add_wrapping_index(n, : index / 1)
+    set n +%= 1
   end for
   ret n
 end fun

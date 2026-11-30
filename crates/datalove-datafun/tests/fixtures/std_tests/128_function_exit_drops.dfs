@@ -46,7 +46,7 @@ fun loops_then_ends(rounds: index)
   var i: index = : index / 0
   loop while i .< rounds
     let each_round = "made"
-    set i = icall add_wrapping_index(i, : index / 1)
+    set i +%= 1
   end loop
   let after = "and one more"
 end fun

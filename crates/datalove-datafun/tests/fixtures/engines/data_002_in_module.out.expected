@@ -104,12 +104,11 @@ Analysis(
                         goto block8
                     block7:
                         v6 = const 1index
-                        v7 = intrinsic AddWrappingIndex(s1, v6)
-                        store.copy s1, v7
+                        add.wrap.assign s1, v6
                         goto block1
                     block8:
-                        v8 = load.copy s0
-                        return v8
+                        v7 = load.copy s0
+                        return v7
                     
                     fn total():
                     block0:

@@ -80,15 +80,14 @@ Analysis(
                     block2:
                         v2 = cursorelem s1
                         v3 = const 1index
-                        v4 = intrinsic AddWrappingIndex(s0, v3)
-                        store.copy s0, v4
+                        add.wrap.assign s0, v3
                         goto block3
                     block3:
                         cursoradvance s1, p0
                         goto block1
                     block4:
-                        v5 = load.copy s0
-                        return v5
+                        v4 = load.copy s0
+                        return v4
                     
                     fn main():
                     block0:

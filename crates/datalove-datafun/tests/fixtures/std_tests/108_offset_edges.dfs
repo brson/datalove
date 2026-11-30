@@ -26,7 +26,7 @@ import option.unwrap_or
 
 let bottom = min_value()
 let top = max_value()
-let last_bit = icall sub_wrapping_u32(bits(), : u32 / 1)
+let last_bit = bits() -% (: u32 / 1)
 
 // Overflow at the top, under all three policies. Wrapping past the largest
 // value lands on the most negative one.

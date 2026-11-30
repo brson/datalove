@@ -112,7 +112,7 @@ fun take<T>(ref self: [T], n: index): [T]
     else
       break
     end if
-    set i = icall add_wrapping_index(i, 1)
+    set i +%= 1
   end loop
   ret built
 end fun
@@ -126,7 +126,7 @@ fun skip<T>(ref self: [T], n: index): [T]
     if get(ref self, i) |elem|
       call push(mut built, elem)
     end if
-    set i = icall add_wrapping_index(i, 1)
+    set i +%= 1
   end loop
   ret built
 end fun
@@ -182,7 +182,7 @@ fun zip<A, B>(ref self: [A], ref other: [B]): [(A, B)]
     else
       break
     end if
-    set i = icall add_wrapping_index(i, 1)
+    set i +%= 1
   end loop
   ret built
 end fun

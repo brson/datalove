@@ -47,7 +47,7 @@ end fun
 // Wrapping absolute value.
 fun abs(self: i16): i16
   if self .< 0
-    ret icall neg_wrapping_i16(self)
+    ret -%self
   else
     ret self
   end if
@@ -109,7 +109,7 @@ end fun
 
 fun count_zeros(self: i16): u32
   inline
-  ret icall sub_wrapping_u32(bits(), count_ones(self))
+  ret bits() -% count_ones(self)
 end fun
 
 fun leading_zeros(self: i16): u32
@@ -194,7 +194,7 @@ fun neg_checked(self: i16): ?i16
   if self == min_value()
     ret none
   else
-    ret some icall neg_wrapping_i16(self)
+    ret some -%self
   end if
 end fun
 
@@ -375,7 +375,7 @@ fun rotate_left(self: i16, n: u32): i16
   let n_mod = icall bitand_u32(n, 15)
   let u = icall i16_to_u16(self)
   let left_part = icall shl_u16(u, n_mod)
-  let right_amount = icall sub_wrapping_u32(16, n_mod)
+  let right_amount = 16 -% n_mod
   let right_part = icall shr_u16(u, right_amount)
   let result = icall bitor_u16(left_part, right_part)
   ret icall u16_to_i16(result)
@@ -385,7 +385,7 @@ fun rotate_right(self: i16, n: u32): i16
   let n_mod = icall bitand_u32(n, 15)
   let u = icall i16_to_u16(self)
   let right_part = icall shr_u16(u, n_mod)
-  let left_amount = icall sub_wrapping_u32(16, n_mod)
+  let left_amount = 16 -% n_mod
   let left_part = icall shl_u16(u, left_amount)
   let result = icall bitor_u16(left_part, right_part)
   ret icall u16_to_i16(result)

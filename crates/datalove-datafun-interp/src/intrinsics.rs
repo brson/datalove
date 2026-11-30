@@ -74,22 +74,7 @@ impl IrInterpreter {
                 self.write_u32(a.reverse_bits(), dest);
             }
 
-            // Wrapping arithmetic on u32.
-            AddWrappingU32 => {
-                let a = self.read_u32(&args[0], frame, frames);
-                let b = self.read_u32(&args[1], frame, frames);
-                self.write_u32(a.wrapping_add(b), dest);
-            }
-            SubWrappingU32 => {
-                let a = self.read_u32(&args[0], frame, frames);
-                let b = self.read_u32(&args[1], frame, frames);
-                self.write_u32(a.wrapping_sub(b), dest);
-            }
-            MulWrappingU32 => {
-                let a = self.read_u32(&args[0], frame, frames);
-                let b = self.read_u32(&args[1], frame, frames);
-                self.write_u32(a.wrapping_mul(b), dest);
-            }
+            // Remainder on u32.
             RemU32 => {
                 let a = self.read_u32(&args[0], frame, frames);
                 let b = self.read_u32(&args[1], frame, frames);
@@ -104,10 +89,6 @@ impl IrInterpreter {
             I32ToU32 => {
                 let a = self.read_i32(&args[0], frame, frames);
                 self.write_u32(a as u32, dest);
-            }
-            NegWrappingI32 => {
-                let a = self.read_i32(&args[0], frame, frames);
-                self.write_i32(a.wrapping_neg(), dest);
             }
 
             // Platform queries.
@@ -402,22 +383,7 @@ impl IrInterpreter {
                 self.write_u8(a.reverse_bits(), dest);
             }
 
-            // U8 wrapping arithmetic.
-            AddWrappingU8 => {
-                let a = self.read_u8(&args[0], frame, frames);
-                let b = self.read_u8(&args[1], frame, frames);
-                self.write_u8(a.wrapping_add(b), dest);
-            }
-            SubWrappingU8 => {
-                let a = self.read_u8(&args[0], frame, frames);
-                let b = self.read_u8(&args[1], frame, frames);
-                self.write_u8(a.wrapping_sub(b), dest);
-            }
-            MulWrappingU8 => {
-                let a = self.read_u8(&args[0], frame, frames);
-                let b = self.read_u8(&args[1], frame, frames);
-                self.write_u8(a.wrapping_mul(b), dest);
-            }
+            // U8 remainder.
             RemU8 => {
                 let a = self.read_u8(&args[0], frame, frames);
                 let b = self.read_u8(&args[1], frame, frames);
@@ -435,10 +401,6 @@ impl IrInterpreter {
             }
 
             // I8 operations.
-            NegWrappingI8 => {
-                let a = self.read_i8(&args[0], frame, frames);
-                self.write_i8(a.wrapping_neg(), dest);
-            }
             SshrI8 => {
                 let a = self.read_i8(&args[0], frame, frames);
                 let b = self.read_u32(&args[1], frame, frames);
@@ -507,22 +469,7 @@ impl IrInterpreter {
                 self.write_u16(a.reverse_bits(), dest);
             }
 
-            // U16 wrapping arithmetic.
-            AddWrappingU16 => {
-                let a = self.read_u16(&args[0], frame, frames);
-                let b = self.read_u16(&args[1], frame, frames);
-                self.write_u16(a.wrapping_add(b), dest);
-            }
-            SubWrappingU16 => {
-                let a = self.read_u16(&args[0], frame, frames);
-                let b = self.read_u16(&args[1], frame, frames);
-                self.write_u16(a.wrapping_sub(b), dest);
-            }
-            MulWrappingU16 => {
-                let a = self.read_u16(&args[0], frame, frames);
-                let b = self.read_u16(&args[1], frame, frames);
-                self.write_u16(a.wrapping_mul(b), dest);
-            }
+            // U16 remainder.
             RemU16 => {
                 let a = self.read_u16(&args[0], frame, frames);
                 let b = self.read_u16(&args[1], frame, frames);
@@ -540,10 +487,6 @@ impl IrInterpreter {
             }
 
             // I16 operations.
-            NegWrappingI16 => {
-                let a = self.read_i16(&args[0], frame, frames);
-                self.write_i16(a.wrapping_neg(), dest);
-            }
             SshrI16 => {
                 let a = self.read_i16(&args[0], frame, frames);
                 let b = self.read_u32(&args[1], frame, frames);
@@ -602,22 +545,7 @@ impl IrInterpreter {
                 self.write_u64(a.reverse_bits(), dest);
             }
 
-            // U64 wrapping arithmetic.
-            AddWrappingU64 => {
-                let a = self.read_u64(&args[0], frame, frames);
-                let b = self.read_u64(&args[1], frame, frames);
-                self.write_u64(a.wrapping_add(b), dest);
-            }
-            SubWrappingU64 => {
-                let a = self.read_u64(&args[0], frame, frames);
-                let b = self.read_u64(&args[1], frame, frames);
-                self.write_u64(a.wrapping_sub(b), dest);
-            }
-            MulWrappingU64 => {
-                let a = self.read_u64(&args[0], frame, frames);
-                let b = self.read_u64(&args[1], frame, frames);
-                self.write_u64(a.wrapping_mul(b), dest);
-            }
+            // U64 remainder.
             RemU64 => {
                 let a = self.read_u64(&args[0], frame, frames);
                 let b = self.read_u64(&args[1], frame, frames);
@@ -625,10 +553,6 @@ impl IrInterpreter {
             }
 
             // I64 operations.
-            NegWrappingI64 => {
-                let a = self.read_i64(&args[0], frame, frames);
-                self.write_i64(a.wrapping_neg(), dest);
-            }
             SshrI64 => {
                 let a = self.read_i64(&args[0], frame, frames);
                 let b = self.read_u32(&args[1], frame, frames);
@@ -697,22 +621,7 @@ impl IrInterpreter {
                 self.write_usize(a.reverse_bits(), dest);
             }
 
-            // Index wrapping arithmetic.
-            AddWrappingIndex => {
-                let a = self.read_usize(&args[0], frame, frames);
-                let b = self.read_usize(&args[1], frame, frames);
-                self.write_usize(a.wrapping_add(b), dest);
-            }
-            SubWrappingIndex => {
-                let a = self.read_usize(&args[0], frame, frames);
-                let b = self.read_usize(&args[1], frame, frames);
-                self.write_usize(a.wrapping_sub(b), dest);
-            }
-            MulWrappingIndex => {
-                let a = self.read_usize(&args[0], frame, frames);
-                let b = self.read_usize(&args[1], frame, frames);
-                self.write_usize(a.wrapping_mul(b), dest);
-            }
+            // Index remainder.
             RemIndex => {
                 let a = self.read_usize(&args[0], frame, frames);
                 let b = self.read_usize(&args[1], frame, frames);
@@ -751,10 +660,6 @@ impl IrInterpreter {
             }
 
             // Offset operations.
-            NegWrappingOffset => {
-                let a = self.read_isize(&args[0], frame, frames);
-                self.write_isize(a.wrapping_neg(), dest);
-            }
             SshrOffset => {
                 let a = self.read_isize(&args[0], frame, frames);
                 let b = self.read_u32(&args[1], frame, frames);
