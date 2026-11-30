@@ -916,18 +916,35 @@ impl<'db> ScriptCompiler<'db> {
         let (now_provides, now_uses) = self.graph_now();
         let changed: BTreeSet<String> = record.takes.iter().chain(&record.writes).cloned().collect();
 
-        // A later unit found a binding of the departed unit's when no unit
-        // between them provided, took or wrote the name.
+        // A later unit found a binding the departed unit provided when no
+        // unit between them provided the name. A unit between that took or
+        // wrote it changed the departed unit's binding, which is gone, so
+        // the later unit finds another binding now however it was left: a
+        // `set` that failed against the departed unit's `let` compiles
+        // against an earlier `var`. Nothing else sees that, since the held
+        // graph has no record of the departed unit to find the binding
+        // moved by.
+        //
+        // A later unit found a binding of an earlier unit's as the departed
+        // unit left it when no unit between them provided, took or wrote
+        // the name.
+        let provides = |unit: usize, name: &String| {
+            now_provides[unit].contains(name) || self.unit_records[unit].provides.contains(name)
+        };
         let sets = |unit: usize, name: &String| {
-            now_provides[unit].contains(name)
-                || [&self.unit_records[unit].provides, &self.unit_records[unit].takes, &self.unit_records[unit].writes]
+            provides(unit, name)
+                || [&self.unit_records[unit].takes, &self.unit_records[unit].writes]
                     .iter().any(|names| names.contains(name))
         };
         let seeds: BTreeSet<usize> = later.iter().enumerate()
             .filter(|(nth, unit)| {
                 now_uses[**unit].iter().chain(&self.unit_records[**unit].uses).any(|name| {
-                    (provided.contains(name) || changed.contains(name))
-                        && !later[..*nth].iter().any(|between| sets(*between, name))
+                    let between = &later[..*nth];
+                    if provided.contains(name) {
+                        !between.iter().any(|between| provides(*between, name))
+                    } else {
+                        changed.contains(name) && !between.iter().any(|between| sets(*between, name))
+                    }
                 })
             })
             .map(|(_, unit)| *unit)

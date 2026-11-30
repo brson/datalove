@@ -266,3 +266,10 @@ name = "a later write looked for in the units as they stand"
 file = "crates/datalove-datafun/src/driver/script_compiler.rs"
 find = ".filter(|later| held.provider(*later, name) == Some(source))"
 replace = ".take_while(|later| graph.provider(*later, name) == Some(source))"
+
+[[fault]]
+id = "F33"
+name = "a departed binding's take stands in front of it"
+file = "crates/datalove-datafun/src/driver/script_compiler.rs"
+find = "!between.iter().any(|between| provides(*between, name))"
+replace = "!between.iter().any(|between| sets(*between, name))"

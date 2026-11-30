@@ -295,6 +295,28 @@ bug in 18 minutes: `regressions/engines/copied-value-twice-into-compiled-code`.
   anonymous JIT frame, then through `DATALOVE_PERF_MAP` to compiled
   `gen0_0`, entered by `call_planned_jit`.
 
+The first long `reactive` run, 6 hours in fork mode with 3 workers, ran
+65k executions at 1 to 2 a second. Coverage rose from 56.5k to 82.2k
+counters and was still rising, and the corpus grew from 703 inputs to 12k.
+It found four crashes in its first 85 minutes and none after, all in dense
+sessions. They are two bugs:
+
+- **A delete left a `set` failing.** Units `var y: int = 199`,
+  `let y: int = 0`, `let t0: int = y` and `set y = 164`, then delete the
+  `let y`. The `set` failed against the `let`, and should compile against
+  the `var` once the `let` is gone. But `int` is not a copy type, so
+  `let t0` takes `y`, and the delete's seeds stopped at a take between the
+  deleted unit and the `set`. The binding taken was the deleted unit's,
+  though, so the `set` finds another binding now. It is fixed in
+  `departure`, and kept as the session
+  `delete-a-shadow-a-take-stood-in-front-of`.
+- **The compiler panics** with "`x` is named at position 5 and bound by no
+  unit before it that failed" (`script_compiler.rs`), after reorders,
+  an insert and an edit among units that rebind `x` and take it. It is not
+  fixed yet; the inputs are the three `crash-*` files other than
+  `crash-0fa5ed68…` under `crates/datalove-fuzz/artifacts/reactive`, which
+  is not tracked.
+
 ## Choice of engine
 
 libFuzzer is in maintenance mode, but it is still the shortest path:

@@ -1,0 +1,30 @@
+----------
+scriptunit-fragment 1
+----------
+
+var y: int = 199
+
+----------
+scriptunit-fragment 2
+----------
+
+let y: int = 0
+
+----------
+scriptunit-fragment 3
+----------
+
+let t0: int = y
+
+----------
+scriptunit-fragment 4
+----------
+
+set y = 164
+
+----------
+scriptunit-delete 2
+----------
+
+
+

@@ -414,9 +414,14 @@ edit from nothing and a deletion an edit to nothing:
   reaches back for a binding it reads that a later unit took or wrote, since
   the new unit runs before them.
 - **Delete.** `ScriptSession::delete_unit` links the unit after it to the
-  unit before it. The seeds are the units after it that found a name it
-  provided, took or wrote, with no unit between providing, taking or writing
-  it. What it provided is read from its typecheck as well as its record,
+  unit before it. The seeds are the units after it that found a binding it
+  provided, with no unit between providing the name, and those that found a
+  binding of an earlier unit's as it left it, with no unit between
+  providing, taking or writing the name. A unit between that took or wrote
+  the deleted unit's binding does not stand in front of it: the binding is
+  gone, and the units after find another one however it was left. The held
+  graph has no record of the deleted unit, so no comparison of providers
+  would find that. What it provided is read from its typecheck as well as its record,
   since a unit that typechecked and failed later provides its names to the
   typechecker and not to lowering. And a binding of an earlier unit that it
   took or wrote is left as it left it, so the nearest unit before it that
@@ -838,6 +843,13 @@ restores; its row is not comparable with theirs.
 | still taken though the provider moved | 1 | 0 | 1 | 1 | none |
 | no unit may have been blocked before the edit | 0 | 0 | 0 | 1 | none |
 | a later write looked for in the units as they stand | 0 | 0 | 0 | 1 | none |
+| a departed binding's take stands in front of it | 0 | 0 | 0 | 1 | none |
+
+The last row came from fuzzing the generated sessions
+(see [fuzzing.md](fuzzing.md)): a delete's seeds stopped at a unit between
+that took the deleted unit's binding, and missed a `set` that failed against
+that binding and compiles against an earlier `var` once it is gone. No seed
+of the 200 finds it.
 
 **Dense sessions find the rules about failed units and shadows; the rest
 are held by kept sessions.** Each rule a dense seed fails on is one about a
