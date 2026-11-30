@@ -830,8 +830,8 @@ restores; its row is not comparable with theirs.
 | no typecheck edge | 0 | 1 | 0 | 1 | none |
 | no block on a slot a blocked unit left empty | 0 | 0 | 0 | 5 | the step tables |
 | a rerun expression unit looks its name up last | 5 | 8 | 16 | 2 | none |
-| a `set` of a failed unit's binding panics | 0 | 0 | 1 | 2 | engine fixture `var_003` |
-| a call of a failed unit's function panics | 0 | 0 | 0 | 1 | engine fixture `var_004` |
+| a `set` of a failed unit's binding panics | 0 | 0 | 1 | 2 | engine fixture `var_003`, `a_failed_unit_s_name_is_reported_where_it_is_used` |
+| a call of a failed unit's function panics | 0 | 0 | 0 | 1 | engine fixture `var_004`, `a_failed_unit_s_name_is_reported_where_it_is_used` |
 | no typecheck edge as the units stood | 0 | 0 | 1 | 1 | none |
 | a failed unit's names do not hide in lowering | 0 | 0 | 0 | 1 | engine fixture `var_005` |
 | a drop counts as a read of the slot | 0 | 0 | 0 | 0 | none |

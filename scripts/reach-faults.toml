@@ -169,14 +169,14 @@ replace = "self.get_binding(name)"
 id = "F20"
 name = "a `set` of a failed unit's binding panics"
 file = "crates/datalove-datafun-lower/src/stmt.rs"
-find = "        None => Err(LowerError::BindingNotAvailable(root_name_str)),"
+find = "        None => Err(LowerError::missing(root_name_str)),"
 replace = "        None => panic!(\"assignment to a missing binding\"),"
 
 [[fault]]
 id = "F21"
 name = "a call of a failed unit's function panics"
 file = "crates/datalove-datafun-lower/src/context.rs"
-find = ".ok_or(crate::LowerError::BindingNotAvailable(resolved_func_name))"
+find = ".ok_or_else(|| crate::LowerError::missing(resolved_func_name))"
 replace = ".ok_or_else(|| -> crate::LowerError { panic!(\"local function not found\") })"
 
 [[fault]]
