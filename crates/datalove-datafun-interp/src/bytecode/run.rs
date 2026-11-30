@@ -200,7 +200,7 @@ impl IrInterpreter {
                             // function may be another's, which the slow path
                             // finds again.
                             Some(Planned::Native(plan)) if plan.generation == self.native_table.generation() => {
-                                self.call_planned_native(regs, call, plan, base);
+                                tri!(self.call_planned_native(regs, call, plan, base));
                                 pc = pc.wrapping_add(1);
                                 continue;
                             }

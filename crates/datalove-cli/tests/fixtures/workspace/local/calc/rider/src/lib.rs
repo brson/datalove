@@ -14,3 +14,13 @@ pub extern "C-unwind" fn dlr_calc__triple(
     unsafe { std::ptr::write(out as *mut i64, x * 3) };
     1
 }
+
+/// Fail, as a native whose work cannot be done does, without saying why.
+#[no_mangle]
+pub extern "C-unwind" fn dlr_calc__refuse(
+    _rt: *mut u8,
+    _x_ptr: *const u8, _x_td: *const u8,
+    _out: *mut u8, _out_td: *const u8,
+) -> u8 {
+    2
+}

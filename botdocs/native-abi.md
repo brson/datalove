@@ -69,11 +69,17 @@ In order:
   parameters*.
 
 The `uint8_t` the function returns is an `RtStatus`: `1` is ok, anything else
-is a failure, and on failure nothing was written to `result_out`. No backend
-reads the status yet -- the interpreter, cranelift and C all discard it -- so
-a failure a native reports goes unnoticed and the caller reads an unwritten
-result. A native that can fail should say so in its return type, an option or
-a result.
+is a failure, and on failure nothing was written to `result_out`. A failure
+ends the program on every engine: the interpreters report it as an error and
+free everything the runtime allocated, the JIT's code abandons its calls back
+to the interpreter to do the same, and AOT code ends the process with status
+1. A native says why it failed with `dtlv_rti_fail(rt, message, len)`, which
+keeps the message for the report and returns the `Error` to return; one that
+returns `Error` without it is reported as having given no reason.
+
+So a failure is for what the program cannot go on from. A native that can
+fail in a way its caller should handle says so in its return type, an option
+or a result.
 
 The symbol is `dlr_{rider}__{function}` -- the rider's name as written in
 `require rider`, two underscores, the function's name. It is spelled in one

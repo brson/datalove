@@ -20,6 +20,8 @@ pub struct RuntimeImports {
     pub set_debug_mode: FuncId,
     /// `dtlv_rti_stack_overflow(rt: LocalRtHandle) -> !`
     pub stack_overflow: FuncId,
+    /// `dtlv_rti_fatal(rt: LocalRtHandle) -> !`
+    pub fatal: FuncId,
     /// `dtlv_rti_debuglog_local(rt: LocalRtHandle, value_ref: *const u8, tydesc: *const TyDesc) -> RtStatus`
     pub debuglog_local: FuncId,
     /// `dtlv_rti_any_destroy_local(rt: LocalRtHandle, value: *mut u8, tydesc: *const TyDesc) -> RtStatus`
@@ -181,6 +183,14 @@ impl RuntimeImports {
             module
                 .declare_function("dtlv_rti_stack_overflow", Linkage::Import, &sig)
                 .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_stack_overflow: {}", e)))?
+        };
+
+        let fatal = {
+            let mut sig = cl_ir::Signature::new(call_conv);
+            sig.params.push(AbiParam::new(PTR_TYPE));
+            module
+                .declare_function("dtlv_rti_fatal", Linkage::Import, &sig)
+                .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_fatal: {}", e)))?
         };
 
         // dtlv_rti_debuglog_local(ptr, ptr, ptr) -> u8
@@ -814,6 +824,7 @@ impl RuntimeImports {
             shutdown,
             set_debug_mode,
             stack_overflow,
+            fatal,
             debuglog_local,
             destroy_local,
             field_offset,
@@ -878,6 +889,7 @@ impl RuntimeImports {
             shutdown,
             set_debug_mode,
             stack_overflow,
+            fatal,
             debuglog_local,
             destroy_local,
             field_offset,
@@ -935,7 +947,7 @@ impl RuntimeImports {
             map_cursor_begin,
         } = *self;
         vec![
-            init, shutdown, set_debug_mode, stack_overflow, debuglog_local, destroy_local, field_offset,
+            init, shutdown, set_debug_mode, stack_overflow, fatal, debuglog_local, destroy_local, field_offset,
             payload_offset, payload_tydesc, tydesc_instantiate, shadow_alloc,
             list_set, tensor_set,
             mem_alloc_raw, mem_free_raw, string_create,

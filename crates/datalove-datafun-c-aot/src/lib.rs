@@ -429,6 +429,7 @@ impl CAotCompiler {
         writeln!(out, "extern uint8_t dtlv_rti_shutdown(void* rt);").X();
         writeln!(out, "extern uint8_t dtlv_rti_set_debug_mode(void* rt, uint8_t mode);").X();
         writeln!(out, "extern _Noreturn void dtlv_rti_stack_overflow(void* rt);").X();
+        writeln!(out, "extern _Noreturn void dtlv_rti_fatal(void* rt);").X();
         writeln!(out).X();
         // What a handle points at starts with this, `datalove_rti::RtHeader`.
         // Each function compares where its frame is with the limit in it, and

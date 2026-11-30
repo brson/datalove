@@ -158,6 +158,10 @@ pub const ABANDONED_FOR_ERROR: u8 = 1;
 /// Compiled code found the stack past `RtHeader::stack_limit`.
 pub const ABANDONED_FOR_STACK: u8 = 2;
 
+/// A call compiled code made to the runtime or a native returned
+/// `RtStatus::Error`; the runtime keeps why, if it was told (`dtlv_rti_fail`).
+pub const ABANDONED_FOR_FAILURE: u8 = 3;
+
 /// The header of what `rt` points at.
 ///
 /// # Safety

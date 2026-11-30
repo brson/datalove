@@ -94,11 +94,14 @@ pub type CWord = *mut u8;
 /// type of the right arity. The arities are listed rather than
 /// generated because there is no variadic form that would keep the C ABI.
 ///
+/// A status other than ok is the native's failure, which ends the program:
+/// an error saying why, if the native said (`dtlv_rti_fail`).
+///
 /// # Safety
 ///
 /// `fn_ptr` must be a rider function taking `words.len()` words, and the words
-/// what it requires.
-pub unsafe fn call_c(fn_ptr: *const (), words: &[CWord]) {
+/// what it requires, the first the runtime handle.
+pub unsafe fn call_c(fn_ptr: *const (), words: &[CWord]) -> Result<(), InterpError> {
     /// Transmute to a function of `n` pointer arguments and call it.
     macro_rules! arity {
         ($($n:literal => $($i:literal),+ ;)+) => {
@@ -114,7 +117,7 @@ pub unsafe fn call_c(fn_ptr: *const (), words: &[CWord]) {
         (@ptr $i:literal) => { CWord };
     }
 
-    let _status: u8 = arity! {
+    let status: u8 = arity! {
         3  => 0, 1, 2;
         4  => 0, 1, 2, 3;
         5  => 0, 1, 2, 3, 4;
@@ -146,6 +149,11 @@ pub unsafe fn call_c(fn_ptr: *const (), words: &[CWord]) {
         31 => 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30;
         32 => 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31;
     };
+    if status == datalove_rt::c::RtStatus::Ok as u8 {
+        return Ok(());
+    }
+    // SAFETY: the first word is the runtime the native was handed.
+    Err(InterpError::RuntimeError(unsafe { datalove_rt::c::take_failure(words[0] as LocalRtHandle) }))
 }
 
 /// Lay out a native call's C words: the runtime handle, each argument's pointer
@@ -279,8 +287,7 @@ impl NativeFunctionTable {
                 let len = c_words(&mut words, rt, args.iter().copied(), dest, supplied)?;
                 // SAFETY: registered as a rider function, whose code the table
                 // holds, with the words its ABI says.
-                unsafe { call_c(fn_ptr, &words[..len]) };
-                Ok(())
+                unsafe { call_c(fn_ptr, &words[..len]) }
             }
             NativeTarget::Rust(f) => f(rt, args, dest, supplied),
         }

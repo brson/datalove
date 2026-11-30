@@ -1145,6 +1145,28 @@ pub unsafe fn dtlv_rti_stack_overflow(rt: LocalRtHandle) -> ! {
     unsafe { (crate::table(rt).dtlv_rti_stack_overflow)(rt) }
 }
 
+/// Calls [`RtiTable::dtlv_rti_fail`](crate::table::RtiTable::dtlv_rti_fail).
+///
+/// # Safety
+///
+/// `rt` must be a handle the runtime gave out, and the remaining
+/// arguments must be what that function requires.
+#[inline]
+pub unsafe fn dtlv_rti_fail(rt: LocalRtHandle, message_ptr: *const u8, message_len: usize) -> RtStatus {
+    unsafe { (crate::table(rt).dtlv_rti_fail)(rt, message_ptr, message_len) }
+}
+
+/// Calls [`RtiTable::dtlv_rti_fatal`](crate::table::RtiTable::dtlv_rti_fatal).
+///
+/// # Safety
+///
+/// `rt` must be a handle the runtime gave out, and the remaining
+/// arguments must be what that function requires.
+#[inline]
+pub unsafe fn dtlv_rti_fatal(rt: LocalRtHandle) -> ! {
+    unsafe { (crate::table(rt).dtlv_rti_fatal)(rt) }
+}
+
 /// Calls [`RtiTable::dtlv_rti_native_stack_limit`](crate::table::RtiTable::dtlv_rti_native_stack_limit).
 ///
 /// # Safety

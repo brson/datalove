@@ -2807,7 +2807,9 @@ impl<'a> FunctionCodegenContext<'a> {
             write!(&mut call_args, ", &{}", name).X();
         }
 
-        writeln!(out, "    {}({});", symbol, call_args).X();
+        // A native that fails ends the program, with its reason; see
+        // `dtlv_rti_fail`.
+        writeln!(out, "    if ({}({}) != 1) dtlv_rti_fatal(rt);", symbol, call_args).X();
         Ok(())
     }
 

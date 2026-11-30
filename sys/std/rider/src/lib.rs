@@ -48,14 +48,12 @@ const OK: u8 = 1;
 ///
 /// rt, out, and out_td must be valid pointers.
 unsafe fn write_string_result(rt: LocalRtHandle, out: &mut MaybeUninit<rtdt::String>, out_td: &rtdt::TyDesc, s: &str) -> u8 {
+    let len = match unsafe { rider_helpers::index_len(rt, s.len(), "bytes in a string") } {
+        Ok(len) => len,
+        Err(status) => return status as u8,
+    };
     let status = unsafe {
-        datalove_rti::call::dtlv_rti_string_from_bytes(
-            rt,
-            s.as_ptr(),
-            rider_helpers::index_len(s.len(), "bytes in a string"),
-            rtdt::AnyOut::from_uninit(out),
-            out_td,
-        )
+        datalove_rti::call::dtlv_rti_string_from_bytes(rt, s.as_ptr(), len, rtdt::AnyOut::from_uninit(out), out_td)
     };
     status as u8
 }

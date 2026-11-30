@@ -76,10 +76,14 @@ pub unsafe fn write_option_some_string(
                 align: std::mem::align_of::<rtdt::String>() as u32,
                 type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
             };
+            let len = match index_len(rt, s.len(), "bytes in a string") {
+                Ok(len) => len,
+                Err(status) => return status,
+            };
             let status = call::dtlv_rti_string_from_bytes(
                 rt,
                 s.as_ptr(),
-                index_len(s.len(), "bytes in a string"),
+                len,
                 rtdt::AnyOut::new(payload_ptr),
                 &tydesc,
             );
@@ -154,26 +158,28 @@ unsafe fn write_string_at(rt: LocalRtHandle, dest: *mut u8, s: &str) -> RtStatus
             align: std::mem::align_of::<rtdt::String>() as u32,
             type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
         };
-        unsafe {
-            call::dtlv_rti_string_from_bytes(
-                rt,
-                s.as_ptr(),
-                index_len(s.len(), "bytes in a string"),
-                rtdt::AnyOut::new(dest),
-                &tydesc,
-            )
-        }
+        let len = match unsafe { index_len(rt, s.len(), "bytes in a string") } {
+            Ok(len) => len,
+            Err(status) => return status,
+        };
+        unsafe { call::dtlv_rti_string_from_bytes(rt, s.as_ptr(), len, rtdt::AnyOut::new(dest), &tydesc) }
     }
 }
 
 /// A count of `what` in something a rider built, as an index.
 ///
 /// A string or list longer than an index can count is refused here rather
-/// than cut short to fit. Refused by panicking: nothing yet stops a program
-/// at a failed status, and one ignored would leave the result unwritten.
-pub fn index_len(len: usize, what: &str) -> rtdt::IndexRepr {
-    rtdt::IndexRepr::try_from(len)
-        .unwrap_or_else(|_| panic!("{len} {what} is more than an index can count"))
+/// than cut short to fit: the call fails (`dtlv_rti_fail`), and the status to
+/// return is the error.
+///
+/// # Safety
+///
+/// `rt` must be a live runtime handle.
+pub unsafe fn index_len(rt: LocalRtHandle, len: usize, what: &str) -> Result<rtdt::IndexRepr, RtStatus> {
+    rtdt::IndexRepr::try_from(len).map_err(|_| {
+        let message = format!("{len} {what} is more than an index can count");
+        unsafe { call::dtlv_rti_fail(rt, message.as_ptr(), message.len()) }
+    })
 }
 
 /// Write a list of strings to the result pointer.
@@ -198,6 +204,12 @@ pub unsafe fn write_string_list(
         out.write(rtdt::List { data: std::ptr::null(), size: rtdt::Index::ZERO, capacity: rtdt::Index::ZERO });
         return RtStatus::Ok;
     }
+
+    // Counted before any string is made, so that a refusal leaves none.
+    let count = match unsafe { index_len(rt, parts.len(), "strings in a list") } {
+        Ok(count) => count,
+        Err(status) => return status,
+    };
 
     // Allocate a buffer of rtdt::String elements, typed so that it is aligned
     // for them.
@@ -224,7 +236,7 @@ pub unsafe fn write_string_list(
             rtdt::AnyOut::from_uninit(out),
             element_td,
             buf.as_mut_ptr() as *mut u8,
-            index_len(parts.len(), "strings in a list"),
+            count,
         )
     }
 }

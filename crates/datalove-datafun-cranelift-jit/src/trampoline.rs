@@ -124,6 +124,8 @@ pub(crate) fn take_abandonment(rt: LocalRtHandle) -> Result<(), InterpError> {
         c::ABANDONED_FOR_ERROR => Err(ABANDONED_FOR.with(|cell| cell.borrow_mut().take())
             .expect("calls abandoned for an error")),
         c::ABANDONED_FOR_STACK => Err(InterpError::StackOverflow),
+        // SAFETY: as above.
+        c::ABANDONED_FOR_FAILURE => Err(InterpError::RuntimeError(unsafe { c::take_failure(rt) })),
         other => unreachable!("abandoned for reason {other}"),
     }
 }

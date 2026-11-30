@@ -215,7 +215,13 @@ impl IrInterpreter {
     /// Make a planned call to a rider function: its C words straight from the
     /// arguments, and the call.
     #[inline(never)]
-    pub(super) fn call_planned_native(&mut self, regs: &mut Regs<'_>, call: &FastCall, plan: &NativePlan, base: *mut u8) {
+    pub(super) fn call_planned_native(
+        &mut self,
+        regs: &mut Regs<'_>,
+        call: &FastCall,
+        plan: &NativePlan,
+        base: *mut u8,
+    ) -> Result<(), InterpError> {
         let n = plan.args.len();
         let len = 1 + 2 * n + 2;
         let mut words: [CWord; MAX_C_WORDS] = [std::ptr::null_mut(); MAX_C_WORDS];
@@ -247,7 +253,7 @@ impl IrInterpreter {
         // SAFETY: the table registered this as a rider function in the
         // generation the plan was checked against, and holds its code until
         // that changes.
-        unsafe { call_c(plan.fn_ptr, &words[..len]) };
+        unsafe { call_c(plan.fn_ptr, &words[..len]) }
     }
 
     /// Make a planned call into compiled code: the words it is entered with
@@ -505,8 +511,7 @@ impl IrInterpreter {
                 &mut words, self.runtime.handle(), (0..n).map(|i| arg(self, i, mode(i))), dest, shapes)?;
             // SAFETY: the table registered this as a rider function and holds
             // its code until its generation changes.
-            unsafe { call_c(fn_ptr, &words[..len]) };
-            return Ok(());
+            return unsafe { call_c(fn_ptr, &words[..len]) };
         }
         // On the stack when there are few, which is nearly always: a list per
         // call was an allocation per call.

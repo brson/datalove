@@ -467,9 +467,44 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         // Declare callee and emit call.
         let callee_ref = self.module.declare_func_in_func(callee_func_id, builder.func);
-        let _call_inst = builder.ins().call(callee_ref, &call_args);
+        let call = builder.ins().call(callee_ref, &call_args);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
 
         self.bind_written_dest(builder, dest, dest_ptr);
+        Ok(())
+    }
+
+    /// Stop the program if `status`, which a call just returned, is not ok:
+    /// the call failed, and said why to the runtime if it could
+    /// (`dtlv_rti_fail`).
+    ///
+    /// The JIT's code abandons the calls under way back to the interpreter,
+    /// which reports the failure as an error. Code with no interpreter under
+    /// it, AOT's, ends the process with the message (`dtlv_rti_fatal`).
+    fn stop_unless_ok(&mut self, builder: &mut FunctionBuilder, status: cl_ir::Value) -> Result<(), CraneliftError> {
+        let rt_handle = self.rt_handle_param.ok_or_else(|| {
+            CraneliftError::Codegen("a call that can fail requires the runtime handle".into())
+        })?;
+        let failed = builder.ins().icmp_imm_u(
+            cl_ir::condcodes::IntCC::NotEqual, status, datalove_rt::c::RtStatus::Ok as i64);
+        let stop = builder.create_block();
+        let carry_on = builder.create_block();
+        builder.ins().brif(failed, stop, &[], carry_on, &[]);
+        builder.set_cold_block(stop);
+        builder.switch_to_block(stop);
+        builder.seal_block(stop);
+        if self.abandon_on_errors {
+            let reason = builder.ins().iconst(cl_ir::types::I8, c::ABANDONED_FOR_FAILURE as i64);
+            builder.ins().store(MemFlagsData::new(), reason, rt_handle, ABANDONING_OFFSET);
+            self.return_abandoned(builder);
+        } else {
+            let fatal = self.module.declare_func_in_func(self.runtime.fatal, builder.func);
+            builder.ins().call(fatal, &[rt_handle]);
+            builder.ins().trap(cl_ir::TrapCode::unwrap_user(2));
+        }
+        builder.switch_to_block(carry_on);
+        builder.seal_block(carry_on);
         Ok(())
     }
 

@@ -39,7 +39,7 @@ use impls::rt_local;
 // ideas of what an `RtStatus` is.
 pub use datalove_rti::{LocalRtHandle, RtEq, RtOrdering, RtStatus};
 pub use datalove_rtdt::{AnyMut, AnyOut, AnyOwned, AnyRef};
-pub use datalove_rti::{RtHeader, ABANDONED_FOR_ERROR, ABANDONED_FOR_STACK};
+pub use datalove_rti::{RtHeader, ABANDONED_FOR_ERROR, ABANDONED_FOR_FAILURE, ABANDONED_FOR_STACK};
 
 /// Whether two descriptors describe the same type.
 ///
@@ -2723,7 +2723,8 @@ pub unsafe extern "C-unwind" fn dtlv_rti_table_len(
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_abandon(rt: LocalRtHandle, reason: u8) -> RtStatus {
     debug_assert!(!rt.is_null(), "rt is null");
-    debug_assert!(reason == ABANDONED_FOR_ERROR || reason == ABANDONED_FOR_STACK, "unknown reason {reason}");
+    debug_assert!(matches!(reason, ABANDONED_FOR_ERROR | ABANDONED_FOR_STACK | ABANDONED_FOR_FAILURE),
+        "unknown reason {reason}");
     unsafe { (*datalove_rti::header(rt)).abandoning = reason };
     RtStatus::Ok
 }
@@ -2754,6 +2755,49 @@ pub unsafe extern "C-unwind" fn dtlv_rti_set_stack_limit(rt: LocalRtHandle, limi
 pub unsafe extern "C-unwind" fn dtlv_rti_stack_overflow(rt: LocalRtHandle) -> ! {
     debug_assert!(!rt.is_null(), "rt is null");
     eprintln!("Error: stack overflow");
+    std::process::exit(1)
+}
+
+/// Fail the call under way, saying why: returns `RtStatus::Error`, for a
+/// native to return in turn, and keeps `message` for whoever reports the
+/// failure.
+///
+/// A failure ends the program: an interpreter reports it as an error and
+/// frees everything the runtime allocated, compiled code under one abandons
+/// its calls back to it, and compiled code with nothing under it ends the
+/// process (`dtlv_rti_fatal`). A native that can fail in a way its caller
+/// should handle says so in its return type instead.
+#[unsafe(no_mangle)]
+pub unsafe extern "C-unwind" fn dtlv_rti_fail(rt: LocalRtHandle, message_ptr: *const u8, message_len: usize) -> RtStatus {
+    debug_assert!(!rt.is_null(), "rt is null");
+    debug_assert!(message_len == 0 || !message_ptr.is_null(), "message_ptr is null");
+    unsafe {
+        let message = std::slice::from_raw_parts(message_ptr, message_len);
+        rt_local::from_handle(rt).failure = Some(String::from_utf8_lossy(message).into_owned());
+    }
+    RtStatus::Error
+}
+
+/// Why the last call to fail did, clearing it: the message given to
+/// `dtlv_rti_fail`, or a word that none was.
+///
+/// # Safety
+///
+/// `rt` must be a live runtime handle.
+pub unsafe fn take_failure(rt: LocalRtHandle) -> String {
+    unsafe { rt_local::from_handle(rt) }.failure.take()
+        .unwrap_or_else(|| "a native function failed, giving no reason".into())
+}
+
+/// Stop the process for a failure, which compiled code that cannot return to
+/// an interpreter found a call it made to have returned; see `dtlv_rti_fail`.
+///
+/// As `dtlv_rti_stack_overflow`: the frames under it are not unwound, and the
+/// failure is reported on stderr with status 1.
+#[unsafe(no_mangle)]
+pub unsafe extern "C-unwind" fn dtlv_rti_fatal(rt: LocalRtHandle) -> ! {
+    debug_assert!(!rt.is_null(), "rt is null");
+    eprintln!("Error: {}", unsafe { take_failure(rt) });
     std::process::exit(1)
 }
 

@@ -1,0 +1,7 @@
+// A native that fails ends the program, with an error, rather than leaving
+// its result unwritten for the program to read.
+require module local/calc/ops
+
+debuglog ops.triple(: i64 / 14)
+debuglog ops.refuse(: i64 / 14)
+debuglog ops.triple(: i64 / 15)

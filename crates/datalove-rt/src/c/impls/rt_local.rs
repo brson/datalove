@@ -36,6 +36,8 @@ pub struct RtLocal {
     pub tydesc_cache: TyDescCache,
     /// The chunks behind the shadow stack; its top and limit are in `header`.
     pub shadow: ShadowStack,
+    /// Why the last call that failed did, if it said; see `dtlv_rti_fail`.
+    pub failure: Option<String>,
 }
 
 impl RtLocal {
@@ -56,6 +58,7 @@ impl RtLocal {
             debug_buffer: String::new(),
             tydesc_cache: TyDescCache::new(),
             shadow,
+            failure: None,
         })
     }
 
@@ -74,6 +77,7 @@ impl RtLocal {
         unsafe { self.alloc.discard_all() };
         self.shadow.reset(&mut self.header);
         self.header.abandoning = 0;
+        self.failure = None;
     }
 
     /// Shutdown the runtime.
