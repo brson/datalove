@@ -693,6 +693,7 @@ fn check_bytes(data: &[u8]) -> (Case, Verdict, Option<String>) {
 
 /// How the case a fuzzer's input makes fails, if it does, and the case
 /// written out: for the `reactive` fuzz target, which includes this file.
+#[allow(dead_code, reason = "Only the fuzz target calls it.")]
 pub(crate) fn failure_of_bytes(data: &[u8]) -> Option<String> {
     let (case, _, failure) = check_bytes(data);
     failure.map(|failure| fmt!("{failure}\n\n{}", write_changes(&case.library, &case.changes)))
