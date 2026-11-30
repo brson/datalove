@@ -209,10 +209,16 @@ impl IrInterpreter {
                 Self::mark_source_dropped_all(src, frame, frames);
             }
             Instruction::BinOp { dest, op, lhs, rhs } => {
+                let dest_slot = frame.value_dest(*dest);
+                // An `int` result can be too large to hold, which is an error
+                // for `execute_instruction` to return.
+                if unsafe { (*dest_slot.tydesc).type_tag } == rtdt::TyTag::Int {
+                    return false;
+                }
                 let lhs_val = self.read_operand(lhs, frame, frames);
                 let rhs_val = self.read_operand(rhs, frame, frames);
-                let dest_slot = frame.value_dest(*dest);
-                self.execute_binop(*op, &lhs_val, &rhs_val, dest_slot);
+                self.execute_binop(*op, &lhs_val, &rhs_val, dest_slot)
+                    .expect("only arithmetic with an `int` result fails");
                 frame.mark_value_live(*dest);
             }
             Instruction::UnaryOp { dest, op, operand } => {
@@ -359,8 +365,13 @@ impl IrInterpreter {
             }
             Instruction::OpAssign { place, op, rhs } => {
                 let place_val = self.read_operand(place, frame, frames);
+                // As `BinOp` in `execute_hot`.
+                if unsafe { (*place_val.tydesc).type_tag } == rtdt::TyTag::Int {
+                    return false;
+                }
                 let rhs_val = self.read_operand(rhs, frame, frames);
-                self.execute_op_assign(*op, &place_val, &rhs_val);
+                self.execute_op_assign(*op, &place_val, &rhs_val)
+                    .expect("only arithmetic on an `int` fails");
             }
             Instruction::OpAssignChecked { overflow, place, op, rhs } => {
                 let place_val = self.read_operand(place, frame, frames);
@@ -765,7 +776,6 @@ impl IrInterpreter {
             | Instruction::Unpack { .. }
             | Instruction::UnaryOpChecked { .. }
             | Instruction::RefStore { .. }
-            | Instruction::OpAssign { .. }
             | Instruction::OpAssignChecked { .. }
             | Instruction::DropViaRef { .. }
             | Instruction::CursorBegin { .. }
@@ -777,8 +787,22 @@ impl IrInterpreter {
             | Instruction::Nop => {
                 unreachable!("{:?} is executed by execute_warm", instr)
             }
+            // Arithmetic on an `int`, which `execute_hot` and `execute_warm`
+            // leave here because it can fail.
+            Instruction::BinOp { dest, op, lhs, rhs } => {
+                let lhs_val = self.read_operand(lhs, frame, frames);
+                let rhs_val = self.read_operand(rhs, frame, frames);
+                let dest_slot = frame.value_dest(*dest);
+                self.execute_binop(*op, &lhs_val, &rhs_val, dest_slot)?;
+                frame.mark_value_live(*dest);
+            }
+            Instruction::OpAssign { place, op, rhs } => {
+                let place_val = self.read_operand(place, frame, frames);
+                let rhs_val = self.read_operand(rhs, frame, frames);
+                self.execute_op_assign(*op, &place_val, &rhs_val)?;
+            }
             Instruction::Const { .. } | Instruction::Copy { .. } | Instruction::Move { .. }
-            | Instruction::BinOp { .. } | Instruction::UnaryOp { .. }
+            | Instruction::UnaryOp { .. }
             | Instruction::SlotStoreCopy { .. } | Instruction::SlotLoadCopy { .. }
             | Instruction::BinOpChecked { .. } | Instruction::Intrinsic { .. }
             | Instruction::WrapSome { .. } | Instruction::UnwrapOption { .. }

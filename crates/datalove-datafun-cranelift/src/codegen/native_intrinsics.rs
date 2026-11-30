@@ -185,7 +185,10 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             None => self.get_operand_ptr(builder, &args[1])?,
         };
         let push = self.module.declare_func_in_func(self.runtime.list_push, builder.func);
-        builder.ins().call(push, &[rt, list, list_desc, elem, elem_desc]);
+        let call = builder.ins().call(push, &[rt, list, list_desc, elem, elem_desc]);
+        // The list may be as long as an index counts.
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
         builder.ins().jump(done, &[]);
 
         builder.switch_to_block(done);

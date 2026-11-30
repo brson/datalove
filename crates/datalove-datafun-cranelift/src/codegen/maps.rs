@@ -296,7 +296,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let value_tydesc_ptr = self.resolve_tydesc_ptr(builder, &s.value_ty)?;
 
         let func_ref = self.module.declare_func_in_func(s.runtime.map_insert, builder.func);
-        builder.ins().call(func_ref, &[
+        let call = builder.ins().call(func_ref, &[
             s.rt_handle,
             s.map_ptr,
             s.map_tydesc_ptr,
@@ -305,6 +305,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             value_ptr,
             value_tydesc_ptr,
         ]);
+        // A new key may make the map longer than an index counts.
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
 
         Ok(())
     }

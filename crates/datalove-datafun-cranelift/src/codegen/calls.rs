@@ -482,7 +482,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
     /// The JIT's code abandons the calls under way back to the interpreter,
     /// which reports the failure as an error. Code with no interpreter under
     /// it, AOT's, ends the process with the message (`dtlv_rti_fatal`).
-    fn stop_unless_ok(&mut self, builder: &mut FunctionBuilder, status: cl_ir::Value) -> Result<(), CraneliftError> {
+    pub(super) fn stop_unless_ok(&mut self, builder: &mut FunctionBuilder, status: cl_ir::Value) -> Result<(), CraneliftError> {
         let rt_handle = self.rt_handle_param.ok_or_else(|| {
             CraneliftError::Codegen("a call that can fail requires the runtime handle".into())
         })?;

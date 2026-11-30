@@ -53,8 +53,11 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             builder.func,
         );
 
-        // Call debuglog.
-        builder.ins().call(debuglog_ref, &[rt_handle, value_ptr, tydesc_addr]);
+        // Call debuglog, which fails for a value whose text is longer than a
+        // string can hold.
+        let call = builder.ins().call(debuglog_ref, &[rt_handle, value_ptr, tydesc_addr]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
 
         Ok(())
     }

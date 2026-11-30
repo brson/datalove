@@ -1489,7 +1489,8 @@ impl<'a> FunctionCodegenContext<'a> {
             _ => return Err(CAotError::Unsupported(format!("Int binop {:?}", op))),
         };
 
-        writeln!(out, "    {}(rt, {}, &{}, {}, &{}, {}, &{});",
+        // A sum or product may be too large to hold; see `dtlv_rti_fail`.
+        writeln!(out, "    if ({}(rt, {}, &{}, {}, &{}, {}, &{}) != 1) dtlv_rti_fatal(rt);",
             func, lhs_addr, lhs_tydesc, rhs_addr, lhs_tydesc, dest_addr, dest_tydesc).X();
         Ok(())
     }
@@ -1785,7 +1786,7 @@ impl<'a> FunctionCodegenContext<'a> {
                 _ => panic!("{:?} on an `int` place, which the typechecker refuses", op),
             };
             let tydesc = self.tydesc_name(&IrType::Int);
-            writeln!(out, "    {func}(rt, {place_addr}, &{tydesc}, {rhs_addr}, &{tydesc});").X();
+            writeln!(out, "    if ({func}(rt, {place_addr}, &{tydesc}, {rhs_addr}, &{tydesc}) != 1) dtlv_rti_fatal(rt);").X();
             return Ok(());
         }
         if op.is_wrap_or_sat() {
@@ -3113,7 +3114,8 @@ impl<'a> FunctionCodegenContext<'a> {
         let ty = self.operand_type(operand).C();
         let tydesc = self.tydesc_name(&ty);
 
-        writeln!(out, "    dtlv_rti_debuglog_local(rt, {}, &{});", addr, tydesc).X();
+        // A value's text may be longer than a string can hold.
+        writeln!(out, "    if (dtlv_rti_debuglog_local(rt, {}, &{}) != 1) dtlv_rti_fatal(rt);", addr, tydesc).X();
         Ok(())
     }
 
@@ -3427,7 +3429,8 @@ impl<'a> FunctionCodegenContext<'a> {
         let key_tydesc = self.tydesc_name(&key_ty);
         let value_tydesc = self.tydesc_name(&value_ty);
 
-        writeln!(out, "    dtlv_rti_btreemap_insert_local(rt, {}, &{}, {}, &{}, {}, &{});",
+        // A new key may make the map longer than an index counts.
+        writeln!(out, "    if (dtlv_rti_btreemap_insert_local(rt, {}, &{}, {}, &{}, {}, &{}) != 1) dtlv_rti_fatal(rt);",
             map_addr, map_tydesc, key_addr, key_tydesc, value_addr, value_tydesc).X();
         Ok(())
     }

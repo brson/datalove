@@ -317,7 +317,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         // Call runtime function: (rt, a_in, a_tydesc, b_in, b_tydesc, result_out, result_tydesc) -> status
         let func_ref = self.module.declare_func_in_func(func_id, builder.func);
-        builder.ins().call(func_ref, &[
+        let call = builder.ins().call(func_ref, &[
             rt_handle,
             lhs_ptr,
             int_tydesc_ptr,
@@ -326,6 +326,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             result_ptr,
             int_tydesc_ptr,
         ]);
+        // The result may be too large to hold.
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
 
         // Store pointer to result.
         self.values.insert(dest, result_ptr);
@@ -856,7 +859,8 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
     }
 
     /// Call one of the runtime's `int` updates on a place, with `extra`
-    /// arguments after the operands.
+    /// arguments after the operands, stopping the program if one that can fail
+    /// does: a sum or product too large to hold.
     fn call_int_assign(
         &mut self,
         builder: &mut FunctionBuilder,
@@ -876,7 +880,10 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let func_ref = self.module.declare_func_in_func(func_id, builder.func);
         let mut args = vec![rt_handle, place_ptr, int_tydesc_ptr, rhs_ptr, int_tydesc_ptr];
         args.extend_from_slice(extra);
-        builder.ins().call(func_ref, &args);
+        let call = builder.ins().call(func_ref, &args);
+        if let Some(&status) = builder.inst_results(call).first() {
+            self.stop_unless_ok(builder, status)?;
+        }
         Ok(())
     }
 

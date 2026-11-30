@@ -1,49 +1,93 @@
-//! A native that fails ends the program on every engine.
+//! A native that fails ends the program on every engine, saying why if it
+//! said.
 //!
-//! `local/calc`'s `refuse` returns `RtStatus::Error`. Before a native's status
-//! was read, every engine went on and read a result it never wrote. Now the
-//! interpreters report the failure as an error, the JIT's code abandons back
-//! to the interpreter to do the same, and AOT code ends the process with the
-//! message (`dtlv_rti_fatal`).
+//! Two programs fail. `local/calc`'s `refuse` returns `RtStatus::Error` and
+//! gives no reason. The std rider's `list.reserve`, asked for more room than
+//! an index counts on a list already holding one, passes on the failure of
+//! the runtime call it makes, which says why (`RtLocal::fail`).
 //!
-//! The fixture is the workspace's, so `workspace_tests` holds its output on
-//! the default engine; this runs the rest.
+//! Before a native's status was read, every engine went on and read a result
+//! it never wrote. Now the interpreters report the failure as an error, the
+//! JIT's code abandons back to the interpreter to do the same, and AOT code
+//! ends the process with the message (`dtlv_rti_fatal`).
+//!
+//! The first fixture is the workspace's, so `workspace_tests` holds its output
+//! on the default engine too.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// What every engine prints, in order: the call before the failure, then the
-/// failure. AOT's is wrapped in what `--run` says of the exit status.
-const PRINTED: &str = "42\nError: a native function failed, giving no reason\n";
-
-/// What the call after the failure would print.
-const AFTER: &str = "45";
-
-fn fixture() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/workspace/09_local_rider_fails.dfs")
+/// A program that fails, and what every engine prints of it, in order: the
+/// call before the failure, then the failure, and never what the call after
+/// it would print. AOT's output is wrapped in what `--run` says of the exit
+/// status.
+struct Failing {
+    script: PathBuf,
+    printed: &'static str,
+    after: &'static str,
 }
 
-/// Run the binary with `args` before the fixture and `env` set, and check it
-/// failed, printing `PRINTED` and nothing from after the failure.
-fn check(what: &str, args: &[&str], env: &[(&str, &str)]) {
+/// `local/calc`'s `refuse`, which gives no reason.
+fn refuses() -> Failing {
+    Failing {
+        script: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/workspace/09_local_rider_fails.dfs"),
+        printed: "42\nError: a native function failed, giving no reason\n",
+        after: "45",
+    }
+}
+
+/// `list.reserve` past what an index counts, which the runtime says.
+fn reserves(dir: &Path) -> Failing {
+    let script = dir.join("reserves.dfs");
+    std::fs::write(&script, "\
+require module sys/std/list
+fun grow(n: index): index
+  var l: [u8] = [1]
+  call list.reserve(mut l, n)
+  ret list.len(ref l)
+end fun
+debuglog grow(: index / 1)
+debuglog grow(: index / 4294967295)
+debuglog grow(: index / 2)
+").expect("the script is written");
+    Failing {
+        script,
+        printed: "1\nError: a list can hold no more elements than an index can count\n",
+        after: "\n1\n",
+    }
+}
+
+/// Run the binary with `args` before the program and `env` set, from the
+/// repository so that `sys/std` is found, and check it failed as it should.
+fn check(what: &str, failing: &Failing, args: &[&str], env: &[(&str, &str)]) {
     let output = Command::new(env!("CARGO_BIN_EXE_datalove"))
         .args(args)
-        .arg(fixture())
+        .arg(&failing.script)
         .envs(env.iter().copied())
+        .current_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .output()
         .expect("the binary runs");
     let printed = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     assert!(!output.status.success(), "{what}: succeeded:\n{printed}");
-    assert!(printed.contains(PRINTED), "{what}: printed\n{printed}");
-    assert!(!printed.contains(AFTER), "{what}: went on after the failure:\n{printed}");
+    assert!(printed.contains(failing.printed), "{what}: printed\n{printed}");
+    assert!(!printed.contains(failing.after), "{what}: went on after the failure:\n{printed}");
+}
+
+/// Both programs, on the engines `run` runs them on.
+fn each(run: impl Fn(&str, &Failing)) {
+    let dir = rmx::tempfile::tempdir().expect("a temporary directory");
+    run("refuse", &refuses());
+    run("reserve", &reserves(dir.path()));
 }
 
 #[test]
 fn a_failed_native_ends_the_program_on_each_interpreter() {
-    check("the IR walker", &["script"], &[("DATALOVE_INTERP", "ir")]);
-    if datalove_exampletest::engine_enabled("bytecode") {
-        check("the bytecode", &["script"], &[("DATALOVE_INTERP", "bc")]);
-    }
+    each(|name, failing| {
+        check(&format!("{name}, the IR walker"), failing, &["script"], &[("DATALOVE_INTERP", "ir")]);
+        if datalove_exampletest::engine_enabled("bytecode") {
+            check(&format!("{name}, the bytecode"), failing, &["script"], &[("DATALOVE_INTERP", "bc")]);
+        }
+    });
 }
 
 #[test]
@@ -51,18 +95,22 @@ fn a_failed_native_ends_the_program_under_the_jit() {
     if !datalove_exampletest::engine_enabled("jit") {
         return;
     }
-    check("the JIT", &["script", "--jit", "--jit-threshold", "0"], &[]);
+    each(|name, failing| {
+        check(&format!("{name}, the JIT"), failing, &["script", "--jit", "--jit-threshold", "0"], &[]);
+    });
 }
 
 #[test]
 fn a_failed_native_ends_an_aot_program() {
     let dir = rmx::tempfile::tempdir().expect("a temporary directory");
-    let exe = dir.path().join("refuses");
+    let exe = dir.path().join("fails");
     let exe = exe.to_str().expect("a UTF-8 path");
-    if datalove_exampletest::engine_enabled("aot") {
-        check("cranelift AOT", &["aot-compile", "--run", "-o", exe], &[]);
-    }
-    if datalove_exampletest::engine_enabled("c") {
-        check("C AOT", &["aot-compile", "--run", "--c", "-o", exe], &[]);
-    }
+    each(|name, failing| {
+        if datalove_exampletest::engine_enabled("aot") {
+            check(&format!("{name}, cranelift AOT"), failing, &["aot-compile", "--run", "-o", exe], &[]);
+        }
+        if datalove_exampletest::engine_enabled("c") {
+            check(&format!("{name}, C AOT"), failing, &["aot-compile", "--run", "--c", "-o", exe], &[]);
+        }
+    });
 }

@@ -8,7 +8,7 @@ use datalove_datafun_ir::{BinOp, IrType, UnaryOp};
 use datalove_rtdt as rtdt;
 
 use crate::value::{Destination, Value};
-use crate::IrInterpreter;
+use crate::{InterpError, IrInterpreter};
 
 /// Trait for checked integer operations (overflow detection).
 pub(crate) trait CheckedIntOps: Sized + Default {
@@ -323,13 +323,15 @@ impl IrInterpreter {
         }
     }
 
+    ///
+    /// Fails only for an `int` result too large to hold.
     pub(crate) fn execute_binop(
         &mut self,
         op: BinOp,
         lhs: &Value,
         rhs: &Value,
         dest: Destination,
-    ) {
+    ) -> Result<(), InterpError> {
         unsafe {
             let lhs_tag = (*lhs.tydesc).type_tag;
             let dest_tag = (*dest.tydesc).type_tag;
@@ -337,8 +339,7 @@ impl IrInterpreter {
             // Widening arithmetic: fixed-width int operands -> Int result.
             // This is triggered when dest is Int but operands are fixed-width ints.
             if dest_tag == rtdt::TyTag::Int && Self::is_fixed_width_int(lhs_tag) {
-                self.execute_binop_widening(op, lhs, rhs, dest);
-                return;
+                return self.execute_binop_widening(op, lhs, rhs, dest);
             }
 
             // Dispatch on operand type.
@@ -353,7 +354,7 @@ impl IrInterpreter {
                 rtdt::TyTag::U64 => Self::execute_binop_u64(op, lhs, rhs, dest),
                 rtdt::TyTag::Index => Self::execute_binop_usize(op, lhs, rhs, dest),
                 rtdt::TyTag::Offset => Self::execute_binop_isize(op, lhs, rhs, dest),
-                rtdt::TyTag::Int => self.execute_binop_bigint(op, lhs, rhs, dest),
+                rtdt::TyTag::Int => return self.execute_binop_bigint(op, lhs, rhs, dest),
                 rtdt::TyTag::F32 => Self::execute_binop_f32(op, lhs, rhs, dest),
                 rtdt::TyTag::F64 => Self::execute_binop_f64(op, lhs, rhs, dest),
                 rtdt::TyTag::Bool => Self::execute_binop_bool(op, lhs, rhs, dest),
@@ -368,6 +369,7 @@ impl IrInterpreter {
                 _ => unreachable!("unsupported binop {:?} for type {:?}", op, lhs_tag),
             }
         }
+        Ok(())
     }
 
     /// Widening arithmetic: fixed-width int operands -> Int result.
@@ -377,8 +379,7 @@ impl IrInterpreter {
         lhs: &Value,
         rhs: &Value,
         dest: Destination,
-    ) {
-        use datalove_rt::c::RtStatus;
+    ) -> Result<(), InterpError> {
 
         unsafe {
             // Allocate temporary Ints on the stack for widened operands.
@@ -414,11 +415,7 @@ impl IrInterpreter {
             self.destroy_temp_int(&lhs_int);
             self.destroy_temp_int(&rhs_int);
 
-            if status != RtStatus::Ok {
-                // An int is too large to hold. A panic until arithmetic can
-                // return an error; see `InterpError::from_status`.
-                panic!("{}", datalove_rt::c::take_failure(rt_handle));
-            }
+            InterpError::from_status(rt_handle, status)
         }
     }
 
@@ -429,8 +426,7 @@ impl IrInterpreter {
         lhs: &Value,
         rhs: &Value,
         dest: Destination,
-    ) {
-        use datalove_rt::c::RtStatus;
+    ) -> Result<(), InterpError> {
 
         unsafe {
             let rt_handle = self.runtime.handle();
@@ -464,17 +460,12 @@ impl IrInterpreter {
                         _ => unreachable!(),
                     };
                     *(dest.ptr as *mut bool) = result;
-                    return;
+                    return Ok(());
                 }
                 // Type checker ensures only arithmetic and comparisons reach here.
                 _ => unreachable!("unsupported Int binop {:?}", op),
             };
-
-            if status != RtStatus::Ok {
-                // An int is too large to hold. A panic until arithmetic can
-                // return an error; see `InterpError::from_status`.
-                panic!("{}", datalove_rt::c::take_failure(rt_handle));
-            }
+            InterpError::from_status(rt_handle, status)
         }
     }
 
@@ -755,13 +746,12 @@ impl IrInterpreter {
     /// An `int` is updated by the runtime in its own buffer. A float operator,
     /// and a fixed-width integer's wrapping or saturating one, reads both
     /// operands before writing, so the place is its own destination.
-    pub(crate) fn execute_op_assign(&mut self, op: BinOp, place: &Value, rhs: &Value) {
-        use datalove_rt::c::RtStatus;
-
+    ///
+    /// Fails only for an `int` too large to hold.
+    pub(crate) fn execute_op_assign(&mut self, op: BinOp, place: &Value, rhs: &Value) -> Result<(), InterpError> {
         unsafe {
             if (*place.tydesc).type_tag != rtdt::TyTag::Int {
-                self.execute_binop(op, place, rhs, Destination { ptr: place.ptr, tydesc: place.tydesc });
-                return;
+                return self.execute_binop(op, place, rhs, Destination { ptr: place.ptr, tydesc: place.tydesc });
             }
             let rt_handle = self.runtime.handle();
             let status = match op {
@@ -776,11 +766,7 @@ impl IrInterpreter {
                 ),
                 _ => unreachable!("{:?} on an int place, which typecheck refuses", op),
             };
-            if status != RtStatus::Ok {
-                // An int is too large to hold. A panic until arithmetic can
-                // return an error; see `InterpError::from_status`.
-                panic!("{}", datalove_rt::c::take_failure(rt_handle));
-            }
+            InterpError::from_status(rt_handle, status)
         }
     }
 

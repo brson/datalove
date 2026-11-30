@@ -456,7 +456,7 @@ impl IrInterpreter {
                     | Op::Widen { .. } | Op::BinOpRt { .. } | Op::OpAssignRt { .. } | Op::MapGetRt { .. }
                     | Op::WrapSomeRt { .. } | Op::WrapNoneRt { .. } | Op::WrapOkRt { .. } | Op::WrapErrRt { .. }
                     | Op::UnwrapOptionRt { .. } | Op::UnwrapResultRt { .. } | Op::ErrorFromRt { .. } => {
-                        self.run_routine_op(*ops.add(pc), bc, &mut regs.frame, base)
+                        tri!(self.run_routine_op(*ops.add(pc), bc, &mut regs.frame, base))
                     }
                     Op::CkAssign { ty, kind, place, b, ovf } => wr(base, ovf, ck_assign(base, ty, kind, place, b)),
                     Op::CkAssignU32I { kind, place, imm, ovf } => {
@@ -705,8 +705,10 @@ impl IrInterpreter {
     /// Out of the loop, since the routines do the work and the arms for
     /// them made the loop's own code worse: primes, which runs none of
     /// them, was 7% slower with them inline.
+    ///
+    /// Fails only for arithmetic with an `int` too large to hold.
     #[inline(never)]
-    unsafe fn run_routine_op(&mut self, op: Op, bc: &BcFunction, frame: &mut Frame, base: *mut u8) {
+    unsafe fn run_routine_op(&mut self, op: Op, bc: &BcFunction, frame: &mut Frame, base: *mut u8) -> Result<(), InterpError> {
         unsafe {
             match op {
                 Op::ConstString { dst, at, len, desc } => {
@@ -744,12 +746,12 @@ impl IrInterpreter {
                 Op::BinOpRt { op, at } => {
                     let [d, a, b] = bc.rt[at as usize];
                     let (lhs, rhs) = (rt_value(frame, base, a), rt_value(frame, base, b));
-                    self.execute_binop(op, &lhs, &rhs, rt_dest(frame, base, d));
+                    self.execute_binop(op, &lhs, &rhs, rt_dest(frame, base, d))?;
                 }
                 Op::OpAssignRt { op, at } => {
                     let [p, r, _] = bc.rt[at as usize];
                     let (place, rhs) = (rt_value(frame, base, p), rt_value(frame, base, r));
-                    self.execute_op_assign(op, &place, &rhs);
+                    self.execute_op_assign(op, &place, &rhs)?;
                 }
                 Op::WrapSomeRt { at } => {
                     let [d, s, _] = bc.rt[at as usize];
@@ -785,5 +787,6 @@ impl IrInterpreter {
                 op => unreachable!("{:?} is not a routine op", op),
             }
         }
+        Ok(())
     }
 }
