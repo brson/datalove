@@ -14,6 +14,7 @@ const TARGETS: &[(&str, Target)] = &[
     ("compile", datalove_fuzz::compile),
     ("worldgen", datalove_fuzz::worldgen),
     ("engines", datalove_fuzz::engines),
+    ("reactive", datalove_fuzz::reactive),
 ];
 
 #[test]

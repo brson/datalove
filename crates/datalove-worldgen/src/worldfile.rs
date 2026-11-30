@@ -28,7 +28,7 @@ pub fn gen_worldfile_seeded(seed: u64, config: WorldGenConfig) -> String {
 pub fn gen_worldfile_with(rng: SeededRng, config: WorldGenConfig) -> String {
     let one_fragment = config.one_fragment;
     let db = Database::default();
-    worldfile_of(gen_session_with(&db, rng, config), one_fragment)
+    worldfile_of(gen_session_in(&db, rng, config), one_fragment)
 }
 
 /// A session written out as a worldfile.
@@ -87,10 +87,18 @@ fn gen_session_tracked<'db>(
     seed: u64,
     config: WorldGenConfig,
 ) -> GenSession {
-    gen_session_with(db, SeededRng::new(seed), config)
+    gen_session_in(db, SeededRng::new(seed), config)
 }
 
-fn gen_session_with(db: &dyn salsa::Database, mut rng: SeededRng, config: WorldGenConfig) -> GenSession {
+/// The session [`gen_session_seeded`] makes, with `rng`'s draws rather than
+/// a seed's; for a fuzzer, which makes them from its input, as for
+/// [`gen_worldfile_with`]. Untracked, as that is.
+pub fn gen_session_with(rng: SeededRng, config: WorldGenConfig) -> GenSession {
+    let db = Database::default();
+    gen_session_in(&db, rng, config)
+}
+
+fn gen_session_in(db: &dyn salsa::Database, mut rng: SeededRng, config: WorldGenConfig) -> GenSession {
     let (infos, modules) = gen_modules(db, &mut rng, &config);
     let script = gen_script_items(db, &mut rng, &config, &infos);
     let library = library_sections(&modules, &script.data).join("\n\n");

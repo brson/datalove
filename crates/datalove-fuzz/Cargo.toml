@@ -34,6 +34,11 @@ datalove-datafun-cranelift-jit.workspace = true
 datalove-datafun-cranelift-aot.workspace = true
 datalove-datafun-c-aot.workspace = true
 datalove-exampletest.path = "../datalove-exampletest"
+# For the reactive target, which includes datalove-tests'
+# tests/generative_reactive_tests.rs; these are what it uses besides.
+datalove-script-steps.workspace = true
+datalove-script-engine.workspace = true
+datalove-repl.workspace = true
 rmx.workspace = true
 serde = { version = "1", features = ["derive"] }
 ron = "0.8"
@@ -75,6 +80,14 @@ required-features = ["libfuzzer"]
 [[bin]]
 name = "engines"
 path = "fuzz_targets/engines.rs"
+test = false
+doc = false
+bench = false
+required-features = ["libfuzzer"]
+
+[[bin]]
+name = "reactive"
+path = "fuzz_targets/reactive.rs"
 test = false
 doc = false
 bench = false

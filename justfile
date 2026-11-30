@@ -268,8 +268,8 @@ verify-kani:
     cargo kani -p datalove-datalit-bin
     cargo kani -p datalove-rtdt --features index-64 --harness table_columns_follow_one_another
 
-# Fuzz one target of crates/datalove-fuzz -- parse, compile, worldgen or
-# engines -- with libFuzzer through cargo fuzz, for SECS seconds; see
+# Fuzz one target of crates/datalove-fuzz -- parse, compile, worldgen,
+# engines or reactive -- with libFuzzer through cargo fuzz, for SECS seconds; see
 # botdocs/fuzzing.md. The corpus grows in crates/datalove-fuzz/corpus/TARGET
 # from one run to the next. parse and compile start from every .dfs in the
 # repository, and engines from worldgen's corpus, whose inputs are the same
@@ -284,7 +284,7 @@ fuzz TARGET SECS="600" *ARGS:
     mkdir -p "$dir/corpus/{{TARGET}}"
     seeds=()
     case "{{TARGET}}" in
-    worldgen) ;;
+    worldgen|reactive) ;;
     engines)
         mkdir -p "$dir/corpus/worldgen"
         seeds=("$dir/corpus/worldgen") ;;
@@ -304,7 +304,7 @@ fuzz TARGET SECS="600" *ARGS:
     # targets does not rebuild everything.
     len=()
     build=()
-    case "{{TARGET}}" in worldgen|engines)
+    case "{{TARGET}}" in worldgen|engines|reactive)
         len=(-max_len=2048 -len_control=0)
         build=(--no-trace-compares --target-dir target/fuzz-nocmp) ;;
     esac
@@ -325,6 +325,14 @@ fuzz-shrink INPUT:
     echo "the input's world: $world"
     WORLDGEN_ENGINES_SHRINK="$world" DATALOVE_LEAK_CHECK={{LEAK_CHECK}} \
         cargo test -q -p datalove-datafun --test worldgen_engine_tests
+
+# Shrink the session a failing reactive input makes, as
+# generative_reactive_tests shrinks a failing seed's: changes, then units,
+# then lines dropped while it fails the same way. Writes it out as a
+# reactive session and prints how to run it. Fails while the session does.
+fuzz-shrink-reactive INPUT:
+    GENERATIVE_REACTIVE_INPUT="$(realpath "{{INPUT}}")" DATALOVE_LEAK_CHECK={{LEAK_CHECK}} \
+        cargo test -q -p datalove-tests --test generative_reactive_tests
 
 # Install the `datalove` binary from this working copy.
 install:

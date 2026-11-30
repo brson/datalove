@@ -39,6 +39,7 @@ engine is built in.
 | `compile` | a script, through parsing, resolution, typing, ownership and lowering | no panic; a failure has diagnostics; a success has IR |
 | `worldgen` | worldgen's choices | every unit of the generated world compiles |
 | `engines` | worldgen's choices | the same, and every in-process engine observes what the IR walker did |
+| `reactive` | a script session's units and the changes made to them | after every change, the session is what a fresh run of its code leaves |
 
 `parse` and `compile` mutate text, so most of their inputs are rejected
 early, by the parser. Seeding them with every tracked `.dfs` file helps them
@@ -56,6 +57,28 @@ analyses, so `engines` is much slower than `worldgen`. The recipe starts it
 from `worldgen`'s corpus, which has inputs of the same kind and is cheaper
 to grow.
 
+`reactive` is the fuzzed form of `generative_reactive_tests`. It includes
+that test with `#[path]`, as `engines` includes its harness, and its
+`case_of_bytes` makes the case from the input:
+
+- The first byte's low bit picks a dense session or a generated one.
+- For a generated session, the next 256 bytes are what the changes draw.
+  The rest is what worldgen makes the session from (`gen_session_with`).
+- For a dense session, the bytes after the first are all its draws.
+
+The session's bytes come last because session generation draws without
+bound. Past the end of its bytes it draws from their hash, and a session
+that draws more does not move the changes. The oracle is the test's
+`check_bytes`: every step must agree with a fresh run, nothing may panic
+or crash, and every unit of a generated session must compile as entered.
+The session runs through the chaos JIT, as the test runs it.
+
+The target makes about 3 executions a second. A dense session's
+deliberate stack overflow, the `downN` unit, takes about 600 MB of
+interpreter frames before the runtime error. That memory is freed when
+the case ends, but it is what libFuzzer's `rss:` reports, since that
+figure is the peak.
+
 ## Running them
 
 ```
@@ -63,6 +86,7 @@ cargo install cargo-fuzz
 just fuzz parse            # 600 seconds
 just fuzz compile 3600
 just fuzz worldgen 600 -jobs=4
+just fuzz reactive 3600 -fork=3 -ignore_crashes=1
 ```
 
 The recipe calls `cargo +nightly fuzz run --fuzz-dir crates/datalove-fuzz
@@ -154,6 +178,20 @@ call sf0(i64.abs_diff(: i64 / 53, -!(: i64 / 119)), %{})
 ```
 
 (Section headers are left out here.)
+
+A failing `reactive` input is shrunk by the reactive test's own shrinker,
+which drops changes, then units, then lines:
+
+```
+just fuzz-shrink-reactive crates/datalove-fuzz/artifacts/reactive/crash-<hash>
+```
+
+That sets `GENERATIVE_REACTIVE_INPUT`, for which the test makes the case
+of the input's bytes, checks it, shrinks it if it fails, and writes it out
+as a session file that `GENERATIVE_REACTIVE_WORLD` runs. The pipeline was
+tried on a planted fault, which skipped rerunning the last of the units
+an edit rederived. A corpus input failed from its fourth step on, and
+shrank in 31 seconds to two units and a move.
 
 ## Regressions
 
@@ -276,9 +314,6 @@ do not depend on libFuzzer, so they can move:
 
 - Run `engines` for hours, with `-jobs`, after `cargo fuzz cmin` has
   minimized the corpus. The leak that limited long runs is fixed.
-- A reactive-sessions target. It would drive `generative_reactive_tests`'
-  edits, deletes, reorders and module edits from the input, and check
-  every step against a fresh run.
 - Stable choices from bytes. Each `random_range` now takes a 4-byte draw,
   with rejection sampling, so one mutated byte can move every choice after
   it. Drawing small choices from a byte each, as Hypothesis does, would

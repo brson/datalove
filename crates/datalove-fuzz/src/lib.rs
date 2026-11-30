@@ -18,6 +18,10 @@
 //! - [`engines`]: the same worlds, run on every in-process engine, each
 //!   held to the IR walker, as `just test-worldgen-engines` holds seeded
 //!   ones. Finds miscompiles, at a tenth of `worldgen`'s speed.
+//! - [`reactive`]: the input as a script session's units and the changes
+//!   made to them -- edits, deletes, reorders, inserts, module and data
+//!   edits -- each step held to a fresh run of the session's code, as
+//!   `generative_reactive_tests` holds seeded ones.
 
 use std::sync::Arc;
 
@@ -35,6 +39,13 @@ use datalove_worldgen::{WorldGenConfig, gen_worldfile_with};
 #[path = "../../datalove-datafun/tests/engines/mod.rs"]
 #[allow(dead_code)]
 mod harness;
+
+/// datalove-tests' generative reactive test, whose `case_of_bytes` and
+/// `check_bytes` make and judge the `reactive` target's sessions, so that
+/// the test checks and shrinks an input as the target ran it.
+#[path = "../../datalove-tests/tests/generative_reactive_tests.rs"]
+#[allow(dead_code)]
+mod reactive_harness;
 
 /// The input as text, the invalid UTF-8 in it replaced, since source is text
 /// and an input of mostly invalid UTF-8 would otherwise be wasted.
@@ -116,4 +127,12 @@ pub fn engines(data: &[u8]) {
     let world = world_of(data);
     harness::check_with(&world, true)
         .unwrap_or_else(|e| panic!("a generated world failed on the engines: {e}\n\n{world}"));
+}
+
+/// Make a script session and changes to it of the input, and hold each step
+/// to a fresh run; see `generative_reactive_tests`'s `case_of_bytes`.
+pub fn reactive(data: &[u8]) {
+    if let Some(failure) = reactive_harness::failure_of_bytes(data) {
+        panic!("a fuzzed session failed: {failure}");
+    }
 }

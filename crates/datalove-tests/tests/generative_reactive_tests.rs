@@ -75,6 +75,10 @@
 //!   [`DEFAULT_COUNT`]. `just test-generative-reactive` runs more.
 //! - `GENERATIVE_REACTIVE_WORLD`: a written session to run, rather than any
 //!   seed, as a failing seed prints.
+//! - `GENERATIVE_REACTIVE_INPUT`: an input of the `reactive` fuzz target in
+//!   `datalove-fuzz` to check, rather than any seed: the case its bytes make,
+//!   by [`case_of_bytes`], shrunk if it fails and written out as a failing
+//!   seed's is. See `just fuzz-shrink-reactive`.
 //! - `GENERATIVE_REACTIVE_NO_SHRINK`: write failing seeds out unshrunk, for
 //!   counting the seeds a planted fault fails, where shrinking each would
 //!   take minutes.
@@ -296,6 +300,11 @@ impl Order {
 
 /// The session seed `seed` makes, and the changes it gets.
 fn generate(seed: u64) -> Case {
+    generate_from(gen_session_seeded(seed, session_config()), SeededRng::derive(seed, "changes"))
+}
+
+/// What worldgen makes a session with.
+fn session_config() -> WorldGenConfig {
     let mut config = WorldGenConfig::default();
     config.script_statements = (6, 14);
     config.binding_access_probability = 50;
@@ -309,8 +318,11 @@ fn generate(seed: u64) -> Case {
     // the standard library's modules, which decide what is compiled.
     config.qualified_calls = true;
     config.std_modules = (1, 3);
-    let session = gen_session_seeded(seed, config);
-    let mut rng = SeededRng::derive(seed, "changes");
+    config
+}
+
+/// `session` and the changes `rng` draws for it.
+fn generate_from(session: datalove_worldgen::GenSession, mut rng: SeededRng) -> Case {
 
     let entries: Vec<Entry> = session.units.iter().enumerate()
         .map(|(index, unit)| Entry { unit: (index + 1).S(), source: unit.source.C(), expression: unit.expression })
@@ -412,7 +424,7 @@ fn generate(seed: u64) -> Case {
         };
         changes.push(change);
     }
-    assert!(Order::admits(&changes), "seed {seed} makes changes that cannot be made");
+    assert!(Order::admits(&changes), "the changes drawn cannot be made");
     Case { library: session.library, changes, aimed }
 }
 
@@ -556,7 +568,11 @@ impl DenseNames {
 /// a unit may name what no unit binds yet, and a change may make a unit fail
 /// or fix it, so those arrangements are common.
 fn dense(seed: u64) -> Case {
-    let mut rng = SeededRng::derive(seed, "dense");
+    dense_from(SeededRng::derive(seed, "dense"))
+}
+
+/// A dense session and its changes, as `rng` draws them.
+fn dense_from(mut rng: SeededRng) -> Case {
     let mut names = DenseNames::default();
     // Most sessions start by binding the names, which the rest then use.
     let mut sources: Vec<(String, bool)> = Vec::new();
@@ -628,8 +644,58 @@ fn dense(seed: u64) -> Case {
         };
         changes.push(change);
     }
-    assert!(Order::admits(&changes), "seed {seed} makes dense changes that cannot be made");
+    assert!(Order::admits(&changes), "the dense changes drawn cannot be made");
     Case { library: DENSE_LIBRARY.S(), changes, aimed: [0; 7] }
+}
+
+/// How many bytes of a fuzzer's input, after its first, are the changes'
+/// draws; see [`case_of_bytes`].
+const CHANGE_BYTES: usize = 256;
+
+/// The case a fuzzer's input makes, with its bytes as the generators' draws.
+///
+/// The first byte's low bit picks a dense session or a generated one; the
+/// next [`CHANGE_BYTES`] are what the changes draw, for a generated one; and
+/// the rest is what the session is generated from, or for a dense one what
+/// it and its changes are. The session is last since it draws without
+/// bound, and past the end of its bytes draws from their hash; the changes
+/// come first so that a session drawing more does not move them.
+fn case_of_bytes(data: &[u8]) -> Case {
+    let Some((&mode, rest)) = data.split_first() else {
+        return dense_from(SeededRng::from_bytes(&[]));
+    };
+    if mode & 1 == 1 {
+        return dense_from(SeededRng::from_bytes(rest));
+    }
+    let (changes, session) = rest.split_at(rest.len().min(CHANGE_BYTES));
+    let session = datalove_worldgen::gen_session_with(SeededRng::from_bytes(session), session_config());
+    generate_from(session, SeededRng::from_bytes(changes))
+}
+
+/// How the case a fuzzer's input makes fails, if it does, with the case
+/// and its verdict: as a seed's case fails, by disagreeing with a fresh run,
+/// panicking or crashing, or, for a generated session, by a unit that does
+/// not compile as entered.
+fn check_bytes(data: &[u8]) -> (Case, Verdict, Option<String>) {
+    let dense = data.first().is_none_or(|mode| mode & 1 == 1);
+    let case = case_of_bytes(data);
+    let verdict = check(&case, SEED_TIMEOUT);
+    let failure = match &verdict {
+        Verdict::Agrees(tally) if !dense && !tally.failed_on_entry.is_empty() => Some(fmt!(
+            "units {} of {} do not compile as generated, which is a worldgen bug",
+            tally.failed_on_entry.join(", "), tally.entered,
+        )),
+        Verdict::Agrees(_) => None,
+        other => Some(other.describe()),
+    };
+    (case, verdict, failure)
+}
+
+/// How the case a fuzzer's input makes fails, if it does, and the case
+/// written out: for the `reactive` fuzz target, which includes this file.
+pub(crate) fn failure_of_bytes(data: &[u8]) -> Option<String> {
+    let (case, _, failure) = check_bytes(data);
+    failure.map(|failure| fmt!("{failure}\n\n{}", write_changes(&case.library, &case.changes)))
 }
 
 /// A generated module's source edited: a number changed, as generated, a
@@ -1284,7 +1350,10 @@ fn corpus() -> Vec<(String, Case)> {
 /// Write a failing case where it can be run again, and say how; `label`
 /// says which, as `seed 12` or `seed 12 dense`.
 fn write_out(label: &str, case: &Case) -> PathBuf {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("generative-reactive");
+    // Set for a test, and not for the fuzz target that includes this file,
+    // which writes nothing out.
+    let tmp = option_env!("CARGO_TARGET_TMPDIR").expect("cases are written out by the test alone");
+    let dir = PathBuf::from(tmp).join("generative-reactive");
     std::fs::create_dir_all(&dir).X();
     let path = dir.join(fmt!("{}.world", label.replace(' ', "-")));
     std::fs::write(&path, write_changes(&case.library, &case.changes)).X();
@@ -1501,6 +1570,27 @@ fn main() {
             std::process::exit(1);
         }
         return;
+    }
+
+    if let Ok(path) = std::env::var("GENERATIVE_REACTIVE_INPUT") {
+        let data = std::fs::read(&path).unwrap_or_else(|error| panic!("cannot read {path}: {error}"));
+        let (case, verdict, failure) = check_bytes(&data);
+        let Some(failure) = failure else {
+            println!("{path}: {}", verdict.describe());
+            return;
+        };
+        println!("{path}: \x1b[31mFAIL\x1b[0m\n  {}", failure.replace('\n', "\n  "));
+        let shrink_it = std::env::var("GENERATIVE_REACTIVE_NO_SHRINK").is_err();
+        let case = match verdict {
+            Verdict::Agrees(_) | Verdict::Hangs => case,
+            _ if !shrink_it => case,
+            _ => shrink(case, &verdict),
+        };
+        let label = std::path::Path::new(&path).file_name().map_or("input".S(), |name| name.to_string_lossy().into_owned());
+        let mut report = String::new();
+        report_written(&mut report, &label, &case);
+        print!("{report}");
+        std::process::exit(1);
     }
 
     let mut broken = Vec::new();
