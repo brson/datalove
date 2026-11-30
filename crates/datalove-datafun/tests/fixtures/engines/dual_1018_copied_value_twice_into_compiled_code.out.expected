@@ -45,7 +45,7 @@ Analysis(
                     fn pair(p0, p1):
                       desc0 = param<0>
                       desc1 = param<1>
-                      desc2 = map<param<0>, param<1>>
+                      desc2 = map<param<0>, param<1>> of desc0, desc1
                     block0:
                         v0 = move p0
                         v1 = move p1
