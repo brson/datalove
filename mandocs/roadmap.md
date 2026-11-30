@@ -46,6 +46,7 @@ Focus on ergonomic scripting experience and the REPL.
 
 - ordered binary serialization
 - reactive algorithm documentation
+- runtime error handling
 
 
 ## On deck
