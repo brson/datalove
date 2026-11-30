@@ -14,6 +14,8 @@ use cranelift_codegen::isa::TargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_jit::{JITBuilder, JITModule};
+
+use crate::unwind::UnwindModule;
 use cranelift_module::{FuncId, Linkage, Module};
 use target_lexicon::Triple;
 
@@ -120,7 +122,7 @@ fn codegen_err(context: &str, err: CraneliftError) -> JitError {
 /// `CallDispatcher::code_memory` for why that is when no pointer into the
 /// memory is left.
 #[derive(Default)]
-pub struct CodeMemory(RefCell<Option<JITModule>>);
+pub struct CodeMemory(RefCell<Option<UnwindModule>>);
 
 impl Drop for CodeMemory {
     fn drop(&mut self) {
@@ -138,7 +140,7 @@ impl Drop for CodeMemory {
 pub struct JitCompiler {
     /// JIT module for in-memory code generation, handed to `memory` when the
     /// compiler is dropped.
-    jit_module: ManuallyDrop<JITModule>,
+    jit_module: ManuallyDrop<UnwindModule>,
     /// Where `jit_module` goes when the compiler is dropped.
     memory: Rc<CodeMemory>,
     /// Target ISA.
@@ -280,7 +282,7 @@ impl JitCompiler {
             lookup_symbols.lock().X().get(name).map(|p| p.0)
         }));
 
-        let mut jit_module = JITModule::new(jit_builder);
+        let mut jit_module = UnwindModule::new(JITModule::new(jit_builder));
 
         // Declare runtime imports.
         let call_conv = isa.default_call_conv();
@@ -774,7 +776,7 @@ fn stack_room(builder: &mut FunctionBuilder, ty: &IrType) -> cl_ir::Value {
 
 /// Check that every runtime function compiled code may import has an
 /// address registered for it in `runtime_addresses`.
-fn check_runtime_addresses(jit_module: &JITModule, runtime: &RuntimeImports) {
+fn check_runtime_addresses(jit_module: &UnwindModule, runtime: &RuntimeImports) {
     let addresses = runtime_addresses();
     for func_id in runtime.all() {
         let name = jit_module.declarations().get_function_decl(func_id).linkage_name(func_id).into_owned();

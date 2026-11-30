@@ -151,10 +151,13 @@ What is left:
 - **AOT on another thread.** The limit is the thread's that called
   `dtlv_rti_init`. An AOT executable runs on that thread, but a runtime used
   from another thread would check against the wrong stack.
-- **Panics under compiled code abort.** `__jit_dispatch_call` is `extern "C"`.
-  An error comes back through the abandonment protocol, but a *panic* in the
-  interpreter under compiled code aborts the process, where without the JIT
-  the REPL's `catch_unwind` would have caught it.
+- **Panics under compiled code unwind only where System V unwinding is
+  used.** The JIT registers each function's `.eh_frame` with the system
+  unwinder itself (`unwind.rs` in `datalove-datafun-cranelift-jit`), since
+  cranelift-jit does not, and `__jit_dispatch_call` is `extern "C-unwind"`;
+  `jit_unwind_tests` checks it. Windows unwind information is not
+  registered, so there a panic under compiled code still aborts. The macOS
+  path, which registers each frame description apart, is untested.
 - **Unchecked native recursion:** the runtime's destroy, clone, compare and
   print recurse as deep as a value nests. Without recursive types that is
   bounded by the type.

@@ -22,6 +22,7 @@
 //! ```
 
 mod compiler;
+mod unwind;
 pub(crate) mod bridge;
 pub(crate) mod trampoline;
 pub mod optimizing;

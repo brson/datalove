@@ -106,16 +106,16 @@ pub unsafe fn call_jit(
 pub unsafe fn call_words(code_ptr: *const u8, args: &[usize]) {
     let arg_count = args.len();
 
-    type Fn1 = unsafe extern "C" fn(usize);
-    type Fn2 = unsafe extern "C" fn(usize, usize);
-    type Fn3 = unsafe extern "C" fn(usize, usize, usize);
-    type Fn4 = unsafe extern "C" fn(usize, usize, usize, usize);
-    type Fn5 = unsafe extern "C" fn(usize, usize, usize, usize, usize);
-    type Fn6 = unsafe extern "C" fn(usize, usize, usize, usize, usize, usize);
-    type Fn7 = unsafe extern "C" fn(usize, usize, usize, usize, usize, usize, usize);
-    type Fn8 = unsafe extern "C" fn(usize, usize, usize, usize, usize, usize, usize, usize);
-    type Fn9 = unsafe extern "C" fn(usize, usize, usize, usize, usize, usize, usize, usize, usize);
-    type Fn10 = unsafe extern "C" fn(usize, usize, usize, usize, usize, usize, usize, usize, usize, usize);
+    type Fn1 = unsafe extern "C-unwind" fn(usize);
+    type Fn2 = unsafe extern "C-unwind" fn(usize, usize);
+    type Fn3 = unsafe extern "C-unwind" fn(usize, usize, usize);
+    type Fn4 = unsafe extern "C-unwind" fn(usize, usize, usize, usize);
+    type Fn5 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize);
+    type Fn6 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize, usize);
+    type Fn7 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize, usize, usize);
+    type Fn8 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize, usize, usize, usize);
+    type Fn9 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize, usize, usize, usize, usize);
+    type Fn10 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize, usize, usize, usize, usize, usize);
 
     unsafe {
         match arg_count {

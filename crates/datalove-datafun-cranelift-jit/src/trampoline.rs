@@ -54,9 +54,19 @@ thread_local! {
     static DISPATCH_CONTEXT: RefCell<Option<NonNull<DispatchContext<'static>>>> = const { RefCell::new(None) };
 }
 
-/// The dispatch context a `set_dispatch_context` replaced, to be put back.
-#[must_use = "the context replaced has to be restored"]
+/// The dispatch context a `set_dispatch_context` replaced, put back when this
+/// is dropped.
+///
+/// By drop rather than by a call, so that a panic unwinding out of compiled
+/// code puts it back too, and leaves no pointer to a context that is gone.
+#[must_use = "the context replaced is put back when this is dropped"]
 pub struct PreviousContext(Option<NonNull<DispatchContext<'static>>>);
+
+impl Drop for PreviousContext {
+    fn drop(&mut self) {
+        DISPATCH_CONTEXT.with(|cell| *cell.borrow_mut() = self.0);
+    }
+}
 
 /// Set the dispatch context for JIT trampolines, until restored.
 ///
@@ -77,11 +87,10 @@ pub unsafe fn set_dispatch_context(ctx: &mut DispatchContext<'_>) -> PreviousCon
     PreviousContext(DISPATCH_CONTEXT.with(|cell| cell.borrow_mut().replace(ptr)))
 }
 
-/// Put back the dispatch context a `set_dispatch_context` replaced.
+/// Put back the dispatch context a `set_dispatch_context` replaced, now
+/// rather than when `previous` goes out of scope.
 pub fn restore_dispatch_context(previous: PreviousContext) {
-    DISPATCH_CONTEXT.with(|cell| {
-        *cell.borrow_mut() = previous.0;
-    });
+    drop(previous);
 }
 
 /// Abandon the compiled calls under way, for `error`.
@@ -196,7 +205,7 @@ impl EncodedFuncKey {
 ///
 /// All results are written via ret_dest (sret convention). No register return.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __jit_dispatch_call(
+pub unsafe extern "C-unwind" fn __jit_dispatch_call(
     rt_handle: LocalRtHandle,
     encoded_key: u64,
     ret_dest: *mut u8,
