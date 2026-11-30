@@ -840,10 +840,11 @@ restores; its row is not comparable with theirs.
 | `may_block` takes the provider from both graphs | 0 | 0 | 0 | 1 | none |
 | a bare name's slot is not read | 0 | 0 | 0 | 2 | none |
 | a revival is sure though its unit may return early | 0 | 0 | 0 | 1 | none |
-| still taken though the provider moved | 1 | 0 | 1 | 1 | none |
+| still taken though the provider moved | 0 | 0 | 0 | 1 | none |
 | no unit may have been blocked before the edit | 0 | 0 | 0 | 1 | none |
 | a later write looked for in the units as they stand | 0 | 0 | 0 | 1 | none |
 | a departed binding's take stands in front of it | 0 | 0 | 0 | 1 | none |
+| a take of a binding an edit removed is still a take | 0 | 0 | 0 | 1 | none |
 
 The last row came from fuzzing the generated sessions
 (see [fuzzing.md](fuzzing.md)): a delete's seeds stopped at a unit between

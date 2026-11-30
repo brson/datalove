@@ -310,12 +310,13 @@ sessions. They are two bugs:
   though, so the `set` finds another binding now. It is fixed in
   `departure`, and kept as the session
   `delete-a-shadow-a-take-stood-in-front-of`.
-- **The compiler panics** with "`x` is named at position 5 and bound by no
-  unit before it that failed" (`script_compiler.rs`), after reorders,
-  an insert and an edit among units that rebind `x` and take it. It is not
-  fixed yet; the inputs are the three `crash-*` files other than
-  `crash-0fa5ed68…` under `crates/datalove-fuzz/artifacts/reactive`, which
-  is not tracked.
+- **The compiler panicked** with "`x` is named at position 5 and bound by no
+  unit before it that failed". A unit that took `y` was taken to still take
+  it when an edit removed the `y` it took, so a unit after it that failed to
+  typecheck for want of `y` was not reached, and its record kept names the
+  typechecker no longer provides. The still-taken rule now needs the binding
+  to exist. Kept as the session `take-of-a-binding-an-edit-removed-stays-reached`,
+  with fault F34.
 
 ## Choice of engine
 

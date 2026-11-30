@@ -1242,6 +1242,9 @@ impl<'db> ScriptCompiler<'db> {
         // that may be blocked, which then may not happen, or the unit did not
         // find the binding as the take left it before: a reorder put the take
         // before it, or after a unit that revived or wrote the binding since.
+        // Or the binding is gone, which the unit's typecheck fails on, and
+        // the take it found fails with it. The union graph still has the
+        // provider an edit took away, so provider_moved cannot tell.
         // Or the binding is another one, or provided another way, which the
         // unit compiles against differently: a `set` that failed against a
         // `let` compiles against a `var`, and revives it.
@@ -1259,7 +1262,8 @@ impl<'db> ScriptCompiler<'db> {
                             && held.takes[source].contains(name)
                             && self.unit_records[source].takes.contains(name)
                             && held.source(unit, name) == Some(source)
-                            && !provider_moved(unit, name);
+                            && !provider_moved(unit, name)
+                            && now_typechecked[..unit].iter().any(|names| names.contains(name));
                         rederived[source]
                             && !still_taken
                             && (!writes_without_reading(unit, name) || provider_moved(unit, name))

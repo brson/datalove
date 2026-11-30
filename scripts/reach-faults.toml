@@ -245,9 +245,11 @@ name = "still taken though the provider moved"
 file = "crates/datalove-datafun/src/driver/script_compiler.rs"
 find = """
                             && held.source(unit, name) == Some(source)
-                            && !provider_moved(unit, name);"""
+                            && !provider_moved(unit, name)
+"""
 replace = """
-                            && held.source(unit, name) == Some(source);"""
+                            && held.source(unit, name) == Some(source)
+"""
 
 [[fault]]
 id = "F29"
@@ -273,3 +275,12 @@ name = "a departed binding's take stands in front of it"
 file = "crates/datalove-datafun/src/driver/script_compiler.rs"
 find = "!between.iter().any(|between| provides(*between, name))"
 replace = "!between.iter().any(|between| sets(*between, name))"
+
+[[fault]]
+id = "F34"
+name = "a take of a binding an edit removed is still a take"
+file = "crates/datalove-datafun/src/driver/script_compiler.rs"
+find = """
+                            && now_typechecked[..unit].iter().any(|names| names.contains(name));"""
+replace = """
+                            && true;"""

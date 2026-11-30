@@ -1,0 +1,69 @@
+----------
+module local/dense/m
+----------
+
+fun g(): int
+  ret 7
+end fun
+
+----------
+scriptunit-fragment 1
+----------
+
+var x: int = 199
+
+----------
+scriptunit-fragment 2
+----------
+
+
+
+----------
+scriptunit-fragment 3
+----------
+
+var x: int = y@
+
+----------
+scriptunit-fragment 4
+----------
+
+
+
+----------
+scriptunit-expr 5
+----------
+
+x@
+
+----------
+scriptunit-move 4 before 1
+----------
+
+
+
+----------
+scriptunit-move 2 before 4
+----------
+
+
+
+----------
+scriptunit-insert 6 after 1
+----------
+
+var x: int = 43
+let t6: int = y
+
+----------
+scriptunit-edit 2
+----------
+
+var y: int = 0
+
+----------
+scriptunit-edit 2
+----------
+
+
+
