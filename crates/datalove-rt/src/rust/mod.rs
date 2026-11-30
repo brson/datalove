@@ -6,7 +6,7 @@ mod aligned_buffer;
 
 pub use aligned_buffer::{AlignedBuffer, DataScratch, POISON};
 
-use crate::c::{LocalRtHandle, RtStatus};
+use crate::c::LocalRtHandle;
 
 /// Whether a runtime made now leaves what it destroys poisoned, every byte
 /// [`POISON`], rather than empty: whether `DATALOVE_LEAK_CHECK` turns the
@@ -55,8 +55,7 @@ impl Drop for Runtime {
     fn drop(&mut self) {
         assert!(!self.handle.is_null());
         unsafe {
-            let status = crate::c::dtlv_rti_shutdown(self.handle);
-            debug_assert_eq!(status, RtStatus::Ok, "Runtime shutdown failed");
+            crate::c::dtlv_rti_shutdown(self.handle);
         }
         self.handle = std::ptr::null_mut();
     }

@@ -559,15 +559,12 @@ fn instantiate_string(
 
         // Create empty string using runtime helper.
         let rt_handle = rt as *mut _ as datalove_rt::c::LocalRtHandle;
-        let status = datalove_rt::c::dtlv_rti_string_create_local(
+        datalove_rt::c::dtlv_rti_string_create_local(
             rt_handle,
             rtdt::AnyOut::new(string_ptr as *mut u8),
             &*string_tydesc,
         );
 
-        if status != datalove_rt::c::RtStatus::Ok {
-            bail!("Failed to create string");
-        }
 
         // Push the string data if non-empty.
         if !value_str.is_empty() {
@@ -770,10 +767,7 @@ fn instantiate_table<'db>(
 
     // Create empty table.
     unsafe {
-        let status = datalove_rt::c::dtlv_rti_table_create_local(rt, rtdt::AnyOut::new(dest_ptr), &*table_tydesc);
-        if status != datalove_rt::c::RtStatus::Ok {
-            return Err(anyhow!("Failed to create table"));
-        }
+        datalove_rt::c::dtlv_rti_table_create_local(rt, rtdt::AnyOut::new(dest_ptr), &*table_tydesc);
     }
 
     if rows.is_empty() {
@@ -1165,7 +1159,7 @@ fn instantiate_map<'db>(
         datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, values_buffer_size, value_align, 1, values_buffer);
 
         // Build the B-tree using the runtime function (takes ownership of buffer contents).
-        let status = datalove_rt::c::dtlv_rti_btreemap_build_from_sorted_slices_local(
+        datalove_rt::c::dtlv_rti_btreemap_build_from_sorted_slices_local(
             rt,
             rtdt::AnyOut::new(map_ptr as *mut u8),
             &*key_tydesc,
@@ -1178,10 +1172,6 @@ fn instantiate_map<'db>(
         // Free the buffer memory (data has been moved to the tree).
         datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, keys_buffer_size, key_align, 1, sorted_keys);
         datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, values_buffer_size, value_align, 1, sorted_values);
-
-        if status != datalove_rt::c::RtStatus::Ok {
-            return Err(anyhow!("Failed to build map B-tree"));
-        }
     }
 
     Ok(map_ptr as *const u8)
@@ -1285,7 +1275,7 @@ fn instantiate_set<'db>(
         datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, buffer_size, element_align, 1, buffer);
 
         // Build the B-tree using the runtime function (takes ownership of buffer contents).
-        let status = datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
+        datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
             rt,
             rtdt::AnyOut::new(set_ptr as *mut u8),
             &*element_tydesc,
@@ -1295,10 +1285,6 @@ fn instantiate_set<'db>(
 
         // Free the buffer memory (elements have been moved to the tree).
         datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, buffer_size, element_align, 1, sorted_buffer);
-
-        if status != datalove_rt::c::RtStatus::Ok {
-            return Err(anyhow!("Failed to build set B-tree"));
-        }
     }
 
     Ok(set_ptr as *const u8)
@@ -2741,14 +2727,13 @@ mod tests {
             let tydesc = inst.tydesc.as_ref();
             let copy = datalove_rt::c::dtlv_rti_mem_alloc_local(guard.handle(), tydesc, 1);
             assert!(!copy.is_null());
-            let status = datalove_rt::c::dtlv_rti_clone_local(
+            datalove_rt::c::dtlv_rti_clone_local(
                 guard.handle(),
                 rtdt::AnyRef::new(inst.ptr),
                 tydesc,
                 rtdt::AnyOut::new(copy),
                 tydesc,
             );
-            assert_eq!(status, datalove_rt::c::RtStatus::Ok);
             let eq = datalove_rt::c::dtlv_rti_eq_local(
                 guard.handle(),
                 rtdt::AnyRef::new(inst.ptr),

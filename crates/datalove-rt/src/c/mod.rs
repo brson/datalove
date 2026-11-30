@@ -18,15 +18,22 @@
 //!
 //! ## Error Handling
 //!
-//! `RtStatus::Error` is a failure, never an answer: a correct caller with
-//! correct arguments does not see it. What a correct program can meet -- an
-//! index past the end, a missing key, a zero divisor -- is an answer, written
-//! to an out parameter: an option, as `list_get` writes, or a `bool`, as
-//! `list_set` writes whether its index was in bounds.
+//! Three kinds of thing go wrong, and each has its own way out:
 //!
-//! Argument pointers should never be null in correct generated code.
-//! In debug builds, null pointers will trigger a `debug_assert!` panic.
-//! Allocation failures panic.
+//! - **What a correct program meets as an answer** -- an index past the end,
+//!   a missing key, a zero divisor -- is written to an out parameter: an
+//!   option, as `list_get` writes, or a `bool`, as `list_set` writes whether
+//!   its index was in bounds.
+//! - **What a correct program can drive past a limit** -- a list, string,
+//!   set, map or table longer than an index counts, an int too large to hold
+//!   -- fails the call: it returns `RtStatus::Error`, having said why
+//!   (`RtLocal::fail`, as `dtlv_rti_fail` does for a native). Only the calls
+//!   that can do this return a status at all.
+//! - **What only a bug can cause** -- a null argument, a descriptor of the
+//!   wrong type, an op code nothing has -- panics. So does running out of
+//!   memory.
+//!
+//! In debug builds an argument is checked for alignment and overlap too.
 
 use datalove_rtdt as rtdt;
 mod impls;
@@ -160,24 +167,21 @@ pub extern "C-unwind" fn dtlv_rti_init() -> LocalRtHandle {
 /// it is simplest. Every value the runtime made is gone, those held by
 /// whoever called it included. The debug mode and buffered output are kept.
 #[unsafe(no_mangle)]
-pub unsafe extern "C-unwind" fn dtlv_rti_reset(rt: LocalRtHandle) -> RtStatus {
+pub unsafe extern "C-unwind" fn dtlv_rti_reset(rt: LocalRtHandle) {
     debug_assert!(!rt.is_null(), "rt is null");
     unsafe { rt_local::from_handle(rt).reset() };
-    RtStatus::Ok
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_shutdown(
     rt: LocalRtHandle,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
 
     unsafe {
         let rt = Box::from_raw(rt as *mut rt_local::RtLocal);
         rt.shutdown();
     }
-
-    RtStatus::Ok
 }
 
 /// Low-level allocator access.
@@ -220,7 +224,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_mem_free_raw_local(
     align: u32,
     count: rtdt::IndexRepr,
     ptr: *mut u8,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(!ptr.is_null(), "ptr is null");
 
@@ -228,8 +232,6 @@ pub unsafe extern "C-unwind" fn dtlv_rti_mem_free_raw_local(
         let rt_ref = rt_local::from_handle(rt);
         rt_ref.alloc.free(size, align, count, ptr);
     }
-
-    RtStatus::Ok
 }
 
 /// Low-level allocator access.
@@ -239,7 +241,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_mem_free_local(
     tydesc: &rtdt::TyDesc,
     count: rtdt::IndexRepr,
     ptr: *mut u8
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(!ptr.is_null(), "ptr is null");
 
@@ -247,8 +249,6 @@ pub unsafe extern "C-unwind" fn dtlv_rti_mem_free_local(
         let rt_ref = rt_local::from_handle(rt);
         rt_ref.alloc.free(tydesc.size, tydesc.align, count, ptr);
     }
-
-    RtStatus::Ok
 }
 
 /// Move a value from src to dst (shallow byte copy).
@@ -262,7 +262,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_move_value_local(
     src_ref: rtdt::AnyOwned<'_>,
     tydesc: &rtdt::TyDesc,
     dst_out: rtdt::AnyOut<'_>,
-) -> RtStatus {
+) {
     lend!("move_value_local";
         src_ref: tydesc.size as usize,
         dst_out: tydesc.size as usize,
@@ -273,7 +273,6 @@ pub unsafe extern "C-unwind" fn dtlv_rti_move_value_local(
         let size = tydesc.size as usize;
         rtdt::bytes::copy_value(src_ref.as_ptr(), dst_out.as_ptr(), size);
     }
-    RtStatus::Ok
 }
 
 /// Clone any type into the local heap.
@@ -288,7 +287,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_clone_local(
     tydesc_in: &rtdt::TyDesc,
     value_out: rtdt::AnyOut<'_>,
     tydesc_out: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("clone_local";
         value_in: tydesc_in.size as usize,
         value_out: tydesc_out.size as usize,
@@ -480,7 +479,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_neg(
     a_tydesc: &rtdt::TyDesc,
     result_out: rtdt::AnyOut<'_>,
     result_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("int_neg";
         a_in: a_tydesc.size as usize,
         result_out: result_tydesc.size as usize,
@@ -509,7 +508,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_div_checked(
     result_out: rtdt::AnyOut<'_>,
     result_tydesc: &rtdt::TyDesc,
     overflow_out: *mut bool,
-) -> RtStatus {
+) {
     lend!("int_div_checked";
         a_in: a_tydesc.size as usize,
         b_in: b_tydesc.size as usize,
@@ -617,7 +616,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_div_assign_checked(
     b_in: rtdt::AnyRef<'_>,
     b_tydesc: &rtdt::TyDesc,
     overflow_out: *mut bool,
-) -> RtStatus {
+) {
     lend!("int_div_assign_checked";
         a_mut: a_tydesc.size as usize,
         b_in: b_tydesc.size as usize,
@@ -641,7 +640,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_from_fixed(
     src_tydesc: &rtdt::TyDesc,
     result_out: rtdt::AnyOut<'_>,
     _result_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("int_from_fixed";
         src_in: src_tydesc.size as usize,
         result_out: _result_tydesc.size as usize,
@@ -691,7 +690,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_any_destroy_local(
     rt: LocalRtHandle,
     value_in: rtdt::AnyOwned<'_>,
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(value_in.as_ptr(), tydesc, "any_destroy_local:value");
     unsafe {
@@ -706,7 +705,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_error_from_local(
     inner_in: rtdt::AnyOwned<'_>,
     inner_tydesc: &rtdt::TyDesc,
     dest_out: rtdt::AnyOut<'_>,
-) -> RtStatus {
+) {
     lend!("error_from_local";
         inner_in: inner_tydesc.size as usize,
         dest_out: size_of::<rtdt::Error>(),
@@ -725,7 +724,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_data_from_local(
     inner_in: rtdt::AnyOwned<'_>,
     inner_tydesc: &rtdt::TyDesc,
     dest_out: rtdt::AnyOut<'_>,
-) -> RtStatus {
+) {
     lend!("data_from_local";
         inner_in: inner_tydesc.size as usize,
         dest_out: size_of::<rtdt::Data>(),
@@ -752,15 +751,13 @@ pub unsafe extern "C-unwind" fn dtlv_rti_dyn_binop(
     rhs_tydesc: &rtdt::TyDesc,
     out: rtdt::AnyOut<'_>,
     out_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("dyn_binop";
         lhs: lhs_tydesc.size as usize,
         rhs: rhs_tydesc.size as usize,
         out: out_tydesc.size as usize,
     );
-    let Some(op) = rtdt::DynOp::from_code(op) else {
-        return RtStatus::Error;
-    };
+    let op = rtdt::DynOp::from_code(op).unwrap_or_else(|| panic!("no DynOp has code {op}"));
     unsafe {
         crate::c::impls::dyn_ops::dyn_binop(
             op, lhs.as_ptr(), lhs_tydesc, rhs.as_ptr(), rhs_tydesc, out.as_ptr(), out_tydesc)
@@ -784,16 +781,14 @@ pub unsafe extern "C-unwind" fn dtlv_rti_dyn_binop_checked(
     out: rtdt::AnyOut<'_>,
     out_tydesc: &rtdt::TyDesc,
     overflow_out: *mut bool,
-) -> RtStatus {
+) {
     lend!("dyn_binop_checked";
         lhs: lhs_tydesc.size as usize,
         rhs: rhs_tydesc.size as usize,
         out: out_tydesc.size as usize,
     );
     debug_assert!(!overflow_out.is_null(), "overflow_out is null");
-    let Some(op) = rtdt::DynOp::from_code(op) else {
-        return RtStatus::Error;
-    };
+    let op = rtdt::DynOp::from_code(op).unwrap_or_else(|| panic!("no DynOp has code {op}"));
     unsafe {
         crate::c::impls::dyn_ops::dyn_binop_checked(
             op, lhs.as_ptr(), lhs_tydesc, rhs.as_ptr(), rhs_tydesc, out.as_ptr(), out_tydesc, overflow_out)
@@ -810,14 +805,12 @@ pub unsafe extern "C-unwind" fn dtlv_rti_dyn_unop(
     value_tydesc: &rtdt::TyDesc,
     out: rtdt::AnyOut<'_>,
     out_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("dyn_unop";
         value: value_tydesc.size as usize,
         out: out_tydesc.size as usize,
     );
-    let Some(op) = rtdt::DynUnOp::from_code(op) else {
-        return RtStatus::Error;
-    };
+    let op = rtdt::DynUnOp::from_code(op).unwrap_or_else(|| panic!("no DynUnOp has code {op}"));
     unsafe { crate::c::impls::dyn_ops::dyn_unop(op, value.as_ptr(), value_tydesc, out.as_ptr(), out_tydesc) }
 }
 
@@ -833,10 +826,8 @@ pub unsafe extern "C-unwind" fn dtlv_rti_dyn_const(
     out: rtdt::AnyOut<'_>,
     out_tydesc: &rtdt::TyDesc,
     value_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
-    let Some(which) = rtdt::DynConst::from_code(which) else {
-        return RtStatus::Error;
-    };
+) {
+    let which = rtdt::DynConst::from_code(which).unwrap_or_else(|| panic!("no DynConst has code {which}"));
     unsafe { crate::c::impls::dyn_ops::dyn_const(which, out.as_ptr(), out_tydesc, value_tydesc) }
 }
 
@@ -851,10 +842,8 @@ pub unsafe extern "C-unwind" fn dtlv_rti_dyn_float_const(
     out: rtdt::AnyOut<'_>,
     out_tydesc: &rtdt::TyDesc,
     value_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
-    let Some(which) = rtdt::DynFloatConst::from_code(which) else {
-        return RtStatus::Error;
-    };
+) {
+    let which = rtdt::DynFloatConst::from_code(which).unwrap_or_else(|| panic!("no DynFloatConst has code {which}"));
     unsafe { crate::c::impls::dyn_ops::dyn_float_const(which, out.as_ptr(), out_tydesc, value_tydesc) }
 }
 
@@ -868,7 +857,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_dyn_neg_checked(
     out: rtdt::AnyOut<'_>,
     out_tydesc: &rtdt::TyDesc,
     overflow_out: *mut bool,
-) -> RtStatus {
+) {
     lend!("dyn_neg_checked";
         value: value_tydesc.size as usize,
         out: out_tydesc.size as usize,
@@ -892,7 +881,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_data_borrow(
     scratch: *mut u8,
     value_out: *mut *const u8,
     tydesc_out: *mut *const rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!data_in.is_null(), "data_in is null");
     debug_assert!(!scratch.is_null(), "scratch is null");
     debug_assert!(!value_out.is_null(), "value_out is null");
@@ -905,7 +894,6 @@ pub unsafe extern "C-unwind" fn dtlv_rti_data_borrow(
         std::ptr::write(value_out, value);
         std::ptr::write(tydesc_out, tydesc.as_ptr());
     }
-    RtStatus::Ok
 }
 
 #[unsafe(no_mangle)]
@@ -914,7 +902,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_string_create_local(
     // Destination will be overwritten.
     value_out: rtdt::AnyOut<'_>,
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(value_out.as_ptr(), tydesc, "string_create_local:value_out.as_ptr()");
     unsafe {
@@ -928,7 +916,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_string_destroy_local(
     // Pointer will be freed.
     value_in: rtdt::AnyOwned<'_>,
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(value_in.as_ptr(), tydesc, "string_destroy_local:value");
     unsafe {
@@ -957,7 +945,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_string_clear_local(
     rt: LocalRtHandle,
     string_value_mut: rtdt::AnyMut<'_>,
     string_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(string_value_mut.as_ptr(), string_tydesc, "string_clear_local:string");
     unsafe {
@@ -975,7 +963,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_string_from_bytes(
     bytes_len: rtdt::IndexRepr,
     result_out: rtdt::AnyOut<'_>,
     result_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(bytes_len == 0 || !bytes_ptr.is_null(), "bytes_ptr is null with non-zero len");
     debug_assert_aligned(result_out.as_ptr(), result_tydesc, "string_from_bytes:result_out.as_ptr()");
@@ -1000,9 +988,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_pretty_print_local(
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(arg_value_ref.as_ptr(), arg_tydesc_ref, "pretty_print_local:arg");
     debug_assert_aligned(string_value_mut.as_ptr(), string_tydesc, "pretty_print_local:string");
-    if rt.is_null() {
-        return RtStatus::Error;
-    }
+    assert!(!rt.is_null(), "rt is null");
     unsafe {
         crate::c::impls::pretty::pretty_print_local(rt_local::from_handle(rt), arg_value_ref.as_ptr(), arg_tydesc_ref, string_value_mut.as_ptr(), string_tydesc)
     }
@@ -1015,7 +1001,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_create_local(
     value_out: rtdt::AnyOut<'_>,
     // BTreeMap type.
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(value_out.as_ptr(), tydesc, "btreemap_create_local:value_out.as_ptr()");
     unsafe {
@@ -1037,7 +1023,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_clone_from_slice_local(
     btreemap_value_out: rtdt::AnyOut<'_>,
     // BTreeMap type.
     btreemap_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(slice_len == 0 || !slice_ref.is_null(), "slice_ref is null");
     debug_assert_aligned(slice_ref, slice_element_tydesc, "btreemap_clone_from_slice:slice");
@@ -1070,7 +1056,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_build_from_sorted_slices_local
     keys_ptr: *mut u8,
     values_ptr: *mut u8,
     num_entries: rtdt::IndexRepr,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(num_entries == 0 || !keys_ptr.is_null(), "keys_ptr is null");
     debug_assert!(num_entries == 0 || !values_ptr.is_null(), "values_ptr is null");
@@ -1099,7 +1085,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_destroy_local(
     value_in: rtdt::AnyOwned<'_>,
     // BTreMap type.
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(value_in.as_ptr(), tydesc, "btreemap_destroy_local:value");
     unsafe {
@@ -1200,7 +1186,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_remove_local(
     btreemap_tydesc: &rtdt::TyDesc,
     key_ref: rtdt::AnyRef<'_>,
     key_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("btreemap_remove_local";
         btreemap_value_mut: btreemap_tydesc.size as usize,
         key_ref: key_tydesc.size as usize,
@@ -1344,7 +1330,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_get_local(
     key_tydesc: &rtdt::TyDesc,
     option_value_out: rtdt::AnyOut<'_>,
     option_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("btreemap_get_local";
         btreemap_value_ref: btreemap_tydesc.size as usize,
         key_ref: key_tydesc.size as usize,
@@ -1382,7 +1368,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_len_local(
     map_value_ref: rtdt::AnyRef<'_>,
     map_tydesc: &rtdt::TyDesc,
     len_out: rtdt::AnyOut<'_>,
-) -> RtStatus {
+) {
     lend!("btreemap_len_local";
         map_value_ref: map_tydesc.size as usize,
         len_out: size_of::<rtdt::Index>(),
@@ -1397,7 +1383,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreeset_len_local(
     set_value_ref: rtdt::AnyRef<'_>,
     set_tydesc: &rtdt::TyDesc,
     len_out: rtdt::AnyOut<'_>,
-) -> RtStatus {
+) {
     lend!("btreeset_len_local";
         set_value_ref: set_tydesc.size as usize,
         len_out: size_of::<rtdt::Index>(),
@@ -1411,7 +1397,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_clear_local(
     rt: LocalRtHandle,
     btreemap_value_mut: rtdt::AnyMut<'_>,
     btreemap_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(btreemap_value_mut.as_ptr(), btreemap_tydesc, "btreemap_clear:map");
     unsafe {
@@ -1428,7 +1414,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_contains_key_local(
     key_ref: rtdt::AnyRef<'_>,
     key_tydesc: &rtdt::TyDesc,
     result_out: *mut bool,
-) -> RtStatus {
+) {
     debug_assert!(!result_out.is_null(), "result_out is null");
     debug_assert_aligned(btreemap_value_ref.as_ptr(), btreemap_tydesc, "btreemap_contains_key:map");
     debug_assert_aligned(key_ref.as_ptr(), key_tydesc, "btreemap_contains_key:key");
@@ -1460,7 +1446,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_get_value_ref_local(
     key_ref: rtdt::AnyRef<'_>,
     key_tydesc: &rtdt::TyDesc,
     value_ptr_out: *mut *mut u8,
-) -> RtStatus {
+) {
     debug_assert!(!value_ptr_out.is_null(), "value_ptr_out is null");
     debug_assert_aligned(btreemap_value_ref.as_ptr(), btreemap_tydesc, "btreemap_get_value_ref:map");
     debug_assert_aligned(key_ref.as_ptr(), key_tydesc, "btreemap_get_value_ref:key");
@@ -1493,7 +1479,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_set_value_local(
     value_in: rtdt::AnyOwned<'_>,
     value_tydesc: &rtdt::TyDesc,
     found_out: *mut bool,
-) -> RtStatus {
+) {
     lend!("btreemap_set_value_local";
         btreemap_value_mut: btreemap_tydesc.size as usize,
         key_ref: key_tydesc.size as usize,
@@ -1539,7 +1525,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreeset_create_local(
     value_out: rtdt::AnyOut<'_>,
     // BTreeSet type.
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(value_out.as_ptr(), tydesc, "btreeset_create:value_out.as_ptr()");
     unsafe {
@@ -1553,7 +1539,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreeset_destroy_local(
     rt: LocalRtHandle,
     btreeset_value_in: rtdt::AnyOwned<'_>,
     btreeset_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(btreeset_value_in.as_ptr(), btreeset_tydesc, "btreeset_destroy:value");
     unsafe {
@@ -1609,7 +1595,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreeset_remove_local(
     element_tydesc: &rtdt::TyDesc,
     // Output: 1 if removed, 0 if not found.
     bool_out: rtdt::AnyOut<'_>,
-) -> RtStatus {
+) {
     lend!("btreeset_remove_local";
         btreeset_value_mut: btreeset_tydesc.size as usize,
         element_ref: element_tydesc.size as usize,
@@ -1646,7 +1632,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreeset_contains_local(
     element_tydesc: &rtdt::TyDesc,
     // Output: 1 if contains, 0 if not.
     bool_out: rtdt::AnyOut<'_>,
-) -> RtStatus {
+) {
     lend!("btreeset_contains_local";
         btreeset_value_ref: btreeset_tydesc.size as usize,
         element_ref: element_tydesc.size as usize,
@@ -1679,7 +1665,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreeset_clear_local(
     rt: LocalRtHandle,
     btreeset_value_mut: rtdt::AnyMut<'_>,
     btreeset_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(btreeset_value_mut.as_ptr(), btreeset_tydesc, "btreeset_clear:set");
     unsafe {
@@ -1696,7 +1682,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreeset_clone_from_slice_local(
     slice_element_tydesc: &rtdt::TyDesc,
     btreeset_value_out: rtdt::AnyOut<'_>,
     btreeset_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(slice_len == 0 || !slice_ref.is_null(), "slice_ref is null");
     debug_assert_aligned(slice_ref, slice_element_tydesc, "btreeset_clone_from_slice:slice");
@@ -1732,7 +1718,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreeset_build_from_sorted_slice_local(
     element_tydesc: &rtdt::TyDesc,
     elements_ptr: *mut u8,
     num_elements: rtdt::IndexRepr,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(num_elements == 0 || !elements_ptr.is_null(), "elements_ptr is null");
     debug_assert_aligned(elements_ptr, element_tydesc, "btreeset_build_from_sorted_slice:elements");
@@ -1757,7 +1743,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_create_local(
     rt: LocalRtHandle,
     value_out: rtdt::AnyOut<'_>,
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(value_out.as_ptr(), tydesc, "list_create:value_out.as_ptr()");
     unsafe {
@@ -1780,7 +1766,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_create_from_slice_local(
     element_tydesc: &rtdt::TyDesc,
     list_value_out: rtdt::AnyOut<'_>,
     list_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(!slice_ref.is_null(), "slice_ref is null");
     debug_assert_aligned(slice_ref, element_tydesc, "list_create_from_slice:slice");
@@ -1816,7 +1802,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_build_from_slice_local(
     element_tydesc: &rtdt::TyDesc,
     elements_ptr: *mut u8,
     num_elements: rtdt::IndexRepr,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(num_elements == 0 || !elements_ptr.is_null(), "elements_ptr is null");
     debug_assert_aligned(elements_ptr, element_tydesc, "list_build_from_slice:elements");
@@ -1838,7 +1824,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_destroy_local(
     rt: LocalRtHandle,
     value_in: rtdt::AnyOwned<'_>,
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(value_in.as_ptr(), tydesc, "list_destroy:value");
     unsafe {
@@ -1853,7 +1839,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_clear_local(
     rt: LocalRtHandle,
     value_mut: rtdt::AnyMut<'_>,
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(value_mut.as_ptr(), tydesc, "list_clear:value");
     unsafe {
@@ -1869,7 +1855,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_len_local(
     list_value_ref: rtdt::AnyRef<'_>,
     list_tydesc: &rtdt::TyDesc,
     len_out: rtdt::AnyOut<'_>,
-) -> RtStatus {
+) {
     lend!("list_len_local";
         list_value_ref: list_tydesc.size as usize,
         len_out: size_of::<rtdt::Index>(),
@@ -1891,7 +1877,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_get_local(
     index: rtdt::IndexRepr,
     option_value_out: rtdt::AnyOut<'_>,
     option_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("list_get_local";
         list_value_ref: list_tydesc.size as usize,
         option_value_out: option_tydesc.size as usize,
@@ -1928,7 +1914,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_set_local(
     element_in: rtdt::AnyOwned<'_>,
     element_tydesc: &rtdt::TyDesc,
     in_bounds_out: *mut bool,
-) -> RtStatus {
+) {
     lend!("list_set_local";
         list_value_mut: list_tydesc.size as usize,
         element_in: element_tydesc.size as usize,
@@ -1997,7 +1983,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_pop_local(
     list_tydesc: &rtdt::TyDesc,
     option_value_out: rtdt::AnyOut<'_>,
     option_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("list_pop_local";
         list_value_mut: list_tydesc.size as usize,
         option_value_out: option_tydesc.size as usize,
@@ -2071,7 +2057,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_remove_local(
     index: rtdt::IndexRepr,
     option_value_out: rtdt::AnyOut<'_>,
     option_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("list_remove_local";
         list_value_mut: list_tydesc.size as usize,
         option_value_out: option_tydesc.size as usize,
@@ -2106,7 +2092,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_swap_local(
     i: rtdt::IndexRepr,
     j: rtdt::IndexRepr,
     in_bounds_out: *mut bool,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(list_value_mut.as_ptr(), list_tydesc, "list_swap:list");
     debug_assert!(!in_bounds_out.is_null(), "in_bounds_out is null");
@@ -2169,7 +2155,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_shrink_to_fit_local(
     rt: LocalRtHandle,
     list_value_mut: rtdt::AnyMut<'_>,
     list_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(list_value_mut.as_ptr(), list_tydesc, "list_shrink_to_fit:list");
     unsafe {
@@ -2230,7 +2216,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_create_from_slice_local(
     layout: u8,
     tensor_value_out: rtdt::AnyOut<'_>,
     tensor_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("tensor_create_from_slice_local";
         shape_in: shape_tydesc.size as usize,
         tensor_value_out: tensor_tydesc.size as usize,
@@ -2268,7 +2254,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_destroy_local(
     rt: LocalRtHandle,
     tensor_value_in: rtdt::AnyOwned<'_>,
     tensor_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(tensor_value_in.as_ptr(), tensor_tydesc, "tensor_destroy:tensor");
     unsafe {
@@ -2288,7 +2274,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_get_local(
     indices_ptr: *const rtdt::IndexRepr,
     option_value_out: rtdt::AnyOut<'_>,
     option_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("tensor_get_local";
         tensor_value_ref: tensor_tydesc.size as usize,
         option_value_out: option_tydesc.size as usize,
@@ -2325,7 +2311,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_set_local(
     element_in: rtdt::AnyOwned<'_>,
     element_tydesc: &rtdt::TyDesc,
     in_bounds_out: *mut bool,
-) -> RtStatus {
+) {
     lend!("tensor_set_local";
         tensor_value_mut: tensor_tydesc.size as usize,
         element_in: element_tydesc.size as usize,
@@ -2361,7 +2347,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_transpose_local(
     perm_ptr: *const u32,
     tensor_value_out: rtdt::AnyOut<'_>,
     tensor_tydesc_out: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("tensor_transpose_local";
         tensor_ref: tensor_tydesc_ref.size as usize,
         tensor_value_out: tensor_tydesc_out.size as usize,
@@ -2396,7 +2382,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_slice_local(
     ranges_ptr: *const rtdt::SliceRange,
     result_value_out: rtdt::AnyOut<'_>,
     result_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("tensor_slice_local";
         tensor_value_in: tensor_tydesc.size as usize,
         result_value_out: result_tydesc.size as usize,
@@ -2429,7 +2415,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_reshape_local(
     new_shape_tydesc: &rtdt::TyDesc,
     result_value_out: rtdt::AnyOut<'_>,
     result_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     lend!("tensor_reshape_local";
         tensor_value_in: tensor_tydesc.size as usize,
         new_shape_in: new_shape_tydesc.size as usize,
@@ -2481,7 +2467,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_init_local(
     rank: u32,
     tensor_value_out: rtdt::AnyOut<'_>,
     tensor_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(!element_data_in.is_null() || element_count == 0, "element_data_in is null");
     debug_assert!(!shape_ptr.is_null() || rank == 0, "shape_ptr is null");
@@ -2513,7 +2499,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_hyperplane_clone_local(
     tensor_tydesc: &rtdt::TyDesc,
     axis0_index: rtdt::IndexRepr,
     sub_tensor_out: rtdt::AnyOut<'_>,
-) -> RtStatus {
+) {
     lend!("tensor_hyperplane_clone_local";
         tensor_value_ref: tensor_tydesc.size as usize,
         sub_tensor_out: size_of::<rtdt::Tensor>(),
@@ -2543,7 +2529,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_table_create_local(
     rt: LocalRtHandle,
     value_out: rtdt::AnyOut<'_>,
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(value_out.as_ptr(), tydesc, "table_create:value_out.as_ptr()");
     unsafe {
@@ -2558,7 +2544,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_table_destroy_local(
     rt: LocalRtHandle,
     value_in: rtdt::AnyOwned<'_>,
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(value_in.as_ptr(), tydesc, "table_destroy:value");
     unsafe {
@@ -2611,7 +2597,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_table_build_from_rows_local(
     rows_ptr: *mut u8,
     row_tydesc: &rtdt::TyDesc,
     num_rows: rtdt::IndexRepr,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(num_rows == 0 || !rows_ptr.is_null(), "rows_ptr is null");
     debug_assert_aligned(rows_ptr, row_tydesc, "table_build_from_rows:rows");
@@ -2663,7 +2649,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_table_set_local(
     value_in: rtdt::AnyOwned<'_>,
     value_tydesc: &rtdt::TyDesc,
     in_bounds_out: *mut bool,
-) -> RtStatus {
+) {
     lend!("table_set_local";
         table_mut: table_tydesc.size as usize,
         value_in: value_tydesc.size as usize,
@@ -2693,7 +2679,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_table_clear_local(
     rt: LocalRtHandle,
     table_mut: rtdt::AnyMut<'_>,
     table_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert_aligned(table_mut.as_ptr(), table_tydesc, "table_clear:table");
     unsafe {
@@ -2721,12 +2707,11 @@ pub unsafe extern "C-unwind" fn dtlv_rti_table_len(
 /// Have compiled code abandon the calls it is in, for `reason`, one of the
 /// `ABANDONED_FOR_*` reasons; see [`RtHeader::abandoning`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C-unwind" fn dtlv_rti_abandon(rt: LocalRtHandle, reason: u8) -> RtStatus {
+pub unsafe extern "C-unwind" fn dtlv_rti_abandon(rt: LocalRtHandle, reason: u8) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(matches!(reason, ABANDONED_FOR_ERROR | ABANDONED_FOR_STACK | ABANDONED_FOR_FAILURE),
         "unknown reason {reason}");
     unsafe { (*datalove_rti::header(rt)).abandoning = reason };
-    RtStatus::Ok
 }
 
 /// Why compiled code abandoned its calls, or 0 if it did not, clearing it.
@@ -2739,10 +2724,9 @@ pub unsafe extern "C-unwind" fn dtlv_rti_take_abandoned(rt: LocalRtHandle) -> u8
 /// Set the lowest address compiled code lets the native stack grow to; see
 /// [`RtHeader::stack_limit`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C-unwind" fn dtlv_rti_set_stack_limit(rt: LocalRtHandle, limit: usize) -> RtStatus {
+pub unsafe extern "C-unwind" fn dtlv_rti_set_stack_limit(rt: LocalRtHandle, limit: usize) {
     debug_assert!(!rt.is_null(), "rt is null");
     unsafe { (*datalove_rti::header(rt)).stack_limit = limit };
-    RtStatus::Ok
 }
 
 /// Stop the process for a stack overflow, which compiled code that cannot
@@ -2824,13 +2808,12 @@ pub use rt_local::DebugOutputMode;
 pub unsafe extern "C-unwind" fn dtlv_rti_set_debug_mode(
     rt: LocalRtHandle,
     mode: DebugOutputMode,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
         rt_ref.debug_output_mode = mode;
     }
-    RtStatus::Ok
 }
 
 /// Debug log a value (borrows, does not consume).
@@ -2858,7 +2841,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_get_debug_buffer(
     rt: LocalRtHandle,
     out_ptr: *mut *const u8,
     out_len: *mut usize,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     debug_assert!(!out_ptr.is_null(), "out_ptr is null");
     debug_assert!(!out_len.is_null(), "out_len is null");
@@ -2867,20 +2850,18 @@ pub unsafe extern "C-unwind" fn dtlv_rti_get_debug_buffer(
         *out_ptr = rt_ref.debug_buffer.as_ptr();
         *out_len = rt_ref.debug_buffer.len();
     }
-    RtStatus::Ok
 }
 
 /// Clear the debug buffer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_clear_debug_buffer(
     rt: LocalRtHandle,
-) -> RtStatus {
+) {
     debug_assert!(!rt.is_null(), "rt is null");
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
         rt_ref.debug_buffer.clear();
     }
-    RtStatus::Ok
 }
 
 
@@ -3018,13 +2999,12 @@ pub unsafe extern "C-unwind" fn dtlv_rti_list_cursor_begin_local(
     list_ref: rtdt::AnyRef<'_>,
     list_tydesc: &rtdt::TyDesc,
     cursor_out: *mut rtdt::StrideCursor,
-) -> RtStatus {
+) {
     debug_assert!(!cursor_out.is_null(), "cursor_out is null");
     debug_assert_aligned(list_ref.as_ptr(), list_tydesc, "list_cursor_begin:list");
     unsafe {
         crate::c::impls::cursor::list_cursor_begin_impl(list_ref.as_ptr(), rtdt::TyDescRef::from_ref(list_tydesc), cursor_out);
     }
-    RtStatus::Ok
 }
 
 /// Starts a walk over a rank-1 tensor at its first element.
@@ -3034,13 +3014,12 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_cursor_begin_local(
     tensor_ref: rtdt::AnyRef<'_>,
     tensor_tydesc: &rtdt::TyDesc,
     cursor_out: *mut rtdt::StrideCursor,
-) -> RtStatus {
+) {
     debug_assert!(!cursor_out.is_null(), "cursor_out is null");
     debug_assert_aligned(tensor_ref.as_ptr(), tensor_tydesc, "tensor_cursor_begin:tensor");
     unsafe {
         crate::c::impls::cursor::tensor_cursor_begin_impl(tensor_ref.as_ptr(), rtdt::TyDescRef::from_ref(tensor_tydesc), cursor_out);
     }
-    RtStatus::Ok
 }
 
 /// Moves a walk over a list or a rank-1 tensor to the next element.
@@ -3048,10 +3027,9 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_cursor_begin_local(
 pub unsafe extern "C-unwind" fn dtlv_rti_stride_cursor_advance_local(
     _rt: LocalRtHandle,
     cursor_mut: *mut rtdt::StrideCursor,
-) -> RtStatus {
+) {
     debug_assert!(!cursor_mut.is_null(), "cursor_mut is null");
     unsafe { crate::c::impls::cursor::stride_cursor_advance_impl(cursor_mut) };
-    RtStatus::Ok
 }
 
 /// Starts a walk over the rows of a tensor of rank above 1.
@@ -3061,13 +3039,12 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_row_cursor_begin_local(
     tensor_ref: rtdt::AnyRef<'_>,
     tensor_tydesc: &rtdt::TyDesc,
     cursor_out: *mut rtdt::RowCursor,
-) -> RtStatus {
+) {
     debug_assert!(!cursor_out.is_null(), "cursor_out is null");
     debug_assert_aligned(tensor_ref.as_ptr(), tensor_tydesc, "tensor_row_cursor_begin:tensor");
     unsafe {
         crate::c::impls::cursor::tensor_row_cursor_begin_impl(tensor_ref.as_ptr(), rtdt::TyDescRef::from_ref(tensor_tydesc), cursor_out);
     }
-    RtStatus::Ok
 }
 
 /// Moves a walk over the rows of a tensor to the next row.
@@ -3075,10 +3052,9 @@ pub unsafe extern "C-unwind" fn dtlv_rti_tensor_row_cursor_begin_local(
 pub unsafe extern "C-unwind" fn dtlv_rti_row_cursor_advance_local(
     _rt: LocalRtHandle,
     cursor_mut: *mut rtdt::RowCursor,
-) -> RtStatus {
+) {
     debug_assert!(!cursor_mut.is_null(), "cursor_mut is null");
     unsafe { crate::c::impls::cursor::row_cursor_advance_impl(cursor_mut) };
-    RtStatus::Ok
 }
 
 /// Starts a walk over a set at its least element.
@@ -3088,11 +3064,10 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreeset_cursor_begin_local(
     set_ref: rtdt::AnyRef<'_>,
     set_tydesc: &rtdt::TyDesc,
     cursor_out: *mut rtdt::TreeCursor,
-) -> RtStatus {
+) {
     debug_assert!(!cursor_out.is_null(), "cursor_out is null");
     debug_assert_aligned(set_ref.as_ptr(), set_tydesc, "btreeset_cursor_begin:set");
     unsafe { crate::c::impls::set::btreeset_cursor_begin_impl(set_ref.as_ptr(), set_tydesc, cursor_out) };
-    RtStatus::Ok
 }
 
 /// Starts a walk over a map at its least key.
@@ -3102,13 +3077,12 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_cursor_begin_local(
     map_ref: rtdt::AnyRef<'_>,
     map_tydesc: &rtdt::TyDesc,
     cursor_out: *mut rtdt::TreeCursor,
-) -> RtStatus {
+) {
     debug_assert!(!cursor_out.is_null(), "cursor_out is null");
     debug_assert_aligned(map_ref.as_ptr(), map_tydesc, "btreemap_cursor_begin:map");
     unsafe {
         crate::c::impls::btreemap::btreemap_cursor_begin_impl(map_ref.as_ptr(), rtdt::TyDescRef::from_ref(map_tydesc), cursor_out);
     }
-    RtStatus::Ok
 }
 
 /// Moves a walk over a set or a map to the next element or entry.
@@ -3116,8 +3090,7 @@ pub unsafe extern "C-unwind" fn dtlv_rti_btreemap_cursor_begin_local(
 pub unsafe extern "C-unwind" fn dtlv_rti_tree_cursor_advance_local(
     _rt: LocalRtHandle,
     cursor_mut: *mut rtdt::TreeCursor,
-) -> RtStatus {
+) {
     debug_assert!(!cursor_mut.is_null(), "cursor_mut is null");
     unsafe { crate::c::impls::cursor::tree_cursor_advance_impl(cursor_mut) };
-    RtStatus::Ok
 }

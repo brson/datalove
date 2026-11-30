@@ -52,14 +52,13 @@ fn test_string_create_empty() -> AnyResult<()> {
     let tydesc = create_string_tydesc();
 
     let mut string = std::mem::MaybeUninit::<rtdt::String>::uninit();
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_string_create_local(
             rt,
             rtdt::AnyOut::new(string.as_mut_ptr() as *mut u8),
             &*tydesc,
         )
     };
-    assert_eq!(status, RtStatus::Ok);
 
     let string = unsafe { string.assume_init() };
     assert!(string.data().is_null());
@@ -77,14 +76,14 @@ fn test_string_create_wrong_type() -> AnyResult<()> {
     let wrong_tydesc = create_wrong_tydesc();
 
     let mut string = std::mem::MaybeUninit::<rtdt::String>::uninit();
-    let status = unsafe {
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
         datalove_rt::c::dtlv_rti_string_create_local(
             rt,
             rtdt::AnyOut::new(string.as_mut_ptr() as *mut u8),
             &*wrong_tydesc,
         )
-    };
-    assert_eq!(status, RtStatus::Error);
+    }));
+    assert!(refused.is_err(), "refused, as only a bug would ask");
 
     unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
     Ok(())
@@ -110,14 +109,13 @@ fn test_string_destroy_empty() -> AnyResult<()> {
     }
     let mut string = unsafe { string.assume_init() };
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_string_destroy_local(
             rt,
             rtdt::AnyOwned::new(&mut string as *mut rtdt::String as *mut u8),
             &*tydesc,
         )
     };
-    assert_eq!(status, RtStatus::Ok);
     assert!(string.data().is_null());
     assert_eq!(string.size(), rtdt::Index::ZERO);
     assert_eq!(string.capacity(), rtdt::Index::ZERO);
@@ -145,25 +143,24 @@ fn test_string_destroy_with_data() -> AnyResult<()> {
     // Push some data.
     let data = b"hello world";
     unsafe {
-        datalove_rt::c::dtlv_rti_string_push_bytes_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
             &*tydesc,
             data.as_ptr(),
             (data.len() as u32).into(),
-        );
+        ), datalove_rt::c::RtStatus::Ok);
     }
     assert!(!string.data().is_null());
 
     // Destroy.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_string_destroy_local(
             rt,
             rtdt::AnyOwned::new(&mut string as *mut rtdt::String as *mut u8),
             &*tydesc,
         )
     };
-    assert_eq!(status, RtStatus::Ok);
     assert!(string.data().is_null());
     assert_eq!(string.size(), rtdt::Index::ZERO);
     assert_eq!(string.capacity(), rtdt::Index::ZERO);
@@ -180,14 +177,14 @@ fn test_string_destroy_wrong_type() -> AnyResult<()> {
 
     let mut string = rtdt::String::new();
 
-    let status = unsafe {
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
         datalove_rt::c::dtlv_rti_string_destroy_local(
             rt,
             rtdt::AnyOwned::new(&mut string as *mut rtdt::String as *mut u8),
             &*wrong_tydesc,
         )
-    };
-    assert_eq!(status, RtStatus::Error);
+    }));
+    assert!(refused.is_err(), "refused, as only a bug would ask");
 
     unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
     Ok(())
@@ -259,35 +256,35 @@ fn test_string_push_bytes_multiple() -> AnyResult<()> {
 
     // Push "hello".
     unsafe {
-        datalove_rt::c::dtlv_rti_string_push_bytes_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
             &*tydesc,
             b"hello".as_ptr(),
             5,
-        );
+        ), datalove_rt::c::RtStatus::Ok);
     }
 
     // Push " ".
     unsafe {
-        datalove_rt::c::dtlv_rti_string_push_bytes_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
             &*tydesc,
             b" ".as_ptr(),
             1,
-        );
+        ), datalove_rt::c::RtStatus::Ok);
     }
 
     // Push "world".
     unsafe {
-        datalove_rt::c::dtlv_rti_string_push_bytes_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
             &*tydesc,
             b"world".as_ptr(),
             5,
-        );
+        ), datalove_rt::c::RtStatus::Ok);
     }
 
     assert_eq!(string.size(), rtdt::Index(11));
@@ -391,7 +388,7 @@ fn test_string_push_bytes_wrong_type() -> AnyResult<()> {
 
     let mut string = rtdt::String::new();
 
-    let status = unsafe {
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
         datalove_rt::c::dtlv_rti_string_push_bytes_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
@@ -399,8 +396,8 @@ fn test_string_push_bytes_wrong_type() -> AnyResult<()> {
             b"test".as_ptr(),
             4,
         )
-    };
-    assert_eq!(status, RtStatus::Error);
+    }));
+    assert!(refused.is_err(), "pushing to a string through another type's descriptor");
 
     unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
     Ok(())
@@ -426,14 +423,13 @@ fn test_string_clear_empty() -> AnyResult<()> {
     }
     let mut string = unsafe { string.assume_init() };
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_string_clear_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
             &*tydesc,
         )
     };
-    assert_eq!(status, RtStatus::Ok);
     assert_eq!(string.size(), rtdt::Index::ZERO);
 
     unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
@@ -458,27 +454,26 @@ fn test_string_clear_with_data() -> AnyResult<()> {
 
     // Push data.
     unsafe {
-        datalove_rt::c::dtlv_rti_string_push_bytes_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
             &*tydesc,
             b"hello world".as_ptr(),
             11,
-        );
+        ), datalove_rt::c::RtStatus::Ok);
     }
     assert_eq!(string.size(), rtdt::Index(11));
     let old_capacity = string.capacity();
     let old_data = string.data();
 
     // Clear.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_string_clear_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
             &*tydesc,
         )
     };
-    assert_eq!(status, RtStatus::Ok);
     assert_eq!(string.size(), rtdt::Index::ZERO);
     // Capacity and data pointer should be retained.
     assert_eq!(string.capacity(), old_capacity);
@@ -514,13 +509,13 @@ fn test_string_clear_then_push() -> AnyResult<()> {
 
     // Push "hello".
     unsafe {
-        datalove_rt::c::dtlv_rti_string_push_bytes_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
             &*tydesc,
             b"hello".as_ptr(),
             5,
-        );
+        ), datalove_rt::c::RtStatus::Ok);
     }
     let old_data = string.data();
 
@@ -535,13 +530,13 @@ fn test_string_clear_then_push() -> AnyResult<()> {
 
     // Push "hi" - should reuse the buffer.
     unsafe {
-        datalove_rt::c::dtlv_rti_string_push_bytes_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
             &*tydesc,
             b"hi".as_ptr(),
             2,
-        );
+        ), datalove_rt::c::RtStatus::Ok);
     }
     assert_eq!(string.size(), rtdt::Index(2));
     assert_eq!(string.data(), old_data); // Same buffer.
@@ -567,14 +562,14 @@ fn test_string_clear_wrong_type() -> AnyResult<()> {
 
     let mut string = rtdt::String::new();
 
-    let status = unsafe {
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
         datalove_rt::c::dtlv_rti_string_clear_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
             &*wrong_tydesc,
         )
-    };
-    assert_eq!(status, RtStatus::Error);
+    }));
+    assert!(refused.is_err(), "refused, as only a bug would ask");
 
     unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
     Ok(())
@@ -632,7 +627,7 @@ fn test_string_utf8_data() -> AnyResult<()> {
     Ok(())
 }
 
-/// A string holds UTF-8: other bytes are refused, nulls kept.
+/// A string holds UTF-8: other bytes are a bug to push, nulls kept.
 #[test]
 fn test_string_refuses_bytes_not_utf8() -> AnyResult<()> {
     let rt = datalove_rt::c::dtlv_rti_init();
@@ -650,7 +645,7 @@ fn test_string_refuses_bytes_not_utf8() -> AnyResult<()> {
 
     // Bytes that are not UTF-8 are refused, and the string left as it was.
     let binary_data: [u8; 8] = [0x00, 0xFF, 0x01, 0xFE, 0x00, 0x00, 0xAB, 0xCD];
-    let status = unsafe {
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
         datalove_rt::c::dtlv_rti_string_push_bytes_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
@@ -658,8 +653,8 @@ fn test_string_refuses_bytes_not_utf8() -> AnyResult<()> {
             binary_data.as_ptr(),
             (binary_data.len() as u32).into(),
         )
-    };
-    assert_eq!(status, RtStatus::Error);
+    }));
+    assert!(refused.is_err(), "pushing bytes that are not UTF-8");
     assert_eq!(string.size(), rtdt::Index::ZERO);
 
     // Null bytes are UTF-8, and kept.
@@ -706,13 +701,13 @@ fn test_string_capacity_growth() -> AnyResult<()> {
 
     // Push small amount to get initial capacity.
     unsafe {
-        datalove_rt::c::dtlv_rti_string_push_bytes_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
             rt,
             rtdt::AnyMut::from_mut(&mut string),
             &*tydesc,
             b"a".as_ptr(),
             1,
-        );
+        ), datalove_rt::c::RtStatus::Ok);
     }
     let initial_capacity = string.capacity();
     assert!(initial_capacity >= rtdt::Index(8)); // Minimum capacity is 8.
@@ -721,13 +716,13 @@ fn test_string_capacity_growth() -> AnyResult<()> {
     let chunk = b"12345678"; // 8 bytes.
     for _ in 0..10 {
         unsafe {
-            datalove_rt::c::dtlv_rti_string_push_bytes_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
                 rt,
                 rtdt::AnyMut::from_mut(&mut string),
                 &*tydesc,
                 chunk.as_ptr(),
                 (chunk.len() as u32).into(),
-            );
+            ), datalove_rt::c::RtStatus::Ok);
         }
     }
 

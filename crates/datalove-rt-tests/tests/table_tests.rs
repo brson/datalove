@@ -228,20 +228,18 @@ fn test_table_create_empty() {
     };
     let table_ptr = &mut table as *mut rtdt::Table as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_table_create_local(rt, rtdt::AnyOut::new(table_ptr), &*table_tydesc)
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     assert_eq!(table.len, rtdt::Index::ZERO);
     assert_eq!(table.capacity, rtdt::Index::ZERO);
     assert!(table.data.is_null());
 
     // Destroy.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_table_destroy_local(rt, rtdt::AnyOwned::new(table_ptr), &*table_tydesc)
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 }
@@ -263,10 +261,9 @@ fn test_table_push_and_len() {
     let table_ptr = &mut table as *mut rtdt::Table as *mut u8;
 
     // Create table.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_table_create_local(rt, rtdt::AnyOut::new(table_ptr), &*table_tydesc)
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push three rows.
     for i in 0u32..3 {
@@ -308,10 +305,9 @@ fn test_table_push_and_len() {
     }
 
     // Destroy.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_table_destroy_local(rt, rtdt::AnyOwned::new(table_ptr), &*table_tydesc)
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 }
@@ -333,10 +329,9 @@ fn test_table_two_columns() {
     let table_ptr = &mut table as *mut rtdt::Table as *mut u8;
 
     // Create table.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_table_create_local(rt, rtdt::AnyOut::new(table_ptr), &*table_tydesc)
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push rows.
     #[repr(C)]
@@ -377,10 +372,9 @@ fn test_table_two_columns() {
     }
 
     // Destroy.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_table_destroy_local(rt, rtdt::AnyOwned::new(table_ptr), &*table_tydesc)
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 }
@@ -408,13 +402,13 @@ fn test_table_get_out_of_bounds() {
     struct Row { val: u32 }
     let row = Row { val: 42 };
     unsafe {
-        datalove_rt::c::dtlv_rti_table_push_row_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_table_push_row_local(
             rt,
             rtdt::AnyMut::new(table_ptr),
             &*table_tydesc,
             rtdt::AnyRef::from_ref(&row),
             &*row_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Valid access.
@@ -463,20 +457,19 @@ fn test_table_clear() {
     for i in 0..5 {
         let row = Row { val: i };
         unsafe {
-            datalove_rt::c::dtlv_rti_table_push_row_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_table_push_row_local(
                 rt, rtdt::AnyMut::new(table_ptr), &*table_tydesc,
                 rtdt::AnyRef::from_ref(&row), &*row_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
     }
     assert_eq!(table.len, rtdt::Index(5));
     let old_capacity = table.capacity;
 
     // Clear.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_table_clear_local(rt, rtdt::AnyMut::new(table_ptr), &*table_tydesc)
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Length is 0 but capacity preserved.
     assert_eq!(table.len, rtdt::Index::ZERO);
@@ -510,10 +503,10 @@ fn test_table_clone() {
     for i in 0..3 {
         let row = Row { val: i * 10 };
         unsafe {
-            datalove_rt::c::dtlv_rti_table_push_row_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_table_push_row_local(
                 rt, rtdt::AnyMut::new(table_ptr), &*table_tydesc,
                 rtdt::AnyRef::from_ref(&row), &*row_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
     }
 
@@ -525,7 +518,7 @@ fn test_table_clone() {
     };
     let cloned_ptr = &mut cloned as *mut rtdt::Table as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             rtdt::AnyRef::new(table_ptr as *const u8),
@@ -534,7 +527,6 @@ fn test_table_clone() {
             &*table_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify clone has same data.
     assert_eq!(cloned.len, table.len);
@@ -577,14 +569,14 @@ fn test_table_eq() {
     for i in 0..3 {
         let row = Row { val: i };
         unsafe {
-            datalove_rt::c::dtlv_rti_table_push_row_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_table_push_row_local(
                 rt, rtdt::AnyMut::new(table1_ptr), &*table_tydesc,
                 rtdt::AnyRef::from_ref(&row), &*row_tydesc,
-            );
-            datalove_rt::c::dtlv_rti_table_push_row_local(
+            ), datalove_rt::c::RtStatus::Ok);
+            assert_eq!(datalove_rt::c::dtlv_rti_table_push_row_local(
                 rt, rtdt::AnyMut::new(table2_ptr), &*table_tydesc,
                 rtdt::AnyRef::from_ref(&row), &*row_tydesc,
-            );
+            ), datalove_rt::c::RtStatus::Ok);
         };
     }
 
@@ -601,10 +593,10 @@ fn test_table_eq() {
     // Push another row to table2, now not equal.
     let row = Row { val: 99 };
     unsafe {
-        datalove_rt::c::dtlv_rti_table_push_row_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_table_push_row_local(
             rt, rtdt::AnyMut::new(table2_ptr), &*table_tydesc,
             rtdt::AnyRef::from_ref(&row), &*row_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let eq = unsafe {
@@ -646,19 +638,19 @@ fn test_table_cmp() {
     for &v in &[1u32, 2] {
         let row = Row { val: v };
         unsafe {
-            datalove_rt::c::dtlv_rti_table_push_row_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_table_push_row_local(
                 rt, rtdt::AnyMut::new(table1_ptr), &*table_tydesc,
                 rtdt::AnyRef::from_ref(&row), &*row_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
     }
     for &v in &[1u32, 3] {
         let row = Row { val: v };
         unsafe {
-            datalove_rt::c::dtlv_rti_table_push_row_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_table_push_row_local(
                 rt, rtdt::AnyMut::new(table2_ptr), &*table_tydesc,
                 rtdt::AnyRef::from_ref(&row), &*row_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
     }
 
@@ -756,8 +748,8 @@ unsafe fn make_string(rt: datalove_rt::c::LocalRtHandle, tydesc: *const rtdt::Ty
         let mut out = std::mem::MaybeUninit::<rtdt::String>::uninit();
         datalove_rt::c::dtlv_rti_string_create_local(rt, rtdt::AnyOut::new(out.as_mut_ptr() as *mut u8), &*tydesc);
         let mut string = out.assume_init();
-        datalove_rt::c::dtlv_rti_string_push_bytes_local(
-            rt, rtdt::AnyMut::from_mut(&mut string), &*tydesc, s.as_ptr(), (s.len() as u32).into());
+        assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
+            rt, rtdt::AnyMut::from_mut(&mut string), &*tydesc, s.as_ptr(), (s.len() as u32).into()), datalove_rt::c::RtStatus::Ok);
         string
     }
 }
@@ -779,22 +771,22 @@ fn test_table_set_moves_the_value_in() {
     for text in ["first", "second"] {
         let row = unsafe { make_string(rt, string_tydesc, text) };
         unsafe {
-            datalove_rt::c::dtlv_rti_table_push_row_local(
-                rt, rtdt::AnyMut::new(table_ptr), &*table_tydesc, rtdt::AnyRef::from_ref(&row), &*row_tydesc);
+            assert_eq!(datalove_rt::c::dtlv_rti_table_push_row_local(
+                rt, rtdt::AnyMut::new(table_ptr), &*table_tydesc, rtdt::AnyRef::from_ref(&row), &*row_tydesc), datalove_rt::c::RtStatus::Ok);
         }
         std::mem::forget(row);
     }
 
-    // The status, and whether the row was in bounds.
+    // Whether the row was in bounds.
     let set = |row: u32, col: u32, text: &str| unsafe {
         let mut value = make_string(rt, string_tydesc, text);
         let mut in_bounds = false;
-        let status = datalove_rt::c::dtlv_rti_table_set_local(
+        datalove_rt::c::dtlv_rti_table_set_local(
             rt, rtdt::AnyMut::new(table_ptr), &*table_tydesc, row.into(), col,
             rtdt::AnyOwned::new(&mut value as *mut rtdt::String as *mut u8), &*string_tydesc,
             &mut in_bounds);
         std::mem::forget(value);
-        (status, in_bounds)
+        in_bounds
     };
     let get = |row: u32| unsafe {
         let ptr = datalove_rt::c::dtlv_rti_table_get_local(
@@ -802,15 +794,13 @@ fn test_table_set_moves_the_value_in() {
         (*(ptr as *const rtdt::String)).as_str().S()
     };
 
-    assert_eq!(set(1, 0, "replaced"), (datalove_rt::c::RtStatus::Ok, true));
+    assert!(set(1, 0, "replaced"));
     assert_eq!(get(0), "first");
     assert_eq!(get(1), "replaced");
-    assert_eq!(set(2, 0, "past the last row"), (datalove_rt::c::RtStatus::Ok, false));
-    // A column comes from the table's type, so one it lacks is a bug.
-    assert_eq!(set(0, 1, "past the last column").0, datalove_rt::c::RtStatus::Error);
+    assert!(!set(2, 0, "past the last row"));
     assert_eq!(get(0), "first");
     assert_eq!(get(1), "replaced");
 
     unsafe { datalove_rt::c::dtlv_rti_table_destroy_local(rt, rtdt::AnyOwned::new(table_ptr), &*table_tydesc) };
-    assert_eq!(unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) }, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 }

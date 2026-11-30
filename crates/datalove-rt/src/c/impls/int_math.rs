@@ -7,15 +7,18 @@ use crate::c::RtStatus;
 /// The most limbs an `Int` holds, its size being a signed 32-bit count.
 const MAX_LIMBS: usize = i32::MAX as usize;
 
+/// Why an `Int` result could not be made.
+const TOO_LARGE: &str = "an int too large to hold";
+
 /// Write zero for a result too large for an `Int`, and fail.
 ///
 /// The zero is so that a caller that goes on to drop the result has a well
 /// formed `Int` to drop.
-fn too_large(result: &mut rtdt::Int) -> RtStatus {
+fn too_large(rt: &mut RtLocal, result: &mut rtdt::Int) -> RtStatus {
     result.data = std::ptr::null();
     result.size_and_sign = 0;
     result.capacity = rtdt::Index::ZERO;
-    RtStatus::Error
+    rt.fail(TOO_LARGE)
 }
 
 // ============================================================================
@@ -489,7 +492,7 @@ pub(crate) unsafe fn int_add_impl(
 
         // A carry can take the sum a limb past the larger operand.
         if a_abs_size.max(b_abs_size) >= MAX_LIMBS {
-            return too_large(result);
+            return too_large(rt, result);
         }
 
         // Handle zero cases.
@@ -604,7 +607,7 @@ pub(crate) unsafe fn int_mul_impl(
         let b_is_neg = b_size < 0;
 
         if a_abs_size + b_abs_size > MAX_LIMBS {
-            return too_large(result);
+            return too_large(rt, result);
         }
 
         // Handle zero cases.
@@ -700,7 +703,7 @@ unsafe fn add_assign_signed(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u32]
         // The magnitudes add, keeping the sign.
         let max_len = a_len.max(b_len);
         if max_len >= MAX_LIMBS {
-            return RtStatus::Error;
+            return rt.fail(TOO_LARGE);
         }
         if max_len + 1 > capacity {
             return unsafe { add_assign_elsewhere(rt, a, b_limbs, b_neg) };
@@ -774,19 +777,15 @@ pub(crate) unsafe fn int_div_assign_checked_impl(
     a_mut: *mut u8,
     b_in: *const u8,
     overflow_out: *mut bool,
-) -> RtStatus {
+) {
     unsafe {
         let mut quotient = std::mem::MaybeUninit::<rtdt::Int>::uninit();
-        let status = int_div_checked_impl(rt, a_mut, b_in, quotient.as_mut_ptr() as *mut u8, overflow_out);
-        if status != RtStatus::Ok {
-            return status;
-        }
+        int_div_checked_impl(rt, a_mut, b_in, quotient.as_mut_ptr() as *mut u8, overflow_out);
         // A zero divisor's quotient is a zero, holding nothing to free.
         if !*overflow_out {
             replace(rt, &mut *(a_mut as *mut rtdt::Int), quotient.assume_init());
         }
     }
-    RtStatus::Ok
 }
 
 /// Free `a`'s buffer and give it `value` instead.
@@ -812,7 +811,7 @@ pub(crate) unsafe fn int_neg_impl(
     rt: &mut RtLocal,
     a_in: *const u8,
     result_out: *mut u8,
-) -> RtStatus {
+) {
     unsafe {
         let a = &*(a_in as *const rtdt::Int);
         let result = &mut *(result_out as *mut rtdt::Int);
@@ -825,7 +824,7 @@ pub(crate) unsafe fn int_neg_impl(
             result.data = std::ptr::null();
             result.size_and_sign = 0;
             result.capacity = rtdt::Index::ZERO;
-            return RtStatus::Ok;
+            return;
         }
 
         // Allocate limbs for result.
@@ -840,8 +839,6 @@ pub(crate) unsafe fn int_neg_impl(
         result.data = limbs_ptr as *const u32;
         result.size_and_sign = -size_and_sign;
         result.capacity = rtdt::Index(abs_size as rtdt::IndexRepr);
-
-        RtStatus::Ok
     }
 }
 
@@ -854,7 +851,7 @@ pub(crate) unsafe fn int_div_checked_impl(
     b_in: *const u8,
     result_out: *mut u8,
     overflow_out: *mut bool,
-) -> RtStatus {
+) {
     unsafe {
         let a = &*(a_in as *const rtdt::Int);
         let b = &*(b_in as *const rtdt::Int);
@@ -874,7 +871,7 @@ pub(crate) unsafe fn int_div_checked_impl(
             result.data = std::ptr::null();
             result.size_and_sign = 0;
             result.capacity = rtdt::Index::ZERO;
-            return RtStatus::Ok;
+            return;
         }
 
         let b_limbs = std::slice::from_raw_parts(b.data, b_abs_size);
@@ -890,7 +887,7 @@ pub(crate) unsafe fn int_div_checked_impl(
             result.data = std::ptr::null();
             result.size_and_sign = 0;
             result.capacity = rtdt::Index::ZERO;
-            return RtStatus::Ok;
+            return;
         }
 
         let a_limbs = std::slice::from_raw_parts(a.data, a_abs_size);
@@ -902,7 +899,7 @@ pub(crate) unsafe fn int_div_checked_impl(
             result.data = std::ptr::null();
             result.size_and_sign = 0;
             result.capacity = rtdt::Index::ZERO;
-            return RtStatus::Ok;
+            return;
         }
 
         // Result sign: negative if exactly one operand is negative.
@@ -915,8 +912,6 @@ pub(crate) unsafe fn int_div_checked_impl(
             q_len as i32
         };
         result.capacity = rtdt::Index(q_capacity as rtdt::IndexRepr);
-
-        RtStatus::Ok
     }
 }
 
@@ -982,7 +977,7 @@ pub(crate) unsafe fn int_from_fixed_impl(
     src_in: *const u8,
     src_tydesc: &rtdt::TyDesc,
     result_out: *mut u8,
-) -> RtStatus {
+) {
     unsafe {
         let type_tag = src_tydesc.type_tag;
         let result = &mut *(result_out as *mut rtdt::Int);
@@ -1016,10 +1011,7 @@ pub(crate) unsafe fn int_from_fixed_impl(
                 let v = *(src_in as *const rtdt::OffsetRepr) as i64;
                 (v.unsigned_abs(), v < 0)
             }
-            _ => {
-                // Not a fixed-width integer type - shouldn't happen.
-                return RtStatus::Error;
-            }
+            other => panic!("widening {other:?}, which is not a fixed-width integer, to an int"),
         };
 
         // Initialize the Int struct.
@@ -1043,8 +1035,6 @@ pub(crate) unsafe fn int_from_fixed_impl(
             result.size_and_sign = if is_negative { -2 } else { 2 };
             result.capacity = rtdt::Index(2);
         }
-
-        RtStatus::Ok
     }
 }
 
@@ -1064,7 +1054,7 @@ pub(crate) unsafe fn int_from_limbs_impl(
         let result = &mut *(result_out as *mut rtdt::Int);
 
         if limb_count as usize > MAX_LIMBS {
-            return too_large(result);
+            return too_large(rt, result);
         }
 
         if limb_count == 0 {

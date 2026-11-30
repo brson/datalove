@@ -2429,7 +2429,7 @@ proptest! {
         // Clone the value into a buffer.
         let tydesc = inst.tydesc.as_ref();
         let mut clone_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc.size as usize);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_clone_local(
                 rt.handle(),
                 AnyRef::new(inst.ptr),
@@ -2438,7 +2438,6 @@ proptest! {
                 inst.tydesc.as_ref(),
             )
         };
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         let result = unsafe {
             datalove_rt::c::dtlv_rti_eq_local(

@@ -131,14 +131,13 @@ fn test_list_create_empty() -> AnyResult<()> {
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
     // Create the list.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify the list is empty.
     assert!(list.data.is_null());
@@ -146,17 +145,15 @@ fn test_list_create_empty() -> AnyResult<()> {
     assert_eq!(list.capacity, rtdt::Index::ZERO);
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -178,31 +175,28 @@ fn test_list_destroy_empty() -> AnyResult<()> {
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
     // Create then destroy the list.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify list is cleared.
     assert!(list.data.is_null());
     assert_eq!(list.size, rtdt::Index::ZERO);
     assert_eq!(list.capacity, rtdt::Index::ZERO);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -224,40 +218,36 @@ fn test_list_clear_empty() -> AnyResult<()> {
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
     // Create the list.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Clear the empty list.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_clear_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify list is still empty.
     assert_eq!(list.size, rtdt::Index::ZERO);
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -283,14 +273,13 @@ fn test_list_push_single() -> AnyResult<()> {
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
     // Create the list.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push 42.
     let mut value = 42u32;
@@ -310,17 +299,15 @@ fn test_list_push_single() -> AnyResult<()> {
     assert!(!list.data.is_null());
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -341,14 +328,13 @@ fn test_list_push_multiple() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push 5 elements.
     for i in 0u32..5 {
@@ -369,17 +355,15 @@ fn test_list_push_multiple() -> AnyResult<()> {
     assert_eq!(list.size, rtdt::Index(5));
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -401,20 +385,19 @@ fn test_list_pop_empty() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Try to pop from empty list.
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_pop_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
@@ -423,24 +406,21 @@ fn test_list_pop_empty() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Check that we got None.
     let tag = unsafe { *option_buffer.as_ptr() };
     assert_eq!(tag, rtdt::OptionTag::None as u8);
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -462,14 +442,13 @@ fn test_list_push_pop() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push 42.
     let mut value = 42u32;
@@ -489,7 +468,7 @@ fn test_list_push_pop() -> AnyResult<()> {
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_pop_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
@@ -498,7 +477,6 @@ fn test_list_push_pop() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Check that we got Some(42).
     let tag = unsafe { *option_buffer.as_ptr() };
@@ -514,17 +492,15 @@ fn test_list_push_pop() -> AnyResult<()> {
     assert_eq!(list.size, rtdt::Index::ZERO);
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -550,20 +526,19 @@ fn test_list_get_empty() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Try to get element at index 0.
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
@@ -573,24 +548,21 @@ fn test_list_get_empty() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Check that we got None.
     let tag = unsafe { *option_buffer.as_ptr() };
     assert_eq!(tag, rtdt::OptionTag::None as u8);
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -612,14 +584,13 @@ fn test_list_get_valid() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push 3 elements.
     for i in 0u32..3 {
@@ -640,7 +611,7 @@ fn test_list_get_valid() -> AnyResult<()> {
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
@@ -650,7 +621,6 @@ fn test_list_get_valid() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Check that we got Some(10).
     let tag = unsafe { *option_buffer.as_ptr() };
@@ -663,17 +633,15 @@ fn test_list_get_valid() -> AnyResult<()> {
     assert_eq!(retrieved_value, 10);
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -695,14 +663,13 @@ fn test_list_get_out_of_bounds() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push 2 elements.
     for i in 0u32..2 {
@@ -723,7 +690,7 @@ fn test_list_get_out_of_bounds() -> AnyResult<()> {
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
@@ -733,24 +700,21 @@ fn test_list_get_out_of_bounds() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Check that we got None.
     let tag = unsafe { *option_buffer.as_ptr() };
     assert_eq!(tag, rtdt::OptionTag::None as u8);
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -775,14 +739,13 @@ fn test_list_capacity_growth() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push 10 elements to trigger capacity growth.
     for i in 0u32..10 {
@@ -808,17 +771,15 @@ fn test_list_capacity_growth() -> AnyResult<()> {
     assert!(list.capacity >= rtdt::Index(10));
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -839,14 +800,13 @@ fn test_list_reserve() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Reserve capacity for 20 elements.
     let status = unsafe {
@@ -864,17 +824,15 @@ fn test_list_reserve() -> AnyResult<()> {
     assert_eq!(list.size, rtdt::Index::ZERO);
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -895,14 +853,13 @@ fn test_list_shrink_to_fit() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Reserve large capacity.
     let status = unsafe {
@@ -932,31 +889,28 @@ fn test_list_shrink_to_fit() -> AnyResult<()> {
     }
 
     // Shrink to fit.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_shrink_to_fit_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Capacity should now be 3.
     assert_eq!(list.capacity, rtdt::Index(3));
     assert_eq!(list.size, rtdt::Index(3));
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -982,14 +936,13 @@ fn test_list_insert_at_start() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push [10, 20, 30].
     for i in 1u32..=3 {
@@ -1029,7 +982,7 @@ fn test_list_insert_at_start() -> AnyResult<()> {
 
     for (idx, expected) in [(0, 5), (1, 10), (2, 20), (3, 30)] {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
@@ -1039,7 +992,6 @@ fn test_list_insert_at_start() -> AnyResult<()> {
                 &*option_tydesc,
             )
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         let tag = unsafe { *option_buffer.as_ptr() };
         assert_eq!(tag, rtdt::OptionTag::Some as u8);
@@ -1052,17 +1004,15 @@ fn test_list_insert_at_start() -> AnyResult<()> {
     }
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1084,14 +1034,13 @@ fn test_list_remove_middle() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push [0, 10, 20, 30, 40].
     for i in 0u32..5 {
@@ -1112,7 +1061,7 @@ fn test_list_remove_middle() -> AnyResult<()> {
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_remove_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
@@ -1122,7 +1071,6 @@ fn test_list_remove_middle() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Check removed value.
     let tag = unsafe { *option_buffer.as_ptr() };
@@ -1138,17 +1086,15 @@ fn test_list_remove_middle() -> AnyResult<()> {
     assert_eq!(list.size, rtdt::Index(4));
 
     // Clean up.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1234,13 +1180,13 @@ unsafe fn create_runtime_string(
         let mut string = string.assume_init();
 
         if !s.is_empty() {
-            datalove_rt::c::dtlv_rti_string_push_bytes_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
                 rt,
                 rtdt::AnyMut::from_mut(&mut string),
                 &*string_tydesc,
                 s.as_ptr(),
                 (s.len() as u32).into(),
-            );
+            ), datalove_rt::c::RtStatus::Ok);
         }
 
         string
@@ -1267,30 +1213,27 @@ fn test_list_create_empty_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     assert!(list.data.is_null());
     assert_eq!(list.size, rtdt::Index::ZERO);
     assert_eq!(list.capacity, rtdt::Index::ZERO);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1311,30 +1254,27 @@ fn test_list_destroy_empty_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     assert!(list.data.is_null());
     assert_eq!(list.size, rtdt::Index::ZERO);
     assert_eq!(list.capacity, rtdt::Index::ZERO);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1355,37 +1295,33 @@ fn test_list_clear_empty_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_clear_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     assert_eq!(list.size, rtdt::Index::ZERO);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1406,14 +1342,13 @@ fn test_list_push_single_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     unsafe {
         let mut string_val = create_runtime_string(rt, "hello", element_tydesc);
@@ -1430,17 +1365,15 @@ fn test_list_push_single_string() -> AnyResult<()> {
     assert_eq!(list.size, rtdt::Index(1));
     assert!(!list.data.is_null());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1461,14 +1394,13 @@ fn test_list_push_multiple_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let strings = ["str0", "str1", "str2", "str3", "str4"];
 
@@ -1488,17 +1420,15 @@ fn test_list_push_multiple_string() -> AnyResult<()> {
 
     assert_eq!(list.size, rtdt::Index(5));
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1520,19 +1450,18 @@ fn test_list_pop_empty_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_pop_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
@@ -1541,22 +1470,19 @@ fn test_list_pop_empty_string() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let tag = unsafe { *option_buffer.as_ptr() };
     assert_eq!(tag, rtdt::OptionTag::None as u8);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1578,14 +1504,13 @@ fn test_list_push_pop_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     unsafe {
         let mut string_val = create_runtime_string(rt, "test_string", element_tydesc);
@@ -1604,7 +1529,7 @@ fn test_list_push_pop_string() -> AnyResult<()> {
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_pop_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
@@ -1613,7 +1538,6 @@ fn test_list_push_pop_string() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let tag = unsafe { *option_buffer.as_ptr() };
     assert_eq!(tag, rtdt::OptionTag::Some as u8);
@@ -1621,26 +1545,23 @@ fn test_list_push_pop_string() -> AnyResult<()> {
     assert_eq!(list.size, rtdt::Index::ZERO);
 
     // Clean up the cloned option value.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             rtdt::AnyOwned::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1662,19 +1583,18 @@ fn test_list_get_empty_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
@@ -1684,22 +1604,19 @@ fn test_list_get_empty_string() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let tag = unsafe { *option_buffer.as_ptr() };
     assert_eq!(tag, rtdt::OptionTag::None as u8);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1721,14 +1638,13 @@ fn test_list_get_valid_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let strings = ["first", "second", "third"];
 
@@ -1749,7 +1665,7 @@ fn test_list_get_valid_string() -> AnyResult<()> {
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
@@ -1759,32 +1675,28 @@ fn test_list_get_valid_string() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let tag = unsafe { *option_buffer.as_ptr() };
     assert_eq!(tag, rtdt::OptionTag::Some as u8);
 
     // Clean up the cloned option value.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             rtdt::AnyOwned::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1806,14 +1718,13 @@ fn test_list_get_out_of_bounds_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     for i in 0..2 {
         unsafe {
@@ -1833,7 +1744,7 @@ fn test_list_get_out_of_bounds_string() -> AnyResult<()> {
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
@@ -1843,22 +1754,19 @@ fn test_list_get_out_of_bounds_string() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let tag = unsafe { *option_buffer.as_ptr() };
     assert_eq!(tag, rtdt::OptionTag::None as u8);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1879,14 +1787,13 @@ fn test_list_capacity_growth_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     for i in 0..10 {
         unsafe {
@@ -1910,17 +1817,15 @@ fn test_list_capacity_growth_string() -> AnyResult<()> {
     assert_eq!(list.size, rtdt::Index(10));
     assert!(list.capacity >= rtdt::Index(10));
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -1941,14 +1846,13 @@ fn test_list_shrink_to_fit_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let status = unsafe {
         datalove_rt::c::dtlv_rti_list_reserve_local(
@@ -1976,29 +1880,26 @@ fn test_list_shrink_to_fit_string() -> AnyResult<()> {
         }
     }
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_shrink_to_fit_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     assert_eq!(list.capacity, rtdt::Index(3));
     assert_eq!(list.size, rtdt::Index(3));
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2019,14 +1920,13 @@ fn test_list_insert_at_start_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     for s in &["second", "third", "fourth"] {
         unsafe {
@@ -2060,17 +1960,15 @@ fn test_list_insert_at_start_string() -> AnyResult<()> {
 
     assert_eq!(list.size, rtdt::Index(4));
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2092,14 +1990,13 @@ fn test_list_remove_middle_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     for i in 0..5 {
         unsafe {
@@ -2119,7 +2016,7 @@ fn test_list_remove_middle_string() -> AnyResult<()> {
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_remove_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
@@ -2129,7 +2026,6 @@ fn test_list_remove_middle_string() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let tag = unsafe { *option_buffer.as_ptr() };
     assert_eq!(tag, rtdt::OptionTag::Some as u8);
@@ -2137,26 +2033,23 @@ fn test_list_remove_middle_string() -> AnyResult<()> {
     assert_eq!(list.size, rtdt::Index(4));
 
     // Clean up the cloned option value.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             rtdt::AnyOwned::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2182,14 +2075,13 @@ fn test_list_set_valid() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push [10, 20, 30].
     for i in 1u32..=3 {
@@ -2209,7 +2101,7 @@ fn test_list_set_valid() -> AnyResult<()> {
     // Set index 1 to 999.
     let mut new_value = 999u32;
     let mut in_bounds = false;
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_set_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
@@ -2220,7 +2112,6 @@ fn test_list_set_valid() -> AnyResult<()> {
             &mut in_bounds,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
     assert!(in_bounds);
 
     // Verify list is [10, 999, 30].
@@ -2228,7 +2119,7 @@ fn test_list_set_valid() -> AnyResult<()> {
 
     for (idx, expected) in [(0, 10), (1, 999), (2, 30)] {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
@@ -2238,7 +2129,6 @@ fn test_list_set_valid() -> AnyResult<()> {
                 &*option_tydesc,
             )
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         let tag = unsafe { *option_buffer.as_ptr() };
         assert_eq!(tag, rtdt::OptionTag::Some as u8);
@@ -2250,17 +2140,15 @@ fn test_list_set_valid() -> AnyResult<()> {
         assert_eq!(retrieved_value, expected);
     }
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2281,14 +2169,13 @@ fn test_list_set_out_of_bounds() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push 2 elements.
     for i in 0u32..2 {
@@ -2308,7 +2195,7 @@ fn test_list_set_out_of_bounds() -> AnyResult<()> {
     // Try to set at index 5 (out of bounds).
     let mut new_value = 999u32;
     let mut in_bounds = false;
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_set_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
@@ -2319,20 +2206,17 @@ fn test_list_set_out_of_bounds() -> AnyResult<()> {
             &mut in_bounds,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
     assert!(!in_bounds);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2353,14 +2237,13 @@ fn test_list_set_string() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push ["first", "second", "third"].
     for s in &["first", "second", "third"] {
@@ -2381,7 +2264,7 @@ fn test_list_set_string() -> AnyResult<()> {
     unsafe {
         let mut new_string = create_runtime_string(rt, "REPLACED", element_tydesc);
         let mut in_bounds = false;
-        let status = datalove_rt::c::dtlv_rti_list_set_local(
+        datalove_rt::c::dtlv_rti_list_set_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
             &*list_tydesc,
@@ -2390,23 +2273,20 @@ fn test_list_set_string() -> AnyResult<()> {
             &*element_tydesc,
             &mut in_bounds,
         );
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
         assert!(in_bounds);
     }
 
     assert_eq!(list.size, rtdt::Index(3));
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2433,7 +2313,7 @@ fn test_list_create_from_slice_empty() -> AnyResult<()> {
 
     // Create from empty slice (use a non-null but empty slice).
     let slice: [u32; 0] = [];
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_from_slice_local(
             rt,
             slice.as_ptr() as *const u8,
@@ -2443,21 +2323,18 @@ fn test_list_create_from_slice_empty() -> AnyResult<()> {
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     assert_eq!(list.size, rtdt::Index::ZERO);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2480,7 +2357,7 @@ fn test_list_create_from_slice_multiple() -> AnyResult<()> {
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
     let slice: [u32; 5] = [10, 20, 30, 40, 50];
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_from_slice_local(
             rt,
             slice.as_ptr() as *const u8,
@@ -2490,7 +2367,6 @@ fn test_list_create_from_slice_multiple() -> AnyResult<()> {
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     assert_eq!(list.size, rtdt::Index(5));
     assert!(list.capacity >= rtdt::Index(5));
@@ -2500,7 +2376,7 @@ fn test_list_create_from_slice_multiple() -> AnyResult<()> {
 
     for (idx, expected) in slice.iter().enumerate() {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
@@ -2510,7 +2386,6 @@ fn test_list_create_from_slice_multiple() -> AnyResult<()> {
                 &*option_tydesc,
             )
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         let tag = unsafe { *option_buffer.as_ptr() };
         assert_eq!(tag, rtdt::OptionTag::Some as u8);
@@ -2522,17 +2397,15 @@ fn test_list_create_from_slice_multiple() -> AnyResult<()> {
         assert_eq!(retrieved_value, *expected);
     }
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2558,14 +2431,13 @@ fn test_list_extend_from_slice_empty_list() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Extend with [10, 20, 30].
     let slice: [u32; 3] = [10, 20, 30];
@@ -2588,7 +2460,7 @@ fn test_list_extend_from_slice_empty_list() -> AnyResult<()> {
 
     for (idx, expected) in slice.iter().enumerate() {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
@@ -2598,7 +2470,6 @@ fn test_list_extend_from_slice_empty_list() -> AnyResult<()> {
                 &*option_tydesc,
             )
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         let value_ptr = unsafe {
             option_buffer.as_ptr().add(option_layout.payload_offset as usize) as *const u32
@@ -2607,17 +2478,15 @@ fn test_list_extend_from_slice_empty_list() -> AnyResult<()> {
         assert_eq!(retrieved_value, *expected);
     }
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2639,14 +2508,13 @@ fn test_list_extend_from_slice_nonempty_list() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push initial elements [1, 2].
     for i in 1u32..=2 {
@@ -2687,7 +2555,7 @@ fn test_list_extend_from_slice_nonempty_list() -> AnyResult<()> {
 
     for (idx, exp) in expected.iter().enumerate() {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
@@ -2697,7 +2565,6 @@ fn test_list_extend_from_slice_nonempty_list() -> AnyResult<()> {
                 &*option_tydesc,
             )
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         let value_ptr = unsafe {
             option_buffer.as_ptr().add(option_layout.payload_offset as usize) as *const u32
@@ -2706,17 +2573,15 @@ fn test_list_extend_from_slice_nonempty_list() -> AnyResult<()> {
         assert_eq!(retrieved_value, *exp);
     }
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2737,14 +2602,13 @@ fn test_list_extend_from_slice_empty_slice() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push initial elements.
     for i in 0u32..3 {
@@ -2780,17 +2644,15 @@ fn test_list_extend_from_slice_empty_slice() -> AnyResult<()> {
     // Size should be unchanged.
     assert_eq!(list.size, size_before);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2815,14 +2677,13 @@ fn test_list_shrink_to_fit_empty_with_capacity() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Reserve capacity.
     let status = unsafe {
@@ -2840,30 +2701,27 @@ fn test_list_shrink_to_fit_empty_with_capacity() -> AnyResult<()> {
     assert_eq!(list.size, rtdt::Index::ZERO);
 
     // Shrink to fit on empty list should free the buffer.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_shrink_to_fit_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     assert_eq!(list.capacity, rtdt::Index::ZERO);
     assert!(list.data.is_null());
     assert_eq!(list.size, rtdt::Index::ZERO);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2885,14 +2743,13 @@ fn test_list_insert_at_end() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push [10, 20].
     for i in 1u32..=2 {
@@ -2933,7 +2790,7 @@ fn test_list_insert_at_end() -> AnyResult<()> {
 
     for (idx, expected) in [(0, 10), (1, 20), (2, 30)] {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
@@ -2943,7 +2800,6 @@ fn test_list_insert_at_end() -> AnyResult<()> {
                 &*option_tydesc,
             )
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         let value_ptr = unsafe {
             option_buffer.as_ptr().add(option_layout.payload_offset as usize) as *const u32
@@ -2952,17 +2808,15 @@ fn test_list_insert_at_end() -> AnyResult<()> {
         assert_eq!(retrieved_value, expected);
     }
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -2983,14 +2837,13 @@ fn test_list_insert_beyond_end() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push 2 elements.
     for i in 0u32..2 {
@@ -3027,17 +2880,15 @@ fn test_list_insert_beyond_end() -> AnyResult<()> {
     // Size should be unchanged.
     assert_eq!(list.size, rtdt::Index(2));
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -3059,14 +2910,13 @@ fn test_list_remove_last() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push [10, 20, 30].
     for i in 1u32..=3 {
@@ -3087,7 +2937,7 @@ fn test_list_remove_last() -> AnyResult<()> {
     let option_layout = rtdt::layout::compute_option_layout(unsafe { rtdt::TyDescRef::from_ptr(option_tydesc) });
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_remove_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
@@ -3097,7 +2947,6 @@ fn test_list_remove_last() -> AnyResult<()> {
             &*option_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     let tag = unsafe { *option_buffer.as_ptr() };
     assert_eq!(tag, rtdt::OptionTag::Some as u8);
@@ -3113,7 +2962,7 @@ fn test_list_remove_last() -> AnyResult<()> {
     // Verify remaining elements [10, 20].
     for (idx, expected) in [(0, 10), (1, 20)] {
         let mut opt_buf = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
@@ -3123,7 +2972,6 @@ fn test_list_remove_last() -> AnyResult<()> {
                 &*option_tydesc,
             )
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         let val_ptr = unsafe {
             opt_buf.as_ptr().add(option_layout.payload_offset as usize) as *const u32
@@ -3132,17 +2980,15 @@ fn test_list_remove_last() -> AnyResult<()> {
         assert_eq!(val, expected);
     }
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -3163,14 +3009,13 @@ fn test_list_clear_nonempty() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Push elements.
     for i in 0u32..5 {
@@ -3191,30 +3036,27 @@ fn test_list_clear_nonempty() -> AnyResult<()> {
     let capacity_before = list.capacity;
 
     // Clear the list.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_clear_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Size should be 0, capacity should be preserved.
     assert_eq!(list.size, rtdt::Index::ZERO);
     assert_eq!(list.capacity, capacity_before);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -3235,14 +3077,13 @@ fn test_list_reserve_already_sufficient() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_create_local(
             rt,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Reserve 20.
     let status = unsafe {
@@ -3287,17 +3128,15 @@ fn test_list_reserve_already_sufficient() -> AnyResult<()> {
     // Capacity should be unchanged.
     assert_eq!(list.capacity, capacity_after_first);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_destroy_local(
             rt,
             rtdt::AnyOwned::new(list_ptr),
             &*list_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }
@@ -3335,8 +3174,7 @@ fn test_list_full_index_refuses_growth() -> AnyResult<()> {
     assert_eq!(list.size, rtdt::Index(rtdt::IndexRepr::MAX));
     assert_eq!(list.capacity, rtdt::Index(rtdt::IndexRepr::MAX));
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
     Ok(())
 }
 
@@ -3357,8 +3195,7 @@ fn test_list_swap() -> AnyResult<()> {
     };
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_list_create_local(rt, rtdt::AnyOut::new(list_ptr), &*list_tydesc) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_list_create_local(rt, rtdt::AnyOut::new(list_ptr), &*list_tydesc) };
 
     // Push [0, 10, 20, 30, 40].
     for i in 0u32..5 {
@@ -3377,10 +3214,9 @@ fn test_list_swap() -> AnyResult<()> {
     // Whether both indices were in bounds.
     let swap = |i, j| {
         let mut in_bounds = false;
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_list_swap_local(rt, rtdt::AnyMut::new(list_ptr), &*list_tydesc, i, j, &mut in_bounds)
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok);
         in_bounds
     };
     assert!(swap(1, 3));
@@ -3393,10 +3229,8 @@ fn test_list_swap() -> AnyResult<()> {
     assert!(!swap(5, 5));
     assert_eq!(elements(&list), vec![40, 30, 20, 10, 0]);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_list_destroy_local(rt, rtdt::AnyOwned::new(list_ptr), &*list_tydesc) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_list_destroy_local(rt, rtdt::AnyOwned::new(list_ptr), &*list_tydesc) };
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     Ok(())
 }

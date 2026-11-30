@@ -1,6 +1,6 @@
 //! Writing a runtime value in the binary encoding.
 
-use datalove_rt::c::{LocalRtHandle, RtStatus};
+use datalove_rt::c::LocalRtHandle;
 use datalove_rtdt as rtdt;
 use datalove_rtdt::ordered::{write_escaped, write_str, write_varint};
 use datalove_rtdt::tyenc::encode_type;
@@ -119,9 +119,8 @@ unsafe fn value_into(rt: LocalRtHandle, td: TyDescRef<'_>, p: *const u8, out: &m
             TyTag::Set => {
                 let element = td.set_element_ty();
                 let mut cursor = std::mem::MaybeUninit::<rtdt::TreeCursor>::uninit();
-                let status = datalove_rt::c::dtlv_rti_btreeset_cursor_begin_local(
+                datalove_rt::c::dtlv_rti_btreeset_cursor_begin_local(
                     rt, rtdt::AnyRef::new(p), td.as_ref(), cursor.as_mut_ptr());
-                assert_eq!(status, RtStatus::Ok, "a set's walk begins");
                 let mut cursor = cursor.assume_init();
                 while !cursor.leaf.is_null() {
                     out.push(1);
@@ -133,9 +132,8 @@ unsafe fn value_into(rt: LocalRtHandle, td: TyDescRef<'_>, p: *const u8, out: &m
             TyTag::Map => {
                 let (key, value) = (td.map_key_ty(), td.map_value_ty());
                 let mut cursor = std::mem::MaybeUninit::<rtdt::TreeCursor>::uninit();
-                let status = datalove_rt::c::dtlv_rti_btreemap_cursor_begin_local(
+                datalove_rt::c::dtlv_rti_btreemap_cursor_begin_local(
                     rt, rtdt::AnyRef::new(p), td.as_ref(), cursor.as_mut_ptr());
-                assert_eq!(status, RtStatus::Ok, "a map's walk begins");
                 let mut cursor = cursor.assume_init();
                 while !cursor.leaf.is_null() {
                     out.push(1);
@@ -205,9 +203,8 @@ unsafe fn packed_into(rt: LocalRtHandle, data: *const rtdt::Data, out: &mut Vec<
     let mut value: *const u8 = std::ptr::null();
     let mut tydesc: *const rtdt::TyDesc = std::ptr::null();
     unsafe {
-        let status = datalove_rt::c::dtlv_rti_data_borrow(
+        datalove_rt::c::dtlv_rti_data_borrow(
             data as *const u8, scratch.as_mut_ptr(), &mut value, &mut tydesc);
-        assert_eq!(status, RtStatus::Ok, "a data lends what it holds");
         let td = TyDescRef::from_ptr(tydesc);
         encode_type(td, out);
         value_into(rt, td, value, out);

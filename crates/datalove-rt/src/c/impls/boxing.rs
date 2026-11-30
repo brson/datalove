@@ -1,6 +1,5 @@
 //! Boxing operations for Data and Error types.
 
-use crate::c::RtStatus;
 use crate::c::impls::rt_local::RtLocal;
 use datalove_rtdt as rtdt;
 use rtdt::TyTag;
@@ -104,7 +103,7 @@ pub unsafe fn error_from_local(
     inner_in: *const u8,
     inner_tydesc: &rtdt::TyDesc,
     dest_out: *mut u8,
-) -> RtStatus {
+) {
     // Error uses the same encoding as Data, so a scalar packs the same way.
     let tytag = inner_tydesc.type_tag;
     if tytag.can_inline() {
@@ -112,7 +111,7 @@ pub unsafe fn error_from_local(
             let data = inline_data(inner_in, inner_tydesc, tytag);
             std::ptr::write(dest_out as *mut rtdt::Error, std::mem::transmute(data));
         }
-        return RtStatus::Ok;
+        return;
     }
 
     let inner_size = inner_tydesc.size as usize;
@@ -121,9 +120,6 @@ pub unsafe fn error_from_local(
     let moved_ptr = unsafe {
         rt.alloc.alloc(inner_tydesc.size, inner_tydesc.align, 1)
     };
-    if moved_ptr.is_null() {
-        return RtStatus::Error;
-    }
 
     // Move inner value to heap storage (bitwise copy).
     unsafe {
@@ -136,8 +132,6 @@ pub unsafe fn error_from_local(
         let data = rtdt::Data::from_pointers(inner_tydesc, moved_ptr);
         std::ptr::write(dest_out as *mut rtdt::Error, std::mem::transmute(data));
     }
-
-    RtStatus::Ok
 }
 
 /// Create a Data from any value (moves the value to heap).
@@ -149,7 +143,7 @@ pub unsafe fn data_from_local(
     inner_in: *const u8,
     inner_tydesc: &rtdt::TyDesc,
     dest_out: *mut u8,
-) -> RtStatus {
+) {
     let tytag = inner_tydesc.type_tag;
     // A scalar goes in the two words directly rather than onto the heap.
     if tytag.can_inline() {
@@ -157,7 +151,7 @@ pub unsafe fn data_from_local(
             let data = inline_data(inner_in, inner_tydesc, tytag);
             std::ptr::write(dest_out as *mut rtdt::Data, data);
         }
-        return RtStatus::Ok;
+        return;
     }
 
     let inner_size = inner_tydesc.size as usize;
@@ -166,9 +160,6 @@ pub unsafe fn data_from_local(
     let moved_ptr = unsafe {
         rt.alloc.alloc(inner_tydesc.size, inner_tydesc.align, 1)
     };
-    if moved_ptr.is_null() {
-        return RtStatus::Error;
-    }
 
     // Move inner value to heap storage (bitwise copy).
     unsafe {
@@ -180,6 +171,4 @@ pub unsafe fn data_from_local(
         let data = rtdt::Data::from_pointers(inner_tydesc, moved_ptr);
         std::ptr::write(dest_out as *mut rtdt::Data, data);
     }
-
-    RtStatus::Ok
 }

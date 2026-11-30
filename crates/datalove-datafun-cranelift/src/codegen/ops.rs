@@ -856,7 +856,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
     }
 
     /// Call one of the runtime's `int` updates on a place, with `extra`
-    /// arguments after the operands, giving its status.
+    /// arguments after the operands.
     fn call_int_assign(
         &mut self,
         builder: &mut FunctionBuilder,
@@ -864,7 +864,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         place: &Operand,
         rhs: &Operand,
         extra: &[cl_ir::Value],
-    ) -> Result<cl_ir::Value, CraneliftError> {
+    ) -> Result<(), CraneliftError> {
         let rt_handle = self.rt_handle_param.ok_or_else(|| {
             CraneliftError::Codegen("Int OpAssign requires runtime handle".into())
         })?;
@@ -876,8 +876,8 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let func_ref = self.module.declare_func_in_func(func_id, builder.func);
         let mut args = vec![rt_handle, place_ptr, int_tydesc_ptr, rhs_ptr, int_tydesc_ptr];
         args.extend_from_slice(extra);
-        let call = builder.ins().call(func_ref, &args);
-        Ok(builder.inst_results(call)[0])
+        builder.ins().call(func_ref, &args);
+        Ok(())
     }
 
     /// Compile checked bigint division through the runtime.

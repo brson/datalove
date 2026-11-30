@@ -52,10 +52,10 @@ unsafe fn write_string_result(rt: LocalRtHandle, out: &mut MaybeUninit<rtdt::Str
         Ok(len) => len,
         Err(status) => return status as u8,
     };
-    let status = unsafe {
+    unsafe {
         datalove_rti::call::dtlv_rti_string_from_bytes(rt, s.as_ptr(), len, rtdt::AnyOut::from_uninit(out), out_td)
     };
-    status as u8
+    OK
 }
 
 // --- Basic properties ---
@@ -890,7 +890,8 @@ pub unsafe extern "C-unwind" fn dlr_std__list_len(
     unsafe {
         datalove_rti::call::dtlv_rti_list_len_local(
             rt, rtdt::AnyRef::from_ref(list_ptr), list_td, rtdt::AnyOut::from_uninit(out),
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -943,7 +944,8 @@ pub unsafe extern "C-unwind" fn dlr_std__list_get(
     unsafe {
         datalove_rti::call::dtlv_rti_list_get_local(
             rt, rtdt::AnyRef::from_ref(list_ptr), list_ty.as_ref(), index.0, out, out_ty.as_ref(),
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -976,7 +978,8 @@ pub unsafe extern "C-unwind" fn dlr_std__list_pop(
     unsafe {
         datalove_rti::call::dtlv_rti_list_pop_local(
             rt, rtdt::AnyMut::from_mut(list_ptr), list_ty.as_ref(), out, out_ty.as_ref(),
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -989,7 +992,8 @@ pub unsafe extern "C-unwind" fn dlr_std__list_clear(
     unsafe {
         datalove_rti::call::dtlv_rti_list_clear_local(
             rt, rtdt::AnyMut::from_mut(list_ptr), list_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1010,7 +1014,8 @@ pub unsafe extern "C-unwind" fn dlr_std__list_set(
         datalove_rti::call::dtlv_rti_list_set_local(
             rt, rtdt::AnyMut::from_mut(list_ptr), list_ty.as_ref(), index.0, elem_ptr, elem_ty.as_ref(),
             out.as_mut_ptr() as *mut bool,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1049,7 +1054,8 @@ pub unsafe extern "C-unwind" fn dlr_std__list_remove(
     unsafe {
         datalove_rti::call::dtlv_rti_list_remove_local(
             rt, rtdt::AnyMut::from_mut(list_ptr), list_ty.as_ref(), index.0, out, out_ty.as_ref(),
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1066,7 +1072,8 @@ pub unsafe extern "C-unwind" fn dlr_std__list_swap(
     unsafe {
         datalove_rti::call::dtlv_rti_list_swap_local(
             rt, rtdt::AnyMut::from_mut(list_ptr), list_td, i.0, j.0, out.as_mut_ptr() as *mut bool,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1115,7 +1122,8 @@ pub unsafe extern "C-unwind" fn dlr_std__map_len(
     unsafe {
         datalove_rti::call::dtlv_rti_btreemap_len_local(
             rt, rtdt::AnyRef::from_ref(map_ptr), map_td, rtdt::AnyOut::from_uninit(out),
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1128,7 +1136,8 @@ pub unsafe extern "C-unwind" fn dlr_std__map_clear(
     unsafe {
         datalove_rti::call::dtlv_rti_btreemap_clear_local(
             rt, rtdt::AnyMut::from_mut(map_ptr), map_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1144,7 +1153,8 @@ pub unsafe extern "C-unwind" fn dlr_std__map_contains_key(
             rt, rtdt::AnyRef::from_ref(map_ptr), map_td,
             key_ptr, key_td,
             out.as_mut_ptr().cast(),
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1162,7 +1172,8 @@ pub unsafe extern "C-unwind" fn dlr_std__map_get(
         datalove_rti::call::dtlv_rti_btreemap_get_local(
             rt, rtdt::AnyRef::from_ref(map_ptr), map_ty.as_ref(), key_ptr, key_td,
             out, out_ty.as_ref(),
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1215,7 +1226,8 @@ pub unsafe extern "C-unwind" fn dlr_std__map_remove(
         datalove_rti::call::dtlv_rti_btreemap_remove_local(
             rt, rtdt::AnyMut::from_mut(map_ptr), map_td,
             key_ptr, key_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1228,7 +1240,8 @@ pub unsafe extern "C-unwind" fn dlr_std__set_len(
     unsafe {
         datalove_rti::call::dtlv_rti_btreeset_len_local(
             rt, rtdt::AnyRef::from_ref(set_ptr), set_td, rtdt::AnyOut::from_uninit(out),
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1241,7 +1254,8 @@ pub unsafe extern "C-unwind" fn dlr_std__set_clear(
     unsafe {
         datalove_rti::call::dtlv_rti_btreeset_clear_local(
             rt, rtdt::AnyMut::from_mut(set_ptr), set_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1318,7 +1332,8 @@ pub unsafe extern "C-unwind" fn dlr_std__set_contains(
         datalove_rti::call::dtlv_rti_btreeset_contains_local(
             rt, rtdt::AnyRef::from_ref(set_ptr), set_td,
             elem_ptr, elem_td, rtdt::AnyOut::from_uninit(out),
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -1333,7 +1348,8 @@ pub unsafe extern "C-unwind" fn dlr_std__set_remove(
         datalove_rti::call::dtlv_rti_btreeset_remove_local(
             rt, rtdt::AnyMut::from_mut(set_ptr), set_td,
             elem_ptr, elem_td, rtdt::AnyOut::from_uninit(out),
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2014,7 +2030,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_abs(
         datalove_rti::call::dtlv_rti_dyn_unop(
             rt, 0, x.as_ref(), x_td,
             out, out_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2028,7 +2045,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_sqrt(
         datalove_rti::call::dtlv_rti_dyn_unop(
             rt, 1, x.as_ref(), x_td,
             out, out_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2042,7 +2060,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_floor(
         datalove_rti::call::dtlv_rti_dyn_unop(
             rt, 2, x.as_ref(), x_td,
             out, out_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2056,7 +2075,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_ceil(
         datalove_rti::call::dtlv_rti_dyn_unop(
             rt, 3, x.as_ref(), x_td,
             out, out_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2070,7 +2090,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_round(
         datalove_rti::call::dtlv_rti_dyn_unop(
             rt, 4, x.as_ref(), x_td,
             out, out_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2084,7 +2105,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_trunc(
         datalove_rti::call::dtlv_rti_dyn_unop(
             rt, 5, x.as_ref(), x_td,
             out, out_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2098,7 +2120,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_fract(
         datalove_rti::call::dtlv_rti_dyn_unop(
             rt, 6, x.as_ref(), x_td,
             out, out_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2112,7 +2135,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_recip(
         datalove_rti::call::dtlv_rti_dyn_unop(
             rt, 7, x.as_ref(), x_td,
             out, out_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2126,7 +2150,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_signum(
         datalove_rti::call::dtlv_rti_dyn_unop(
             rt, 8, x.as_ref(), x_td,
             out, out_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2140,7 +2165,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_neg(
         datalove_rti::call::dtlv_rti_dyn_unop(
             rt, 9, x.as_ref(), x_td,
             out, out_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2158,7 +2184,8 @@ pub unsafe extern "C-unwind" fn dlr_std__fixedint_zero(
         datalove_rti::call::dtlv_rti_dyn_const(
             rt, 0, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2172,7 +2199,8 @@ pub unsafe extern "C-unwind" fn dlr_std__fixedint_one(
         datalove_rti::call::dtlv_rti_dyn_const(
             rt, 1, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2186,7 +2214,8 @@ pub unsafe extern "C-unwind" fn dlr_std__fixedint_min_value(
         datalove_rti::call::dtlv_rti_dyn_const(
             rt, 2, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2200,7 +2229,8 @@ pub unsafe extern "C-unwind" fn dlr_std__fixedint_max_value(
         datalove_rti::call::dtlv_rti_dyn_const(
             rt, 3, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2247,7 +2277,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_zero(
         datalove_rti::call::dtlv_rti_dyn_float_const(
             rt, 0, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2261,7 +2292,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_one(
         datalove_rti::call::dtlv_rti_dyn_float_const(
             rt, 1, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2275,7 +2307,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_nan(
         datalove_rti::call::dtlv_rti_dyn_float_const(
             rt, 2, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2289,7 +2322,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_infinity(
         datalove_rti::call::dtlv_rti_dyn_float_const(
             rt, 3, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2303,7 +2337,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_neg_infinity(
         datalove_rti::call::dtlv_rti_dyn_float_const(
             rt, 4, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2317,7 +2352,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_min_value(
         datalove_rti::call::dtlv_rti_dyn_float_const(
             rt, 5, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2331,7 +2367,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_max_value(
         datalove_rti::call::dtlv_rti_dyn_float_const(
             rt, 6, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2345,7 +2382,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_min_positive(
         datalove_rti::call::dtlv_rti_dyn_float_const(
             rt, 7, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2359,7 +2397,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_epsilon(
         datalove_rti::call::dtlv_rti_dyn_float_const(
             rt, 8, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2373,7 +2412,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_pi(
         datalove_rti::call::dtlv_rti_dyn_float_const(
             rt, 9, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 
@@ -2387,7 +2427,8 @@ pub unsafe extern "C-unwind" fn dlr_std__float_e(
         datalove_rti::call::dtlv_rti_dyn_float_const(
             rt, 10, out, out_td,
             value_td,
-        ) as u8
+        );
+        OK
     }
 }
 

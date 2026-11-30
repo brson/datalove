@@ -13,12 +13,12 @@ impl IrInterpreter {
         unsafe {
             let mut ptr: *const u8 = std::ptr::null();
             let mut len: usize = 0;
-            let status = datalove_rt::c::dtlv_rti_get_debug_buffer(
+            datalove_rt::c::dtlv_rti_get_debug_buffer(
                 self.runtime.handle(),
                 &mut ptr,
                 &mut len,
             );
-            if status != datalove_rt::c::RtStatus::Ok || ptr.is_null() || len == 0 {
+            if ptr.is_null() || len == 0 {
                 return String::new();
             }
             let bytes = std::slice::from_raw_parts(ptr, len);
@@ -43,17 +43,12 @@ impl IrInterpreter {
         unsafe {
             // Create output string.
             let mut output_string = std::mem::MaybeUninit::<rtdt::String>::uninit();
-            let status = datalove_rt::c::dtlv_rti_string_create_local(
+            datalove_rt::c::dtlv_rti_string_create_local(
                 rt_handle,
                 AnyOut::new(output_string.as_mut_ptr() as *mut u8),
                 &*string_tydesc,
             );
 
-            if status != RtStatus::Ok {
-                return Err(InterpError::RuntimeError(
-                    "Failed to create output string".S(),
-                ));
-            }
 
             let mut output_string = output_string.assume_init();
 
@@ -72,9 +67,7 @@ impl IrInterpreter {
                     AnyOwned::new(&mut output_string as *mut rtdt::String as *mut u8),
                     &*string_tydesc,
                 );
-                return Err(InterpError::RuntimeError(
-                    "Failed to pretty-print value".S(),
-                ));
+                InterpError::from_status(rt_handle, status)?;
             }
 
             // Extract string contents.

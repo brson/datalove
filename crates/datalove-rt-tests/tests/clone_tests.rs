@@ -31,7 +31,7 @@ fn test_clone_empty_map() -> AnyResult<()> {
     // Clone the map.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -40,7 +40,6 @@ fn test_clone_empty_map() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned map is empty.
     let cloned_map = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Map) };
@@ -49,17 +48,16 @@ fn test_clone_empty_map() -> AnyResult<()> {
 
     // Clean up both original and clone.
     // Destroy contents of original.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(inst.ptr as *mut u8),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Free original container memory.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_mem_free_local(
             rt.handle(),
             inst.tydesc.as_ref(),
@@ -67,17 +65,15 @@ fn test_clone_empty_map() -> AnyResult<()> {
             inst.ptr as *mut u8,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy contents of clone (cloned_buffer itself is freed by Rust when it drops).
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     Ok(())
 }
@@ -94,7 +90,7 @@ fn test_clone_map_single_entry() -> AnyResult<()> {
     // Clone the map.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -103,7 +99,6 @@ fn test_clone_map_single_entry() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned map has one entry.
     let cloned_map = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Map) };
@@ -112,17 +107,16 @@ fn test_clone_map_single_entry() -> AnyResult<()> {
 
     // Clean up both original and clone.
     // Destroy contents of original.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(inst.ptr as *mut u8),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Free original container memory.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_mem_free_local(
             rt.handle(),
             inst.tydesc.as_ref(),
@@ -130,17 +124,15 @@ fn test_clone_map_single_entry() -> AnyResult<()> {
             inst.ptr as *mut u8,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy contents of clone (cloned_buffer itself is freed by Rust when it drops).
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     Ok(())
 }
@@ -159,7 +151,7 @@ fn test_clone_map_multiple_entries() -> AnyResult<()> {
     // Clone the map.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -168,7 +160,6 @@ fn test_clone_map_multiple_entries() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned map has five entries.
     let cloned_map = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Map) };
@@ -177,17 +168,16 @@ fn test_clone_map_multiple_entries() -> AnyResult<()> {
 
     // Clean up both original and clone.
     // Destroy contents of original.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(inst.ptr as *mut u8),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Free original container memory.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_mem_free_local(
             rt.handle(),
             inst.tydesc.as_ref(),
@@ -195,17 +185,15 @@ fn test_clone_map_multiple_entries() -> AnyResult<()> {
             inst.ptr as *mut u8,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy contents of clone (cloned_buffer itself is freed by Rust when it drops).
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     Ok(())
 }
@@ -224,7 +212,7 @@ fn test_clone_map_nested_values() -> AnyResult<()> {
     // Clone the map.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -233,7 +221,6 @@ fn test_clone_map_nested_values() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned map has two entries.
     let cloned_map = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Map) };
@@ -242,17 +229,16 @@ fn test_clone_map_nested_values() -> AnyResult<()> {
 
     // Clean up both original and clone.
     // Destroy contents of original.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(inst.ptr as *mut u8),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Free original container memory.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_mem_free_local(
             rt.handle(),
             inst.tydesc.as_ref(),
@@ -260,17 +246,15 @@ fn test_clone_map_nested_values() -> AnyResult<()> {
             inst.ptr as *mut u8,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy contents of clone (cloned_buffer itself is freed by Rust when it drops).
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     Ok(())
 }
@@ -287,7 +271,7 @@ fn test_clone_empty_set() -> AnyResult<()> {
     // Clone the set.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -296,7 +280,6 @@ fn test_clone_empty_set() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned set is empty.
     let cloned_set = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Set) };
@@ -305,17 +288,16 @@ fn test_clone_empty_set() -> AnyResult<()> {
 
     // Clean up both original and clone.
     // Destroy contents of original.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(inst.ptr as *mut u8),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Free original container memory.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_mem_free_local(
             rt.handle(),
             inst.tydesc.as_ref(),
@@ -323,17 +305,15 @@ fn test_clone_empty_set() -> AnyResult<()> {
             inst.ptr as *mut u8,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy contents of clone (cloned_buffer itself is freed by Rust when it drops).
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     Ok(())
 }
@@ -350,7 +330,7 @@ fn test_clone_set_single_element() -> AnyResult<()> {
     // Clone the set.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -359,7 +339,6 @@ fn test_clone_set_single_element() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned set has one element.
     let cloned_set = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Set) };
@@ -368,17 +347,16 @@ fn test_clone_set_single_element() -> AnyResult<()> {
 
     // Clean up both original and clone.
     // Destroy contents of original.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(inst.ptr as *mut u8),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Free original container memory.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_mem_free_local(
             rt.handle(),
             inst.tydesc.as_ref(),
@@ -386,17 +364,15 @@ fn test_clone_set_single_element() -> AnyResult<()> {
             inst.ptr as *mut u8,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy contents of clone (cloned_buffer itself is freed by Rust when it drops).
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     Ok(())
 }
@@ -415,7 +391,7 @@ fn test_clone_set_multiple_elements() -> AnyResult<()> {
     // Clone the set.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -424,7 +400,6 @@ fn test_clone_set_multiple_elements() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned set has five elements.
     let cloned_set = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Set) };
@@ -433,17 +408,16 @@ fn test_clone_set_multiple_elements() -> AnyResult<()> {
 
     // Clean up both original and clone.
     // Destroy contents of original.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(inst.ptr as *mut u8),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Free original container memory.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_mem_free_local(
             rt.handle(),
             inst.tydesc.as_ref(),
@@ -451,17 +425,15 @@ fn test_clone_set_multiple_elements() -> AnyResult<()> {
             inst.ptr as *mut u8,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy contents of clone (cloned_buffer itself is freed by Rust when it drops).
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     Ok(())
 }
@@ -480,7 +452,7 @@ fn test_clone_set_string_elements() -> AnyResult<()> {
     // Clone the set.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -489,7 +461,6 @@ fn test_clone_set_string_elements() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned set has three elements.
     let cloned_set = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Set) };
@@ -498,17 +469,16 @@ fn test_clone_set_string_elements() -> AnyResult<()> {
 
     // Clean up both original and clone.
     // Destroy contents of original.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(inst.ptr as *mut u8),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Free original container memory.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_mem_free_local(
             rt.handle(),
             inst.tydesc.as_ref(),
@@ -516,17 +486,15 @@ fn test_clone_set_string_elements() -> AnyResult<()> {
             inst.ptr as *mut u8,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy contents of clone (cloned_buffer itself is freed by Rust when it drops).
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     Ok(())
 }
@@ -545,7 +513,7 @@ fn test_clone_set_nested_tuples() -> AnyResult<()> {
     // Clone the set.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -554,7 +522,6 @@ fn test_clone_set_nested_tuples() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned set has two elements.
     let cloned_set = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Set) };
@@ -563,17 +530,16 @@ fn test_clone_set_nested_tuples() -> AnyResult<()> {
 
     // Clean up both original and clone.
     // Destroy contents of original.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(inst.ptr as *mut u8),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Free original container memory.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_mem_free_local(
             rt.handle(),
             inst.tydesc.as_ref(),
@@ -581,17 +547,15 @@ fn test_clone_set_nested_tuples() -> AnyResult<()> {
             inst.ptr as *mut u8,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy contents of clone (cloned_buffer itself is freed by Rust when it drops).
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     Ok(())
 }
@@ -638,7 +602,7 @@ proptest! {
         // Clone the value into a buffer.
         let tydesc = inst.tydesc.as_ref();
         let mut clone_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc.size as usize);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_clone_local(
                 rt.handle(),
                 AnyRef::new(inst.ptr),
@@ -647,7 +611,6 @@ proptest! {
                 inst.tydesc.as_ref(),
             )
         };
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         // Test equality.
         let result = unsafe {
@@ -699,7 +662,7 @@ proptest! {
 
         // Clone once.
         let mut clone1_buffer = datalove_rt::rust::AlignedBuffer::new(buffer_size);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_clone_local(
                 rt.handle(),
                 AnyRef::new(inst.ptr),
@@ -708,11 +671,10 @@ proptest! {
                 inst.tydesc.as_ref(),
             )
         };
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         // Clone twice.
         let mut clone2_buffer = datalove_rt::rust::AlignedBuffer::new(buffer_size);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_clone_local(
                 rt.handle(),
                 AnyRef::new(clone1_buffer.as_ptr()),
@@ -721,7 +683,6 @@ proptest! {
                 inst.tydesc.as_ref(),
             )
         };
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         // Test equality between double-cloned and original.
         let result = unsafe {
@@ -782,7 +743,7 @@ proptest! {
         // Clone the moderate-sized container.
         let tydesc = inst.tydesc.as_ref();
         let mut clone_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc.size as usize);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_clone_local(
                 rt.handle(),
                 AnyRef::new(inst.ptr),
@@ -791,7 +752,6 @@ proptest! {
                 inst.tydesc.as_ref(),
             )
         };
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         // Test equality.
         let result = unsafe {
@@ -842,7 +802,7 @@ proptest! {
         // Clone the moderate-sized container.
         let tydesc = inst.tydesc.as_ref();
         let mut clone_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc.size as usize);
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_clone_local(
                 rt.handle(),
                 AnyRef::new(inst.ptr),
@@ -851,7 +811,6 @@ proptest! {
                 inst.tydesc.as_ref(),
             )
         };
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         // Test equality.
         let result = unsafe {
@@ -926,7 +885,7 @@ fn test_clone_leak_regression_seed_980509222901775213() {
     // Clone the moderate-sized container.
     let tydesc = inst.tydesc.as_ref();
     let mut clone_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc.size as usize);
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -935,7 +894,6 @@ fn test_clone_leak_regression_seed_980509222901775213() {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Test equality.
     let result = unsafe {
@@ -974,7 +932,7 @@ fn test_clone_empty_table() -> AnyResult<()> {
     // Clone the table.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -983,7 +941,6 @@ fn test_clone_empty_table() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned table is empty.
     let cloned_table = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Table) };
@@ -1012,7 +969,7 @@ fn test_clone_table_with_rows() -> AnyResult<()> {
     // Clone the table.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -1021,7 +978,6 @@ fn test_clone_table_with_rows() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned table has correct length.
     let cloned_table = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Table) };
@@ -1061,7 +1017,7 @@ fn test_clone_table_with_strings() -> AnyResult<()> {
     // Clone the table.
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
@@ -1070,7 +1026,6 @@ fn test_clone_table_with_strings() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify cloned table has correct length.
     let cloned_table = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Table) };

@@ -2,7 +2,6 @@
 
 use crate::c::impls::rt_local;
 use datalove_rtdt as rtdt;
-use crate::c::RtStatus;
 
 /// Destroy `count` values of `ty` laid out one after another, which for values
 /// that own nothing is nothing.
@@ -17,7 +16,7 @@ pub(crate) unsafe fn destroy_array(
     }
     let size = ty.size() as usize;
     for i in 0..count {
-        let _ = unsafe { any_destroy_local(rt, values.add(i * size), ty.as_ref()) };
+        unsafe { any_destroy_local(rt, values.add(i * size), ty.as_ref()) };
     }
 }
 
@@ -36,7 +35,7 @@ pub unsafe fn any_destroy_local(
     rt: &mut rt_local::RtLocal,
     value_in: *mut u8,
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     // Plain by the type's structure, not its flag, which a producer may leave
     // clear: poisoning a value that owns nothing would change what it reads as.
     let checked = rt.alloc.checks() && tydesc.computed_flags() & rtdt::TyDesc::PLAIN == 0 && tydesc.size > 0;
@@ -60,7 +59,7 @@ unsafe fn destroy_value(
     rt: &mut rt_local::RtLocal,
     value_in: *mut u8,
     tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     unsafe {
         let ty = rtdt::TyDescRef::from_ref(tydesc);
 
@@ -79,7 +78,7 @@ unsafe fn destroy_value(
             | rtdt::TyTag::Offset
             | rtdt::TyTag::F32
             | rtdt::TyTag::F64
-            | rtdt::TyTag::Atom => RtStatus::Ok,
+            | rtdt::TyTag::Atom => {}
 
             // Int has allocations.
             rtdt::TyTag::Int => {
@@ -96,8 +95,6 @@ unsafe fn destroy_value(
                 (*int_ptr).data = std::ptr::null();
                 (*int_ptr).size_and_sign = 0;
                 (*int_ptr).capacity = rtdt::Index::ZERO;
-
-                RtStatus::Ok
             }
 
             // String has allocations.
@@ -113,17 +110,12 @@ unsafe fn destroy_value(
             // List has allocations.
             rtdt::TyTag::List => {
                 let list_ptr = value_in as *mut rtdt::List;
-                let status = destroy_list(rt, &*list_ptr, ty.list_element_ty());
-                if status != RtStatus::Ok {
-                    return status;
-                }
+                destroy_list(rt, &*list_ptr, ty.list_element_ty());
 
                 // Clear the list fields.
                 (*list_ptr).data = std::ptr::null();
                 (*list_ptr).size = rtdt::Index::ZERO;
                 (*list_ptr).capacity = rtdt::Index::ZERO;
-
-                RtStatus::Ok
             }
 
             // Set has allocations.
@@ -145,10 +137,7 @@ unsafe fn destroy_value(
                     let element_size = element_ty.size() as usize;
                     for i in 0..tensor.capacity_elems.0 {
                         let element_ptr = tensor.ptr_base.add((i as usize) * element_size);
-                        let status = any_destroy_local(rt, element_ptr, element_tydesc);
-                        if status != RtStatus::Ok {
-                            return status;
-                        }
+                        any_destroy_local(rt, element_ptr, element_tydesc);
                     }
                 }
 
@@ -178,8 +167,6 @@ unsafe fn destroy_value(
                 (*tensor_ptr).capacity_elems = rtdt::Index::ZERO;
                 (*tensor_ptr).shape = std::ptr::null();
                 (*tensor_ptr).strides = std::ptr::null();
-
-                RtStatus::Ok
             }
 
             // Table - destroy columnar data.
@@ -192,31 +179,21 @@ unsafe fn destroy_value(
             // its parts need not be walked to find that out. Asked only here,
             // as `clone_impl` explains.
             rtdt::TyTag::Tuple | rtdt::TyTag::Struct | rtdt::TyTag::Enum | rtdt::TyTag::Term
-            | rtdt::TyTag::Option if ty.is_plain() => RtStatus::Ok,
+            | rtdt::TyTag::Option if ty.is_plain() => {}
 
             rtdt::TyTag::Tuple => {
                 for field in ty.iter_tuple_fields() {
                     let field_ptr = value_in.add(field.offset() as usize);
-                    let status = any_destroy_local(rt, field_ptr, field.tydesc().as_ref());
-                    if status != RtStatus::Ok {
-                        return status;
-                    }
+                    any_destroy_local(rt, field_ptr, field.tydesc().as_ref());
                 }
-
-                RtStatus::Ok
             }
 
             // Struct - recursively destroy fields.
             rtdt::TyTag::Struct => {
                 for field in ty.iter_struct_fields() {
                     let field_ptr = value_in.add(field.offset() as usize);
-                    let status = any_destroy_local(rt, field_ptr, field.tydesc().as_ref());
-                    if status != RtStatus::Ok {
-                        return status;
-                    }
+                    any_destroy_local(rt, field_ptr, field.tydesc().as_ref());
                 }
-
-                RtStatus::Ok
             }
 
             // Term - destroy the payload (same layout).
@@ -239,15 +216,10 @@ unsafe fn destroy_value(
                         // If variant has payload, destroy it.
                         if let core::option::Option::Some(payload_ty) = variant.payload() {
                             let payload_ptr = value_in.add(variant.offset() as usize);
-                            let status = any_destroy_local(rt, payload_ptr, payload_ty.as_ref());
-                            if status != RtStatus::Ok {
-                                return status;
-                            }
+                            any_destroy_local(rt, payload_ptr, payload_ty.as_ref());
                         }
                     }
                 }
-
-                RtStatus::Ok
             }
 
             // Option - check tag and destroy Some value.
@@ -261,7 +233,6 @@ unsafe fn destroy_value(
                     let payload_ptr = value_in.add(layout.payload_offset as usize);
                     any_destroy_local(rt, payload_ptr, inner_ty.as_ref())
                 } else {
-                    RtStatus::Ok
                 }
             }
 
@@ -302,7 +273,7 @@ unsafe fn destroy_value(
                 let data = &*(value_in as *const rtdt::Data);
                 match data.pointee() {
                     Some((inner_ty, inner_value_ptr)) => destroy_pointee(rt, inner_ty, inner_value_ptr),
-                    None => RtStatus::Ok,
+                    None => {}
                 }
             }
 
@@ -311,7 +282,7 @@ unsafe fn destroy_value(
                 let error = &*(value_in as *const rtdt::Error);
                 match error.pointee() {
                     Some((inner_ty, inner_value_ptr)) => destroy_pointee(rt, inner_ty, inner_value_ptr),
-                    None => RtStatus::Ok,
+                    None => {}
                 }
             }
         }
@@ -320,20 +291,16 @@ unsafe fn destroy_value(
 
 /// Destroy a list's elements and free its buffer, leaving its header as it
 /// was.
-unsafe fn destroy_list(rt: &mut rt_local::RtLocal, list: &rtdt::List, element_ty: rtdt::TyDescRef) -> RtStatus {
+unsafe fn destroy_list(rt: &mut rt_local::RtLocal, list: &rtdt::List, element_ty: rtdt::TyDescRef) {
     if list.data.is_null() {
-        return RtStatus::Ok;
+        return;
     }
     unsafe {
-        let status = destroy_elements(rt, list.data as *mut u8, list.size.0 as usize, element_ty);
-        if status != RtStatus::Ok {
-            return status;
-        }
+        destroy_elements(rt, list.data as *mut u8, list.size.0 as usize, element_ty);
         if list.capacity > rtdt::Index::ZERO {
             rt.alloc.free(element_ty.size(), element_ty.align(), list.capacity.0, list.data as *mut u8);
         }
     }
-    RtStatus::Ok
 }
 
 /// Destroy `count` values of `ty` laid out one after another, a list's
@@ -342,9 +309,9 @@ unsafe fn destroy_list(rt: &mut rt_local::RtLocal, list: &rtdt::List, element_ty
 /// An option's tag is read here rather than in a call per element, and only
 /// a payload is handed on: of a tree whose nodes are lists of options, that
 /// call was most of what destroying it cost.
-unsafe fn destroy_elements(rt: &mut rt_local::RtLocal, values: *mut u8, count: usize, ty: rtdt::TyDescRef) -> RtStatus {
+unsafe fn destroy_elements(rt: &mut rt_local::RtLocal, values: *mut u8, count: usize, ty: rtdt::TyDescRef) {
     if ty.is_plain() {
-        return RtStatus::Ok;
+        return;
     }
     let size = ty.size() as usize;
     unsafe {
@@ -357,25 +324,18 @@ unsafe fn destroy_elements(rt: &mut rt_local::RtLocal, values: *mut u8, count: u
                 let value = values.add(i * size);
                 if (*(value as *const rtdt::Option)).tag == rtdt::OptionTag::Some {
                     let payload = value.add(payload_offset);
-                    let status = match inner_list {
+                    match inner_list {
                         Some(element_ty) => destroy_list(rt, &*(payload as *const rtdt::List), element_ty),
                         None => any_destroy_local(rt, payload, inner.as_ref()),
                     };
-                    if status != RtStatus::Ok {
-                        return status;
-                    }
                 }
             }
-            return RtStatus::Ok;
+            return;
         }
         for i in 0..count {
-            let status = any_destroy_local(rt, values.add(i * size), ty.as_ref());
-            if status != RtStatus::Ok {
-                return status;
-            }
+            any_destroy_local(rt, values.add(i * size), ty.as_ref());
         }
     }
-    RtStatus::Ok
 }
 
 /// Destroy and free the value a `data` or `error` points to.
@@ -383,14 +343,10 @@ unsafe fn destroy_elements(rt: &mut rt_local::RtLocal, values: *mut u8, count: u
 /// # Safety
 ///
 /// `value` must be an initialized value of `ty` that the runtime allocated.
-unsafe fn destroy_pointee(rt: &mut rt_local::RtLocal, ty: rtdt::TyDescRef, value: *const u8) -> RtStatus {
+unsafe fn destroy_pointee(rt: &mut rt_local::RtLocal, ty: rtdt::TyDescRef, value: *const u8) {
     unsafe {
-        let status = any_destroy_local(rt, value as *mut u8, ty.as_ref());
-        if status != RtStatus::Ok {
-            return status;
-        }
+        any_destroy_local(rt, value as *mut u8, ty.as_ref());
         rt.alloc.free(ty.size(), ty.align(), 1, value as *mut u8);
-        RtStatus::Ok
     }
 }
 
@@ -433,13 +389,12 @@ mod tests {
 
         unsafe {
             let mut value = 42u32;
-            let status = any_destroy_local(
+            any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut value as *mut u32 as *mut u8,
                 &tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let rt = Box::from_raw(rt_handle as *mut rt_local::RtLocal);
             rt.shutdown();
@@ -476,21 +431,20 @@ mod tests {
             );
             let mut string = string.assume_init();
 
-            crate::c::impls::string::string_push_bytes_local(
+            assert_eq!(crate::c::impls::string::string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut string as *mut rtdt::String as *mut u8,
                 &tydesc,
                 b"hello world".as_ptr(),
                 11,
-            );
+            ), crate::c::RtStatus::Ok);
 
-            let status = any_destroy_local(
+            any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut string as *mut rtdt::String as *mut u8,
                 &tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
             assert_destroyed(rt_handle, &string);
 
             let rt = Box::from_raw(rt_handle as *mut rt_local::RtLocal);
@@ -555,26 +509,25 @@ mod tests {
                 &string_tydesc,
             );
 
-            crate::c::impls::string::string_push_bytes_local(
+            assert_eq!(crate::c::impls::string::string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut tuple.field1 as *mut rtdt::String as *mut u8,
                 &string_tydesc,
                 b"test".as_ptr(),
                 4,
-            );
+            ), crate::c::RtStatus::Ok);
 
             // Verify string was created.
             assert!(!tuple.field1.data().is_null());
             assert_eq!(tuple.field1.size(), rtdt::Index(4));
 
             // Destroy the tuple using any_destroy.
-            let status = any_destroy_local(
+            any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut tuple as *mut TupleU32String as *mut u8,
                 &tuple_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
             assert_destroyed(rt_handle, &tuple);
 
             // Reconstruct and drop the fields Vec to avoid leaking.
@@ -621,13 +574,12 @@ mod tests {
             // Create Data with SmallImmediate encoding (u32).
             let mut data = rtdt::Data::from_u32(42);
 
-            let status = any_destroy_local(
+            any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut data as *mut rtdt::Data as *mut u8,
                 &data_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let rt = Box::from_raw(rt_handle as *mut rt_local::RtLocal);
             rt.shutdown();
@@ -653,13 +605,12 @@ mod tests {
             // Create Data with InlineWithTyDesc encoding (f64).
             let mut data = rtdt::Data::from_f64(3.14159, &f64_tydesc);
 
-            let status = any_destroy_local(
+            any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut data as *mut rtdt::Data as *mut u8,
                 &data_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let rt = Box::from_raw(rt_handle as *mut rt_local::RtLocal);
             rt.shutdown();
@@ -682,13 +633,12 @@ mod tests {
             // Create Data with TwoPointers encoding.
             let mut data = rtdt::Data::from_pointers(&u32_tydesc, inner_value_ptr as *const u8);
 
-            let status = any_destroy_local(
+            any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut data as *mut rtdt::Data as *mut u8,
                 &data_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let rt = Box::from_raw(rt_handle as *mut rt_local::RtLocal);
             rt.shutdown();
@@ -716,24 +666,23 @@ mod tests {
                 &string_tydesc,
             );
 
-            crate::c::impls::string::string_push_bytes_local(
+            assert_eq!(crate::c::impls::string::string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 inner_string_ptr as *mut u8,
                 &string_tydesc,
                 b"hello data".as_ptr(),
                 10,
-            );
+            ), crate::c::RtStatus::Ok);
 
             // Create Data with TwoPointers encoding.
             let mut data = rtdt::Data::from_pointers(&string_tydesc, inner_string_ptr as *const u8);
 
-            let status = any_destroy_local(
+            any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut data as *mut rtdt::Data as *mut u8,
                 &data_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let rt = Box::from_raw(rt_handle as *mut rt_local::RtLocal);
             rt.shutdown();
@@ -751,13 +700,12 @@ mod tests {
             let data = rtdt::Data::from_u32(404);
             let mut error = std::mem::transmute::<rtdt::Data, rtdt::Error>(data);
 
-            let status = any_destroy_local(
+            any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut error as *mut rtdt::Error as *mut u8,
                 &error_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let rt = Box::from_raw(rt_handle as *mut rt_local::RtLocal);
             rt.shutdown();
@@ -784,13 +732,12 @@ mod tests {
             let data = rtdt::Data::from_i64(-500, &i64_tydesc);
             let mut error = std::mem::transmute::<rtdt::Data, rtdt::Error>(data);
 
-            let status = any_destroy_local(
+            any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut error as *mut rtdt::Error as *mut u8,
                 &error_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let rt = Box::from_raw(rt_handle as *mut rt_local::RtLocal);
             rt.shutdown();
@@ -814,13 +761,12 @@ mod tests {
             let data = rtdt::Data::from_pointers(&u32_tydesc, inner_value_ptr as *const u8);
             let mut error = std::mem::transmute::<rtdt::Data, rtdt::Error>(data);
 
-            let status = any_destroy_local(
+            any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut error as *mut rtdt::Error as *mut u8,
                 &error_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let rt = Box::from_raw(rt_handle as *mut rt_local::RtLocal);
             rt.shutdown();
@@ -848,25 +794,24 @@ mod tests {
                 &string_tydesc,
             );
 
-            crate::c::impls::string::string_push_bytes_local(
+            assert_eq!(crate::c::impls::string::string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 inner_string_ptr as *mut u8,
                 &string_tydesc,
                 b"error occurred".as_ptr(),
                 14,
-            );
+            ), crate::c::RtStatus::Ok);
 
             // Create Error with TwoPointers encoding.
             let data = rtdt::Data::from_pointers(&string_tydesc, inner_string_ptr as *const u8);
             let mut error = std::mem::transmute::<rtdt::Data, rtdt::Error>(data);
 
-            let status = any_destroy_local(
+            any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut error as *mut rtdt::Error as *mut u8,
                 &error_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let rt = Box::from_raw(rt_handle as *mut rt_local::RtLocal);
             rt.shutdown();

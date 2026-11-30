@@ -153,7 +153,7 @@ pub unsafe fn call_c(fn_ptr: *const (), words: &[CWord]) -> Result<(), InterpErr
         return Ok(());
     }
     // SAFETY: the first word is the runtime the native was handed.
-    Err(InterpError::RuntimeError(unsafe { datalove_rt::c::take_failure(words[0] as LocalRtHandle) }))
+    unsafe { InterpError::from_status(words[0] as LocalRtHandle, datalove_rt::c::RtStatus::Error) }
 }
 
 /// Lay out a native call's C words: the runtime handle, each argument's pointer
@@ -342,7 +342,8 @@ mod tests {
     fn the_widest_native_gets_every_word_in_place() {
         let words: Vec<CWord> = (0..MAX_C_WORDS).map(|i| std::ptr::without_provenance_mut(1000 + i)).collect();
         let want = words.iter().enumerate().fold(0, |acc, (i, w)| acc ^ w.addr().rotate_left(i as u32));
-        unsafe { call_c(widest as *const (), &words) };
+        // Returns ok, so the first word, not a runtime, is never read as one.
+        unsafe { call_c(widest as *const (), &words) }.expect("the native returns ok");
         assert_eq!(SEEN.with(Cell::get), want);
     }
 

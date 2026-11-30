@@ -284,11 +284,7 @@ unsafe fn clone_tree_recursive(
                 let new_keys_ptr = internal_keys_ptr(new_node, ty);
 
                 // Clone all keys.
-                let status = crate::c::impls::clone::clone_array(rt, keys_ptr, new_keys_ptr, len as usize, ty.elem);
-                if status != RtStatus::Ok {
-                    free_node(rt, new_node, ty);
-                    return std::ptr::null_mut();
-                }
+                crate::c::impls::clone::clone_array(rt, keys_ptr, new_keys_ptr, len as usize, ty.elem);
 
                 // Recursively clone all children.
                 let children_ptr = internal_child_ptrs_ptr(node as *mut SetNode, ty);
@@ -336,11 +332,7 @@ unsafe fn clone_tree_recursive(
                 let new_keys_ptr = leaf_keys_ptr(new_leaf, ty);
 
                 // Clone all keys.
-                let status = crate::c::impls::clone::clone_array(rt, keys_ptr, new_keys_ptr, len as usize, ty.elem);
-                if status != RtStatus::Ok {
-                    free_node(rt, new_leaf, ty);
-                    return std::ptr::null_mut();
-                }
+                crate::c::impls::clone::clone_array(rt, keys_ptr, new_keys_ptr, len as usize, ty.elem);
 
                 // Initialize next_leaf to null; will be linked after tree is cloned.
                 let next_leaf_ptr = (new_leaf as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut SetNode;
@@ -390,11 +382,9 @@ pub unsafe fn btreeset_build_from_sorted_slice(
     element_tydesc: &TyDesc,
     elements_ptr: *mut u8,
     num_elements: rtdt::IndexRepr,
-) -> RtStatus {
+) {
     unsafe {
-        if set_out.is_null() {
-            return RtStatus::Error;
-        }
+        assert!(!set_out.is_null(), "set_out is null");
 
         // Called with the element type alone, so the layouts are worked out
         // here, once for the whole build.
@@ -407,7 +397,7 @@ pub unsafe fn btreeset_build_from_sorted_slice(
         if num_elements == 0 || elements_ptr.is_null() {
             (*set_out).root = std::ptr::null();
             (*set_out).len = rtdt::Index::ZERO;
-            return RtStatus::Ok;
+            return;
         }
         let element_size = ty.elem.size() as usize;
         let leaf_layout = *ty.leaf;
@@ -425,11 +415,6 @@ pub unsafe fn btreeset_build_from_sorted_slice(
 
             // Allocate leaf node.
             let leaf_node = rt.alloc.alloc(leaf_layout.size, leaf_layout.align, 1);
-            if leaf_node.is_null() {
-                // Cleanup already-created leaves.
-                cleanup_set_leaves_internal(rt, &leaves, ty, &leaf_layout);
-                return RtStatus::Error;
-            }
 
             // Initialize node header.
             *leaf_node = SetNodeTag::Leaf as u8;
@@ -461,7 +446,7 @@ pub unsafe fn btreeset_build_from_sorted_slice(
         if leaves.len() == 1 {
             (*set_out).root = leaves[0] as *const SetNode;
             (*set_out).len = rtdt::Index(num_elements);
-            return RtStatus::Ok;
+            return;
         }
 
         // Step 2: Build internal levels bottom-up.
@@ -473,7 +458,7 @@ pub unsafe fn btreeset_build_from_sorted_slice(
             if num_nodes == 1 {
                 (*set_out).root = current_level[0] as *const SetNode;
                 (*set_out).len = rtdt::Index(num_elements);
-                return RtStatus::Ok;
+                return;
             }
 
             // Build next level of internal nodes.
@@ -489,10 +474,6 @@ pub unsafe fn btreeset_build_from_sorted_slice(
 
                 // Allocate internal node.
                 let internal_node = rt.alloc.alloc(internal_layout.size, internal_layout.align, 1);
-                if internal_node.is_null() {
-                    // TODO: proper cleanup of partial tree
-                    return RtStatus::Error;
-                }
 
                 // Initialize node header: tag = Internal, len = num_children - 1 (number of keys).
                 *internal_node = SetNodeTag::Internal as u8;
@@ -517,16 +498,12 @@ pub unsafe fn btreeset_build_from_sorted_slice(
 
                     let key_dest = keys_array.add((i - 1) * element_size);
                     // Clone the key for the internal node.
-                    let status = crate::c::impls::clone::clone_value(
+                    crate::c::impls::clone::clone_value(
                         rt,
                         first_key_src,
                         ty.elem.as_ref(),
                         key_dest,
                     );
-                    if status != RtStatus::Ok {
-                        // TODO: proper cleanup of partial tree
-                        return RtStatus::Error;
-                    }
                 }
 
                 parents.push(internal_node as *mut SetNode);
@@ -538,49 +515,19 @@ pub unsafe fn btreeset_build_from_sorted_slice(
     }
 }
 
-/// Helper to clean up partially constructed set leaves.
-unsafe fn cleanup_set_leaves_internal(
-    rt: &mut RtLocal,
-    leaves: &[*mut SetNode],
-    ty: SetTy,
-    leaf_layout: &rtdt::SetNodeLeafLayout,
-) {
-    unsafe {
-        let element_size = ty.elem.size() as usize;
-
-        for &leaf_node in leaves {
-            let len = (*(leaf_node as *const SetNode)).len as usize;
-            let keys_array = (leaf_node as *mut u8).add(leaf_layout.keys_offset as usize);
-
-            // Destroy all elements in this leaf.
-            for i in 0..len {
-                let elem_to_destroy = keys_array.add(i * element_size);
-                crate::c::impls::destroy::any_destroy_local(rt, elem_to_destroy, ty.elem.as_ref());
-            }
-
-            // Free the leaf node.
-            rt.alloc.free(leaf_layout.size, leaf_layout.align, 1, leaf_node as *mut u8);
-        }
-    }
-}
-
 /// Creates an empty BTreeSet.
 pub unsafe fn btreeset_create_impl(
     _rt: &mut RtLocal,
     value_out: *mut u8,
     _tydesc: &TyDesc,
-) -> RtStatus {
+) {
     unsafe {
-        if value_out.is_null() {
-            return RtStatus::Error;
-        }
+        assert!(!value_out.is_null(), "value_out is null");
 
         // Create an empty set (null root, zero length).
         let set_ptr = value_out as *mut Set;
         (*set_ptr).root = std::ptr::null_mut();
         (*set_ptr).len = rtdt::Index::ZERO;
-
-        RtStatus::Ok
     }
 }
 
@@ -589,11 +536,9 @@ pub unsafe fn set_destroy_impl(
     rt: &mut RtLocal,
     value_in: *mut u8,
     tydesc: &TyDesc,
-) -> RtStatus {
+) {
     unsafe {
-        if value_in.is_null() {
-            return RtStatus::Error;
-        }
+        assert!(!value_in.is_null(), "value_in is null");
 
         let ty = SetTy::of(rtdt::TyDescRef::from_ref(tydesc));
 
@@ -607,8 +552,6 @@ pub unsafe fn set_destroy_impl(
         // Clear the set struct.
         (*set_ptr).root = std::ptr::null_mut();
         (*set_ptr).len = rtdt::Index::ZERO;
-
-        RtStatus::Ok
     }
 }
 
@@ -617,25 +560,21 @@ pub unsafe fn set_destroy_impl(
 pub unsafe fn btreeset_len_impl(
     set_value_ref: *const u8,
     len_out: *mut u8,
-) -> RtStatus {
+) {
     unsafe {
         let set = &*(set_value_ref as *const rtdt::Set);
         std::ptr::write(len_out as *mut rtdt::Index, set.len);
     }
-    RtStatus::Ok
 }
 
 pub unsafe fn btreeset_clear_impl(
     rt: &mut RtLocal,
     value_mut: *mut u8,
     tydesc: &TyDesc,
-) -> RtStatus {
+) {
     unsafe {
         // Destroy the existing tree.
-        let status = set_destroy_impl(rt, value_mut, tydesc);
-        if status != RtStatus::Ok {
-            return status;
-        }
+        set_destroy_impl(rt, value_mut, tydesc);
 
         // Reinitialize as empty.
         btreeset_create_impl(rt, value_mut, tydesc)
@@ -693,7 +632,7 @@ impl SplitInfo {
     /// Destroy the separator key and clean up.
     unsafe fn destroy(mut self, rt: &mut RtLocal, element_tydesc: &TyDesc) {
         unsafe {
-            let _ = crate::c::impls::destroy::any_destroy_local(
+            crate::c::impls::destroy::any_destroy_local(
                 rt,
                 self.separator_key_buf.as_mut_ptr(),
                 element_tydesc,
@@ -723,7 +662,7 @@ unsafe fn leaf_insert_element(
         let insert_pos = match search_elements(keys_ptr, len as usize, element, ty) {
             Ok(_) => {
                 // Element already exists, destroy the input and return.
-                let _ = crate::c::impls::destroy::any_destroy_local(rt, element as *mut u8, ty.elem.as_ref());
+                crate::c::impls::destroy::any_destroy_local(rt, element as *mut u8, ty.elem.as_ref());
                 return LeafInsertResult::AlreadyExists;
             }
             Err(pos) => pos,
@@ -752,13 +691,10 @@ unsafe fn split_leaf(
     leaf: *mut SetNode,
     element: *const u8,
     ty: SetTy,
-) -> core::result::Result<SplitInfo, RtStatus> {
+) -> SplitInfo {
     unsafe {
         // Allocate a new sibling leaf.
         let new_leaf = alloc_leaf_node(rt, ty);
-        if new_leaf.is_null() {
-            return Err(RtStatus::Error);
-        }
 
         let capacity = SET_NODE_CAPACITY;
         let split_point = (capacity / 2) as usize;
@@ -789,15 +725,12 @@ unsafe fn split_leaf(
 
         // Clone the separator key (first key of new_leaf).
         let mut separator_key_buf = AlignedBuffer::for_tydesc(ty.elem.as_ref());
-        let status = crate::c::impls::clone::clone_value(
+        crate::c::impls::clone::clone_value(
             rt,
             new_keys_ptr,
             ty.elem.as_ref(),
             separator_key_buf.as_mut_ptr(),
         );
-        if status != RtStatus::Ok {
-            return Err(status);
-        }
 
         // Determine which leaf should receive the new element.
         let cmp_result = ty.ord.cmp(element, separator_key_buf.as_ptr());
@@ -808,20 +741,15 @@ unsafe fn split_leaf(
             crate::c::RtOrdering::Equal | crate::c::RtOrdering::Greater => {
                 leaf_insert_element(rt, new_leaf, element, ty)
             }
-            crate::c::RtOrdering::Error => {
-                return Err(RtStatus::Error);
-            }
+            crate::c::RtOrdering::Error => unreachable!("an element of the set's own type compares"),
         };
+        assert_ne!(insert_result, LeafInsertResult::NeedsSplit, "half a leaf has room for one more");
 
-        if insert_result == LeafInsertResult::NeedsSplit {
-            return Err(RtStatus::Error);
-        }
-
-        Ok(SplitInfo {
+        SplitInfo {
             separator_key_buf,
             new_node: new_leaf,
             insert_result,
-        })
+        }
     }
 }
 
@@ -1009,16 +937,12 @@ unsafe fn propagate_split_up(
     mut split_info: SplitInfo,
     path: &[*mut SetNode],
     ty: SetTy,
-) -> RtStatus {
+) {
     unsafe {
         // If there's no parent, child must be the root.
         if path.is_empty() {
             // Create new internal root.
             let new_root = alloc_internal_node(rt, ty);
-            if new_root.is_null() {
-                split_info.destroy(rt, ty.elem.as_ref());
-                return RtStatus::Error;
-            }
 
             let root_keys_ptr = internal_keys_ptr(new_root, ty);
             let root_children_ptr = internal_child_ptrs_ptr(new_root, ty);
@@ -1033,7 +957,7 @@ unsafe fn propagate_split_up(
             write_node_len(new_root, 1);
 
             *root_ptr = new_root;
-            return RtStatus::Ok;
+            return;
         }
 
         // Walk up the tree, inserting split info into parents.
@@ -1050,17 +974,13 @@ unsafe fn propagate_split_up(
             // The separator moved into the parent, or into one of its halves
             // if it split, and the split goes on up.
             match result {
-                Ok(()) => return RtStatus::Ok,
+                Ok(()) => return,
                 Err(new_split_info) => {
                     split_info = new_split_info;
 
                     if i == 0 {
                         // Parent is root and split, create new root.
                         let new_root = alloc_internal_node(rt, ty);
-                        if new_root.is_null() {
-                            split_info.destroy(rt, ty.elem.as_ref());
-                            return RtStatus::Error;
-                        }
 
                         let root_keys_ptr = internal_keys_ptr(new_root, ty);
                         let root_children_ptr = internal_child_ptrs_ptr(new_root, ty);
@@ -1073,14 +993,13 @@ unsafe fn propagate_split_up(
                         write_node_len(new_root, 1);
 
                         *root_ptr = new_root;
-                        return RtStatus::Ok;
+                        return;
                     }
                 }
             }
         }
 
         split_info.destroy(rt, ty.elem.as_ref());
-        RtStatus::Ok
     }
 }
 
@@ -1093,9 +1012,7 @@ pub unsafe fn btreeset_insert_impl(
     bool_out: *mut u8,
 ) -> RtStatus {
     unsafe {
-        if btreeset_value_ref.is_null() || element_ptr.is_null() || bool_out.is_null() {
-            return RtStatus::Error;
-        }
+        assert!(!(btreeset_value_ref.is_null() || element_ptr.is_null() || bool_out.is_null()), "an argument is null");
 
         let ty = SetTy::of(rtdt::TyDescRef::from_ref(btreeset_tydesc));
         let set_element_ty = ty.elem;
@@ -1106,7 +1023,7 @@ pub unsafe fn btreeset_insert_impl(
         // A set as long as an index counts takes nothing more, even an
         // update: whether the key is new isn't known until it's in.
         if (*set_ptr).len.0 == rtdt::IndexRepr::MAX {
-            return RtStatus::Error;
+            return rt.fail("a set can hold no more elements than an index can count");
         }
 
         let root = (*set_ptr).root as *mut SetNode;
@@ -1114,9 +1031,6 @@ pub unsafe fn btreeset_insert_impl(
         // If set is empty, create the first leaf.
         if root.is_null() {
             let leaf = alloc_leaf_node(rt, ty);
-            if leaf.is_null() {
-                return RtStatus::Error;
-            }
 
             let keys_ptr = leaf_keys_ptr(leaf, ty);
             let element_size = set_element_tydesc_ref.size() as usize;
@@ -1148,14 +1062,10 @@ pub unsafe fn btreeset_insert_impl(
                 RtStatus::Ok
             }
             LeafInsertResult::NeedsSplit => {
-                let split_info = match split_leaf(rt, leaf, element_ptr, ty) {
-                    Ok(info) => info,
-                    Err(status) => return status,
-                };
-
+                let split_info = split_leaf(rt, leaf, element_ptr, ty);
                 let was_inserted = split_info.insert_result == LeafInsertResult::Inserted;
 
-                let status = propagate_split_up(
+                propagate_split_up(
                     rt,
                     &mut (*set_ptr).root,
                     leaf,
@@ -1164,13 +1074,13 @@ pub unsafe fn btreeset_insert_impl(
                     ty,
                 );
 
-                if status == RtStatus::Ok && was_inserted {
+                if was_inserted {
                     (*set_ptr).len += rtdt::Index::ONE;
                     *bool_out = 1;
                 } else {
                     *bool_out = 0;
                 }
-                status
+                RtStatus::Ok
             }
         }
     }
@@ -1184,21 +1094,16 @@ pub unsafe fn btreeset_clone_from_slice_impl(
     slice_element_tydesc: &TyDesc,
     btreeset_value_out: *mut u8,
     btreeset_tydesc: &TyDesc,
-) -> RtStatus {
+) {
     unsafe {
-        if btreeset_value_out.is_null() {
-            return RtStatus::Error;
-        }
+        assert!(!btreeset_value_out.is_null(), "btreeset_value_out is null");
 
         // Create an empty set.
-        let status = btreeset_create_impl(rt, btreeset_value_out, btreeset_tydesc);
-        if status != RtStatus::Ok {
-            return status;
-        }
+        btreeset_create_impl(rt, btreeset_value_out, btreeset_tydesc);
 
         // If the slice is empty, we're done.
         if slice_ptr_len == 0 || slice_ptr_ref.is_null() {
-            return RtStatus::Ok;
+            return;
         }
 
         let ty = SetTy::of(rtdt::TyDescRef::from_ref(btreeset_tydesc));
@@ -1214,15 +1119,12 @@ pub unsafe fn btreeset_clone_from_slice_impl(
 
             // Clone the element into a temporary buffer.
             let mut element_buf = AlignedBuffer::for_tydesc(slice_element_tydesc_ref.as_ref());
-            let status = crate::c::impls::clone::clone_value(
+            crate::c::impls::clone::clone_value(
                 rt,
                 element_ptr,
                 slice_element_tydesc,
                 element_buf.as_mut_ptr(),
             );
-            if status != RtStatus::Ok {
-                return status;
-            }
 
             // Insert the cloned element into the set.
             let mut was_inserted = 0u8;
@@ -1238,12 +1140,10 @@ pub unsafe fn btreeset_clone_from_slice_impl(
             // btreeset_insert_impl takes ownership of the element (by-move semantics).
             // The Vec will be dropped automatically.
 
-            if status != RtStatus::Ok {
-                return status;
-            }
+            // A slice holds no more elements than an index counts, so neither
+            // does the set made of them.
+            assert_eq!(status, RtStatus::Ok, "a slice's elements fit a set");
         }
-
-        RtStatus::Ok
     }
 }
 
@@ -1277,7 +1177,7 @@ unsafe fn leaf_remove(
             return RemoveResult::NotFound;
         };
 
-        let _ = crate::c::impls::destroy::any_destroy_local(rt, keys_ptr.add(i * size), ty.elem.as_ref());
+        crate::c::impls::destroy::any_destroy_local(rt, keys_ptr.add(i * size), ty.elem.as_ref());
 
         if i < (len - 1) as usize {
             let shift_count = (len - 1) as usize - i;
@@ -1321,8 +1221,8 @@ unsafe fn borrow_from_left_leaf(
         write_node_len(node, node_len + 1);
 
         let parent_key = internal_keys_ptr(parent, ty).add(parent_key_idx * size);
-        let _ = crate::c::impls::destroy::any_destroy_local(rt, parent_key, ty.elem.as_ref());
-        let _ = crate::c::impls::clone::clone_value(rt, node_keys_ptr, ty.elem.as_ref(), parent_key);
+        crate::c::impls::destroy::any_destroy_local(rt, parent_key, ty.elem.as_ref());
+        crate::c::impls::clone::clone_value(rt, node_keys_ptr, ty.elem.as_ref(), parent_key);
     }
 }
 
@@ -1353,8 +1253,8 @@ unsafe fn borrow_from_right_leaf(
         write_node_len(right, right_len - 1);
 
         let parent_key = internal_keys_ptr(parent, ty).add(parent_key_idx * size);
-        let _ = crate::c::impls::destroy::any_destroy_local(rt, parent_key, ty.elem.as_ref());
-        let _ = crate::c::impls::clone::clone_value(rt, right_keys_ptr, ty.elem.as_ref(), parent_key);
+        crate::c::impls::destroy::any_destroy_local(rt, parent_key, ty.elem.as_ref());
+        crate::c::impls::clone::clone_value(rt, right_keys_ptr, ty.elem.as_ref(), parent_key);
     }
 }
 
@@ -1512,7 +1412,7 @@ unsafe fn internal_remove_key(
         let size = ty.elem.size() as usize;
 
         if !moved_out {
-            let _ = crate::c::impls::destroy::any_destroy_local(rt, keys_ptr.add(key_idx * size), ty.elem.as_ref());
+            crate::c::impls::destroy::any_destroy_local(rt, keys_ptr.add(key_idx * size), ty.elem.as_ref());
         }
 
         let after = (len - 1) as usize - key_idx;
@@ -1624,11 +1524,9 @@ pub unsafe fn btreeset_remove_impl(
     element_ref: *const u8,
     _element_tydesc: &TyDesc,
     bool_out: *mut u8,
-) -> RtStatus {
+) {
     unsafe {
-        if btreeset_value_mut.is_null() || element_ref.is_null() || bool_out.is_null() {
-            return RtStatus::Error;
-        }
+        assert!(!(btreeset_value_mut.is_null() || element_ref.is_null() || bool_out.is_null()), "an argument is null");
 
         let ty = SetTy::of(rtdt::TyDescRef::from_ref(btreeset_tydesc));
         let set_ptr = btreeset_value_mut as *mut Set;
@@ -1636,13 +1534,13 @@ pub unsafe fn btreeset_remove_impl(
 
         if root.is_null() {
             *bool_out = 0;
-            return RtStatus::Ok;
+            return;
         }
 
         let result = remove_recursive(rt, root, element_ref, ty);
         if result == RemoveResult::NotFound {
             *bool_out = 0;
-            return RtStatus::Ok;
+            return;
         }
 
         (*set_ptr).len -= rtdt::Index::ONE;
@@ -1662,8 +1560,6 @@ pub unsafe fn btreeset_remove_impl(
             }
             free_node(rt, root, ty);
         }
-
-        RtStatus::Ok
     }
 }
 
@@ -1698,11 +1594,8 @@ pub unsafe fn btreeset_to_list_impl(
             let keys = leaf_keys_ptr(node, ty);
             for i in 0..read_node_len(node) as usize {
                 let slot = crate::c::impls::list::list_end_slot(list_value_mut, element_ty);
-                let status = crate::c::impls::clone::clone_value(
+                crate::c::impls::clone::clone_value(
                     rt, keys.add(i * element_ty.size() as usize), element_ty.as_ref(), slot);
-                if status != RtStatus::Ok {
-                    return status;
-                }
                 crate::c::impls::list::list_count_last(list_value_mut, element_ty);
             }
             node = *((node as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut SetNode);
@@ -1711,7 +1604,7 @@ pub unsafe fn btreeset_to_list_impl(
     }
 }
 
-/// Checks if a set contains an element./// Checks if a set contains an element.
+/// Checks if a set contains an element.
 pub unsafe fn btreeset_contains_impl(
     _rt: &mut RtLocal,
     btreeset_value_ref: *const u8,
@@ -1719,11 +1612,9 @@ pub unsafe fn btreeset_contains_impl(
     element_ref: *const u8,
     _element_tydesc: &TyDesc,
     bool_out: *mut u8,
-) -> RtStatus {
+) {
     unsafe {
-        if btreeset_value_ref.is_null() || element_ref.is_null() || bool_out.is_null() {
-            return RtStatus::Error;
-        }
+        assert!(!(btreeset_value_ref.is_null() || element_ref.is_null() || bool_out.is_null()), "an argument is null");
 
         let ty = SetTy::of(rtdt::TyDescRef::from_ref(btreeset_tydesc));
 
@@ -1733,7 +1624,7 @@ pub unsafe fn btreeset_contains_impl(
         // If set is empty, return false.
         if root.is_null() {
             *bool_out = 0;
-            return RtStatus::Ok;
+            return;
         }
 
         // Find the leaf node where the element would be.
@@ -1744,12 +1635,11 @@ pub unsafe fn btreeset_contains_impl(
 
         if search_elements(keys_ptr, len as usize, element_ref, ty).is_ok() {
             *bool_out = 1;
-            return RtStatus::Ok;
+            return;
         }
 
         // Element not found.
         *bool_out = 0;
-        RtStatus::Ok
     }
 }
 

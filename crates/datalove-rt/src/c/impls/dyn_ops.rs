@@ -20,7 +20,6 @@
 use datalove_rtdt as rtdt;
 use rtdt::{DynOp, DynUnOp, TyTag};
 
-use crate::c::RtStatus;
 
 /// A number and the kind of arithmetic its type wants.
 ///
@@ -164,7 +163,7 @@ fn pack_unsigned_wide(value: i128, tag: TyTag) -> (u64, bool) {
 
 /// Put a freshly computed value of type `tag` at `out`, which need not be
 /// aligned for it.
-unsafe fn place_bits(bits: u64, tag: TyTag, out: *mut u8) -> RtStatus {
+unsafe fn place_bits(bits: u64, tag: TyTag, out: *mut u8) {
     unsafe {
         // Written through a pointer of the right width rather than copied from
         // the low bytes, so that the byte order is the machine's own.
@@ -177,7 +176,6 @@ unsafe fn place_bits(bits: u64, tag: TyTag, out: *mut u8) -> RtStatus {
             _ => *(value as *mut u64) = bits,
         }
         std::ptr::copy_nonoverlapping(value as *const u8, out, width(tag));
-        RtStatus::Ok
     }
 }
 
@@ -207,14 +205,10 @@ pub unsafe fn dyn_binop(
     rhs_tydesc: &rtdt::TyDesc,
     out: *mut u8,
     _out_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     unsafe {
-        let core::option::Option::Some((lhs, tag)) = read_num(lhs, lhs_tydesc) else {
-            return RtStatus::Error;
-        };
-        let core::option::Option::Some((rhs, _)) = read_num(rhs, rhs_tydesc) else {
-            return RtStatus::Error;
-        };
+        let (lhs, tag) = read_num(lhs, lhs_tydesc).expect("a number, as its descriptor says");
+        let (rhs, _) = read_num(rhs, rhs_tydesc).expect("a number, as its descriptor says");
 
         if op.gives_bool() {
             let answer = match (lhs, rhs) {
@@ -223,10 +217,10 @@ pub unsafe fn dyn_binop(
                 (Num::F32(a), Num::F32(b)) => compare(op, a, b),
                 (Num::F64(a), Num::F64(b)) => compare(op, a, b),
                 // One type parameter is one type, so the two always agree.
-                _ => return RtStatus::Error,
+                _ => panic!("an operation the operands\' type does not have"),
             };
             *(out as *mut bool) = answer;
-            return RtStatus::Ok;
+            return;
         }
 
         if let core::option::Option::Some((base, saturate)) = wrap_sat_base(op) {
@@ -261,7 +255,7 @@ pub unsafe fn dyn_binop(
                     }
                 }
                 // Wrapping and saturating are for the fixed-width integers alone.
-                _ => return RtStatus::Error,
+                _ => panic!("an operation the operands\' type does not have"),
             };
             return place_bits(bits, tag, out);
         }
@@ -271,7 +265,7 @@ pub unsafe fn dyn_binop(
             (Num::F64(a), Num::F64(b)) => Num::F64(arithmetic(op, a, b)),
             // An integer's bare arithmetic is refused at the call site, so
             // nothing asks for it here.
-            _ => return RtStatus::Error,
+            _ => panic!("an operation the operands\' type does not have"),
         };
         place_bits(float_bits(answer), tag, out)
     }
@@ -292,14 +286,10 @@ pub unsafe fn dyn_binop_checked(
     out: *mut u8,
     _out_tydesc: &rtdt::TyDesc,
     overflow_out: *mut bool,
-) -> RtStatus {
+) {
     unsafe {
-        let core::option::Option::Some((lhs, tag)) = read_num(lhs, lhs_tydesc) else {
-            return RtStatus::Error;
-        };
-        let core::option::Option::Some((rhs, _)) = read_num(rhs, rhs_tydesc) else {
-            return RtStatus::Error;
-        };
+        let (lhs, tag) = read_num(lhs, lhs_tydesc).expect("a number, as its descriptor says");
+        let (rhs, _) = read_num(rhs, rhs_tydesc).expect("a number, as its descriptor says");
 
         let (bits, overflowed) = match (lhs, rhs) {
             (Num::Signed(a), Num::Signed(b)) => match op {
@@ -323,7 +313,7 @@ pub unsafe fn dyn_binop_checked(
                 _ => pack_unsigned(arithmetic(op, a, b), tag),
             },
             // Checked arithmetic is for the fixed-width integers alone.
-            _ => return RtStatus::Error,
+            _ => panic!("an operation the operands\' type does not have"),
         };
 
         *overflow_out = overflowed;
@@ -405,11 +395,9 @@ pub unsafe fn dyn_unop(
     value_tydesc: &rtdt::TyDesc,
     out: *mut u8,
     _out_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     unsafe {
-        let core::option::Option::Some((x, tag)) = read_num(value, value_tydesc) else {
-            return RtStatus::Error;
-        };
+        let (x, tag) = read_num(value, value_tydesc).expect("a number, as its descriptor says");
         if matches!(op, DynUnOp::NegWrap | DynUnOp::NegSat) {
             let saturate = op == DynUnOp::NegSat;
             let bits = match x {
@@ -422,7 +410,7 @@ pub unsafe fn dyn_unop(
                 Num::Unsigned(_) if saturate => 0,
                 Num::Unsigned(v) => pack_unsigned_wide(-(v as i128), tag).0,
                 // Wrapping and saturating are for the fixed-width integers alone.
-                _ => return RtStatus::Error,
+                _ => panic!("an operation the operands\' type does not have"),
             };
             return place_bits(bits, tag, out);
         }
@@ -431,7 +419,7 @@ pub unsafe fn dyn_unop(
             Num::F64(v) => Num::F64(unary_f64(op, v)),
             // An integer's other one-operand work is the rider's, not an
             // operator's.
-            _ => return RtStatus::Error,
+            _ => panic!("an operation the operands\' type does not have"),
         };
         place_bits(float_bits(answer), tag, out)
     }
@@ -450,11 +438,9 @@ pub unsafe fn dyn_neg_checked(
     out: *mut u8,
     _out_tydesc: &rtdt::TyDesc,
     overflow_out: *mut bool,
-) -> RtStatus {
+) {
     unsafe {
-        let core::option::Option::Some((x, tag)) = read_num(value, value_tydesc) else {
-            return RtStatus::Error;
-        };
+        let (x, tag) = read_num(value, value_tydesc).expect("a number, as its descriptor says");
         let (bits, overflowed) = match x {
             Num::Signed(v) => pack_signed(-v, tag),
             Num::Unsigned(v) => {
@@ -466,7 +452,7 @@ pub unsafe fn dyn_neg_checked(
                     (bits, true)
                 }
             }
-            _ => return RtStatus::Error,
+            _ => panic!("an operation the operands\' type does not have"),
         };
         *overflow_out = overflowed;
         place_bits(bits, tag, out)
@@ -483,7 +469,7 @@ pub unsafe fn dyn_const(
     out: *mut u8,
     _out_tydesc: &rtdt::TyDesc,
     value_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     use rtdt::DynConst;
 
     unsafe {
@@ -497,15 +483,15 @@ pub unsafe fn dyn_const(
             DynConst::One => match signedness(tag) {
                 core::option::Option::Some(true) => pack_signed(1, tag).0,
                 core::option::Option::Some(false) => pack_unsigned(1, tag).0,
-                core::option::Option::None => return RtStatus::Error,
+                core::option::Option::None => panic!("an operation the operands\' type does not have"),
             },
             DynConst::MinValue => match limits(tag) {
                 core::option::Option::Some((low, _)) => low,
-                core::option::Option::None => return RtStatus::Error,
+                core::option::Option::None => panic!("an operation the operands\' type does not have"),
             },
             DynConst::MaxValue => match limits(tag) {
                 core::option::Option::Some((_, high)) => high,
-                core::option::Option::None => return RtStatus::Error,
+                core::option::Option::None => panic!("an operation the operands\' type does not have"),
             },
         };
 
@@ -523,7 +509,7 @@ pub unsafe fn dyn_float_const(
     out: *mut u8,
     _out_tydesc: &rtdt::TyDesc,
     value_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     use rtdt::DynFloatConst as K;
 
     unsafe {
@@ -561,7 +547,7 @@ pub unsafe fn dyn_float_const(
                 };
                 v.to_bits()
             }
-            _ => return RtStatus::Error,
+            _ => panic!("an operation the operands\' type does not have"),
         };
 
         place_bits(bits, tag, out)

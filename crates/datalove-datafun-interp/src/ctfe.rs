@@ -572,13 +572,13 @@ unsafe fn borrow_packed(
         let mut scratch = datalove_rt::rust::DataScratch::default();
         let mut value_ptr: *const u8 = std::ptr::null();
         let mut tydesc_ptr: *const datalove_rtdt::TyDesc = std::ptr::null();
-        let status = datalove_rt::c::dtlv_rti_data_borrow(
+        datalove_rt::c::dtlv_rti_data_borrow(
             ptr,
             scratch.as_mut_ptr(),
             &mut value_ptr as *mut *const u8,
             &mut tydesc_ptr as *mut *const datalove_rtdt::TyDesc,
         );
-        if status != datalove_rt::c::RtStatus::Ok || tydesc_ptr.is_null() {
+        if tydesc_ptr.is_null() {
             return Err(Unreadable(
                 "a `data` with nothing in it".S()));
         }

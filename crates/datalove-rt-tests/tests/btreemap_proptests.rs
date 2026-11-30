@@ -122,14 +122,13 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         // Create the map.
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_btreemap_create_local(
                 rt,
                 rtdt::AnyOut::new(map_ptr),
                 &*map_tydesc,
             )
         };
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
         // Track unique keys for expected length.
         let mut unique_keys = bct::lookup::LookupSet::default();
@@ -159,17 +158,15 @@ proptest! {
         prop_assert_eq!(map.len, rtdt::Index(unique_keys.len() as rtdt::IndexRepr));
 
         // Clean up.
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_btreemap_destroy_local(
                 rt,
                 rtdt::AnyOwned::new(map_ptr),
                 &*map_tydesc,
             )
         };
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-        let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+        unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
     }
 
     /// Test inserting in different orders produces same length.
@@ -190,8 +187,7 @@ proptest! {
         let map1_ptr = &mut map1 as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map1_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map1_ptr), &*map_tydesc);
 
             for (key, value) in &entries {
                 let mut key_val = *key;
@@ -218,8 +214,7 @@ proptest! {
         let map2_ptr = &mut map2 as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map2_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map2_ptr), &*map_tydesc);
 
             for (key, value) in &entries {
                 let mut key_val = *key;
@@ -242,12 +237,9 @@ proptest! {
 
         // Clean up.
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map1_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map2_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map1_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map2_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -269,8 +261,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             // Insert with first value.
             let mut key_val = key;
@@ -308,10 +299,8 @@ proptest! {
             }
 
             // Clean up.
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -330,8 +319,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             // Insert sequential keys.
             for i in 0..num_entries {
@@ -352,10 +340,8 @@ proptest! {
             prop_assert_eq!(map.len, rtdt::Index(num_entries as rtdt::IndexRepr));
 
             // Clean up.
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -374,8 +360,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             // Insert all entries.
             for (key, value) in &entries {
@@ -397,22 +382,19 @@ proptest! {
             prop_assert!(len_before_clear > rtdt::Index(0));
 
             // Clear the map.
-            let status = datalove_rt::c::dtlv_rti_btreemap_clear_local(
+            datalove_rt::c::dtlv_rti_btreemap_clear_local(
                 rt,
                 rtdt::AnyMut::new(map_ptr),
                 &*map_tydesc,
             );
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
             // Length should be zero.
             prop_assert_eq!(map.len, rtdt::Index(0));
             prop_assert!(map.root.is_null());
 
             // Clean up.
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -433,8 +415,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             for (is_insert, key, value) in operations {
                 if is_insert {
@@ -451,21 +432,18 @@ proptest! {
                     );
                     prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
                 } else {
-                    let status = datalove_rt::c::dtlv_rti_btreemap_clear_local(
+                    datalove_rt::c::dtlv_rti_btreemap_clear_local(
                         rt,
                         rtdt::AnyMut::new(map_ptr),
                         &*map_tydesc,
                     );
-                    prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
                     prop_assert_eq!(map.len, rtdt::Index(0));
                 }
             }
 
             // Clean up.
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -488,8 +466,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             // Insert the base key multiple times with different values.
             for i in 0..num_duplicates {
@@ -533,10 +510,8 @@ proptest! {
             prop_assert_eq!(map.len, rtdt::Index(unique_keys.len() as rtdt::IndexRepr));
 
             // Clean up.
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 }
@@ -559,8 +534,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             let mut unique_keys = bct::lookup::LookupSet::default();
 
@@ -589,10 +563,8 @@ proptest! {
 
             prop_assert_eq!(map.len, rtdt::Index(unique_keys.len() as rtdt::IndexRepr));
 
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -613,8 +585,7 @@ proptest! {
         let map1_ptr = &mut map1 as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map1_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map1_ptr), &*map_tydesc);
 
             for (key, value) in &entries {
                 let key_str = format!("key_{}", key);
@@ -647,8 +618,7 @@ proptest! {
         let map2_ptr = &mut map2 as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map2_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map2_ptr), &*map_tydesc);
 
             for (key, value) in &entries {
                 let key_str = format!("key_{}", key);
@@ -676,12 +646,9 @@ proptest! {
         prop_assert_eq!(map1.len, map2.len);
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map1_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map2_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map1_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map2_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -703,8 +670,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             let key_str = format!("key_{}", key_num);
 
@@ -730,10 +696,8 @@ proptest! {
                 // We must NOT destroy them here - the btreemap now owns them.
             }
 
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -752,8 +716,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             for i in 0..num_entries {
                 let key_str = format!("key_{:06}", i);
@@ -779,10 +742,8 @@ proptest! {
 
             prop_assert_eq!(map.len, rtdt::Index(num_entries as rtdt::IndexRepr));
 
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -801,8 +762,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             for (key, value) in &entries {
                 let key_str = format!("key_{}", key);
@@ -829,16 +789,13 @@ proptest! {
             let len_before_clear = map.len;
             prop_assert!(len_before_clear > rtdt::Index(0));
 
-            let status = datalove_rt::c::dtlv_rti_btreemap_clear_local(rt, rtdt::AnyMut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_clear_local(rt, rtdt::AnyMut::new(map_ptr), &*map_tydesc);
 
             prop_assert_eq!(map.len, rtdt::Index(0));
             prop_assert!(map.root.is_null());
 
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -859,8 +816,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             for (is_insert, key, value) in operations {
                 if is_insert {
@@ -884,16 +840,13 @@ proptest! {
                     // Note: key_rt and value_rt have been moved into the btreemap.
                     // We must NOT destroy them here - the btreemap now owns them.
                 } else {
-                    let status = datalove_rt::c::dtlv_rti_btreemap_clear_local(rt, rtdt::AnyMut::new(map_ptr), &*map_tydesc);
-                    prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+                    datalove_rt::c::dtlv_rti_btreemap_clear_local(rt, rtdt::AnyMut::new(map_ptr), &*map_tydesc);
                     prop_assert_eq!(map.len, rtdt::Index(0));
                 }
             }
 
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -916,8 +869,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             let base_key_str = format!("key_{}", base_key);
 
@@ -972,10 +924,8 @@ proptest! {
 
             prop_assert_eq!(map.len, rtdt::Index(unique_keys.len() as rtdt::IndexRepr));
 
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 }
@@ -1034,8 +984,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             // Track the last value for each key.
             let mut expected_values = bct::lookup::LookupMap::default();
@@ -1065,7 +1014,7 @@ proptest! {
             for (key, expected_value) in expected_values.iter_unordered() {
                 let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-                let status = datalove_rt::c::dtlv_rti_btreemap_get_local(
+                datalove_rt::c::dtlv_rti_btreemap_get_local(
                     rt,
                     rtdt::AnyRef::new(map_ptr),
                     &*map_tydesc,
@@ -1074,7 +1023,6 @@ proptest! {
                     rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                     &*option_tydesc,
                 );
-                prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
                 // Check we got Some.
                 let tag = *option_buffer.as_ptr();
@@ -1086,10 +1034,8 @@ proptest! {
                 prop_assert_eq!(retrieved_value, *expected_value);
             }
 
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -1112,8 +1058,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             // Insert keys.
             let inserted_set: bct::lookup::LookupSet<u32> = inserted_keys.iter().copied().collect();
@@ -1140,7 +1085,7 @@ proptest! {
             for key in &query_keys {
                 let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-                let status = datalove_rt::c::dtlv_rti_btreemap_get_local(
+                datalove_rt::c::dtlv_rti_btreemap_get_local(
                     rt,
                     rtdt::AnyRef::new(map_ptr),
                     &*map_tydesc,
@@ -1149,7 +1094,6 @@ proptest! {
                     rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                     &*option_tydesc,
                 );
-                prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
                 let tag = *option_buffer.as_ptr();
 
@@ -1162,10 +1106,8 @@ proptest! {
                 }
             }
 
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -1188,8 +1130,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             let option_layout = rtdt::layout::compute_option_layout(rtdt::TyDescRef::from_ptr(&*option_tydesc as *const rtdt::TyDesc));
 
@@ -1212,7 +1153,7 @@ proptest! {
                 // After each update, verify we get the current value.
                 let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-                let status = datalove_rt::c::dtlv_rti_btreemap_get_local(
+                datalove_rt::c::dtlv_rti_btreemap_get_local(
                     rt,
                     rtdt::AnyRef::new(map_ptr),
                     &*map_tydesc,
@@ -1221,7 +1162,6 @@ proptest! {
                     rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                     &*option_tydesc,
                 );
-                prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
                 let tag = *option_buffer.as_ptr();
                 prop_assert_eq!(tag, rtdt::OptionTag::Some as u8);
@@ -1231,10 +1171,8 @@ proptest! {
                 prop_assert_eq!(retrieved_value, *value, "Mismatch after update {}", i);
             }
 
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 
@@ -1256,8 +1194,7 @@ proptest! {
         let map_ptr = &mut map as *mut rtdt::Map as *mut u8;
 
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_create_local(rt, rtdt::AnyOut::new(map_ptr), &*map_tydesc);
 
             let option_layout = rtdt::layout::compute_option_layout(rtdt::TyDescRef::from_ptr(&*option_tydesc as *const rtdt::TyDesc));
             let mut expected_values: bct::lookup::LookupMap<u32, u32> = bct::lookup::LookupMap::default();
@@ -1284,7 +1221,7 @@ proptest! {
                     // Get operation.
                     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
-                    let status = datalove_rt::c::dtlv_rti_btreemap_get_local(
+                    datalove_rt::c::dtlv_rti_btreemap_get_local(
                         rt,
                         rtdt::AnyRef::new(map_ptr),
                         &*map_tydesc,
@@ -1293,7 +1230,6 @@ proptest! {
                         rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                         &*option_tydesc,
                     );
-                    prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
                     let tag = *option_buffer.as_ptr();
 
@@ -1311,10 +1247,8 @@ proptest! {
                 }
             }
 
-            let status = datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
-            let status = datalove_rt::c::dtlv_rti_shutdown(rt);
-            prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+            datalove_rt::c::dtlv_rti_btreemap_destroy_local(rt, rtdt::AnyOwned::new(map_ptr), &*map_tydesc);
+            datalove_rt::c::dtlv_rti_shutdown(rt);
         }
     }
 }

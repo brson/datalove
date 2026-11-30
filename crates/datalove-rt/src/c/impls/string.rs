@@ -25,13 +25,10 @@ unsafe fn utf8<'a>(ptr: *const u8, len: rtdt::IndexRepr) -> Option<&'a str> {
 pub unsafe fn string_create_local(
     value_out: *mut u8,
     tydesc_in: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     unsafe {
-        if tydesc_in.type_tag != rtdt::TyTag::String {
-            return RtStatus::Error;
-        }
+        assert_eq!(tydesc_in.type_tag, rtdt::TyTag::String);
         std::ptr::write(value_out as *mut rtdt::String, rtdt::String::new());
-        RtStatus::Ok
     }
 }
 
@@ -40,23 +37,21 @@ pub unsafe fn string_destroy_local(
     rt: &mut RtLocal,
     value_in: *mut u8,
     tydesc_in: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     unsafe {
-        if tydesc_in.type_tag != rtdt::TyTag::String {
-            return RtStatus::Error;
-        }
+        assert_eq!(tydesc_in.type_tag, rtdt::TyTag::String);
         let string = &mut *(value_in as *mut rtdt::String);
         if !string.data().is_null() && string.capacity() > rtdt::Index::ZERO {
             rt.alloc.free(1, 1, string.capacity().0, string.data() as *mut u8);
         }
         *string = rtdt::String::new();
-        RtStatus::Ok
     }
 }
 
 /// Appends bytes to a string, reallocating if necessary.
 ///
-/// An error, and the string unchanged, if the bytes are not UTF-8.
+/// The bytes must be UTF-8. Fails, with the string unchanged, if the result
+/// would be longer than an index can count.
 pub unsafe fn string_push_bytes_local(
     rt: &mut RtLocal,
     string_value_mut: *mut u8,
@@ -65,19 +60,15 @@ pub unsafe fn string_push_bytes_local(
     bytes_len: rtdt::IndexRepr,
 ) -> RtStatus {
     unsafe {
-        if string_tydesc.type_tag != rtdt::TyTag::String {
-            return RtStatus::Error;
-        }
-        let Some(bytes) = utf8(bytes_ref, bytes_len) else {
-            return RtStatus::Error;
-        };
+        assert_eq!(string_tydesc.type_tag, rtdt::TyTag::String);
+        let bytes = utf8(bytes_ref, bytes_len).expect("a string is made of UTF-8");
         if bytes.is_empty() {
             return RtStatus::Ok;
         }
         let string = &mut *(string_value_mut as *mut rtdt::String);
         let old_size = string.size().0;
         let Some(new_size) = old_size.checked_add(bytes_len) else {
-            return RtStatus::Error;
+            return rt.fail("a string can hold no more bytes than an index can count");
         };
 
         // Reallocate if needed, to double the capacity or enough for the new
@@ -88,9 +79,6 @@ pub unsafe fn string_push_bytes_local(
                 new_capacity = new_capacity.saturating_mul(2);
             }
             let new_data = rt.alloc.alloc(1, 1, new_capacity);
-            if new_data.is_null() {
-                return RtStatus::Error;
-            }
             if old_size > 0 {
                 std::ptr::copy_nonoverlapping(string.data(), new_data, old_size as usize);
             }
@@ -122,27 +110,19 @@ pub unsafe fn string_from_bytes(
     bytes_len: rtdt::IndexRepr,
     result_out: *mut u8,
     result_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     unsafe {
-        if result_tydesc.type_tag != rtdt::TyTag::String {
-            return RtStatus::Error;
-        }
-        let Some(text) = utf8(bytes_ptr, bytes_len) else {
-            return RtStatus::Error;
-        };
+        assert_eq!(result_tydesc.type_tag, rtdt::TyTag::String);
+        let text = utf8(bytes_ptr, bytes_len).expect("a string is made of UTF-8");
         let string = if text.is_empty() {
             rtdt::String::new()
         } else {
             let data = rt.alloc.alloc(1, 1, bytes_len);
-            if data.is_null() {
-                return RtStatus::Error;
-            }
             std::ptr::copy_nonoverlapping(text.as_ptr(), data, text.len());
             // SAFETY: a copy of `text`, filling its buffer.
             rtdt::String::from_raw_parts(data, rtdt::Index(bytes_len), rtdt::Index(bytes_len))
         };
         std::ptr::write(result_out as *mut rtdt::String, string);
-        RtStatus::Ok
     }
 }
 
@@ -152,14 +132,11 @@ pub unsafe fn string_from_bytes(
 pub unsafe fn string_clear_local(
     string_value_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) {
     unsafe {
-        if string_tydesc.type_tag != rtdt::TyTag::String {
-            return RtStatus::Error;
-        }
+        assert_eq!(string_tydesc.type_tag, rtdt::TyTag::String);
         // SAFETY: the empty string is UTF-8.
         (*(string_value_mut as *mut rtdt::String)).set_size(rtdt::Index::ZERO);
-        RtStatus::Ok
     }
 }
 
@@ -189,12 +166,11 @@ mod tests {
 
         unsafe {
             let mut string = std::mem::MaybeUninit::<rtdt::String>::uninit();
-            let status = string_create_local(
+            string_create_local(
                 string.as_mut_ptr() as *mut u8,
                 &tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let string = string.assume_init();
             assert!(string.data().is_null());
@@ -262,29 +238,29 @@ mod tests {
             );
             let mut string = string.assume_init();
 
-            string_push_bytes_local(
+            assert_eq!(string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut string as *mut rtdt::String as *mut u8,
                 &tydesc,
                 b"hello".as_ptr(),
                 5,
-            );
+            ), crate::c::RtStatus::Ok);
 
-            string_push_bytes_local(
+            assert_eq!(string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut string as *mut rtdt::String as *mut u8,
                 &tydesc,
                 b" ".as_ptr(),
                 1,
-            );
+            ), crate::c::RtStatus::Ok);
 
-            string_push_bytes_local(
+            assert_eq!(string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut string as *mut rtdt::String as *mut u8,
                 &tydesc,
                 b"world".as_ptr(),
                 5,
-            );
+            ), crate::c::RtStatus::Ok);
 
             assert_eq!(string.size(), rtdt::Index(11));
             let content = std::slice::from_raw_parts(string.data(), string.size().as_usize());
@@ -315,23 +291,22 @@ mod tests {
             );
             let mut string = string.assume_init();
 
-            string_push_bytes_local(
+            assert_eq!(string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut string as *mut rtdt::String as *mut u8,
                 &tydesc,
                 b"test".as_ptr(),
                 4,
-            );
+            ), crate::c::RtStatus::Ok);
 
             assert_eq!(string.size(), rtdt::Index(4));
             let old_capacity = string.capacity();
 
-            let status = string_clear_local(
+            string_clear_local(
                 &mut string as *mut rtdt::String as *mut u8,
                 &tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
             assert_eq!(string.size(), rtdt::Index::ZERO);
             assert_eq!(string.capacity(), old_capacity);
 
@@ -360,21 +335,20 @@ mod tests {
             );
             let mut string = string.assume_init();
 
-            string_push_bytes_local(
+            assert_eq!(string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut string as *mut rtdt::String as *mut u8,
                 &tydesc,
                 b"data".as_ptr(),
                 4,
-            );
+            ), crate::c::RtStatus::Ok);
 
-            let status = string_destroy_local(
+            string_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut string as *mut rtdt::String as *mut u8,
                 &tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
             assert!(string.data().is_null());
             assert_eq!(string.size(), rtdt::Index::ZERO);
             assert_eq!(string.capacity(), rtdt::Index::ZERO);
@@ -430,12 +404,10 @@ mod tests {
             wrong_tydesc.type_tag = rtdt::TyTag::U32;
 
             let mut string = std::mem::MaybeUninit::<rtdt::String>::uninit();
-            let status = string_create_local(
-                string.as_mut_ptr() as *mut u8,
-                &wrong_tydesc,
-            );
-
-            assert_eq!(status, RtStatus::Error);
+            let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                string_create_local(string.as_mut_ptr() as *mut u8, &wrong_tydesc)
+            }));
+            assert!(refused.is_err(), "a string made with another type's descriptor");
 
             let rt = Box::from_raw(rt_handle as *mut RtLocal);
             rt.shutdown();
@@ -450,7 +422,7 @@ mod tests {
 
         unsafe {
             let mut string = std::mem::MaybeUninit::<rtdt::String>::uninit();
-            let status = string_from_bytes(
+            string_from_bytes(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 std::ptr::null(),
                 0,
@@ -458,7 +430,6 @@ mod tests {
                 &tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let string = string.assume_init();
             assert!(string.data().is_null());
@@ -479,7 +450,7 @@ mod tests {
         unsafe {
             let data = b"hello";
             let mut string = std::mem::MaybeUninit::<rtdt::String>::uninit();
-            let status = string_from_bytes(
+            string_from_bytes(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 data.as_ptr(),
                 data.len() as rtdt::IndexRepr,
@@ -487,7 +458,6 @@ mod tests {
                 &tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let mut string = string.assume_init();
             assert!(!string.data().is_null());
@@ -517,7 +487,7 @@ mod tests {
         unsafe {
             let data = "hello world".as_bytes();
             let mut string = std::mem::MaybeUninit::<rtdt::String>::uninit();
-            let status = string_from_bytes(
+            string_from_bytes(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 data.as_ptr(),
                 data.len() as rtdt::IndexRepr,
@@ -525,7 +495,6 @@ mod tests {
                 &tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
 
             let mut string = string.assume_init();
             assert!(!string.data().is_null());

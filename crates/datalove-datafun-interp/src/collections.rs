@@ -40,12 +40,13 @@ impl IrInterpreter {
 
         // Reserve capacity for all elements.
         unsafe {
-            datalove_rt::c::dtlv_rti_list_reserve_local(
+            let status = datalove_rt::c::dtlv_rti_list_reserve_local(
                 rt_handle,
                 rtdt::AnyMut::new(list_ptr),
                 &*list_tydesc,
                 elements.len() as rtdt::IndexRepr,
             );
+            assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a literal's elements fit a list");
         }
 
         // Copy each element into the list's data buffer.
@@ -93,9 +94,10 @@ impl IrInterpreter {
             let elem = self.read_operand(elem_op, frame, frames);
             let mut added = false;
             unsafe {
-                datalove_rt::c::dtlv_rti_btreeset_insert_local(
+                let status = datalove_rt::c::dtlv_rti_btreeset_insert_local(
                     rt_handle, rtdt::AnyMut::new(dest.ptr), &*dest.tydesc, rtdt::AnyOwned::new(elem.ptr), &*elem.tydesc,
                     rtdt::AnyOut::new(&mut added as *mut bool as *mut u8));
+                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a literal's elements fit a set");
             }
         }
     }
@@ -122,9 +124,10 @@ impl IrInterpreter {
             let key = self.read_operand(key_op, frame, frames);
             let val = self.read_operand(val_op, frame, frames);
             unsafe {
-                datalove_rt::c::dtlv_rti_btreemap_insert_local(
+                let status = datalove_rt::c::dtlv_rti_btreemap_insert_local(
                     rt_handle, rtdt::AnyMut::new(dest.ptr), &*dest.tydesc,
                     rtdt::AnyOwned::new(key.ptr), &*key.tydesc, rtdt::AnyOwned::new(val.ptr), &*val.tydesc);
+                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a literal's entries fit a map");
             }
         }
     }
@@ -249,15 +252,16 @@ impl IrInterpreter {
         for row_op in rows {
             let row_val = self.read_operand(row_op, frame, frames);
 
-            unsafe {
+            let status = unsafe {
                 datalove_rt::c::dtlv_rti_table_push_row_local(
                     rt_handle,
                     rtdt::AnyMut::new(table_ptr),
                     &*table_tydesc,
                     rtdt::AnyRef::new(row_val.ptr),
                     &*row_val.tydesc,
-                );
-            }
+                )
+            };
+            assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a literal's rows fit a table");
         }
     }
 }

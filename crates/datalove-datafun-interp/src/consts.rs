@@ -78,7 +78,7 @@ impl IrInterpreter {
                     *(dest.ptr as *mut rtdt::OffsetRepr) = *n;
                 }
                 ConstValue::Int { limbs, negative } => {
-                    datalove_rt::c::dtlv_rti_int_from_limbs(
+                    let status = datalove_rt::c::dtlv_rti_int_from_limbs(
                         self.runtime.handle(),
                         if limbs.is_empty() { std::ptr::null() } else { limbs.as_ptr() },
                         limbs.len() as u32,
@@ -86,6 +86,7 @@ impl IrInterpreter {
                         AnyOut::new(dest.ptr),
                         &*dest.tydesc,
                     );
+                    assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a constant int is one already made");
                 }
                 ConstValue::F32(n) => {
                     *(dest.ptr as *mut f32) = n.0;
@@ -297,9 +298,10 @@ impl IrInterpreter {
                         let element = Destination { ptr: scratch.as_mut_ptr(), tydesc: element_tydesc };
                         self.write_const(element_value, element);
                         let mut added = false;
-                        datalove_rt::c::dtlv_rti_btreeset_insert_local(
+                        let status = datalove_rt::c::dtlv_rti_btreeset_insert_local(
                             rt, AnyMut::new(dest.ptr), &*dest.tydesc, AnyOwned::new(element.ptr), &*element.tydesc,
                             AnyOut::new(&mut added as *mut bool as *mut u8));
+                        assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a constant's elements fit a set");
                     }
                 }
                 ConstValue::Map(entries) => {
@@ -315,8 +317,9 @@ impl IrInterpreter {
                         let val = Destination { ptr: value_scratch.as_mut_ptr(), tydesc: value_tydesc };
                         self.write_const(key_value, key);
                         self.write_const(val_value, val);
-                        datalove_rt::c::dtlv_rti_btreemap_insert_local(
+                        let status = datalove_rt::c::dtlv_rti_btreemap_insert_local(
                             rt, AnyMut::new(dest.ptr), &*dest.tydesc, AnyOwned::new(key.ptr), &*key.tydesc, AnyOwned::new(val.ptr), &*val.tydesc);
+                        assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a constant's entries fit a map");
                     }
                 }
                 ConstValue::Table { columns: _, rows } => {

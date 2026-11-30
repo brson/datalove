@@ -258,7 +258,7 @@ impl IrInterpreter {
         // enough to sit in the two words rather than on the heap. This used to
         // be a second copy of it, so the interpreter kept boxing scalars after
         // the runtime stopped, and the two disagreed on what a `data` was.
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_data_from_local(
                 self.runtime.handle(),
                 rtdt::AnyOwned::new(inner.ptr),
@@ -266,10 +266,5 @@ impl IrInterpreter {
                 rtdt::AnyOut::new(dest.ptr),
             )
         };
-        assert_eq!(
-            status,
-            datalove_rt::c::RtStatus::Ok,
-            "failed to build a data value",
-        );
     }
 }

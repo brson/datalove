@@ -54,12 +54,11 @@ fn pretty_print_value(
     unsafe {
         // Create output string.
         let mut output_string = std::mem::MaybeUninit::<rtdt::String>::uninit();
-        let status = datalove_rt::c::dtlv_rti_string_create_local(
+        datalove_rt::c::dtlv_rti_string_create_local(
             rt.handle(),
             rtdt::AnyOut::new(output_string.as_mut_ptr() as *mut u8),
             &string_tydesc,
         );
-        assert_eq!(status, RtStatus::Ok, "Failed to create output string");
         let mut output_string = output_string.assume_init();
 
         // Pretty-print.
@@ -89,21 +88,19 @@ fn pretty_print_value(
 fn cleanup_value(rt: &datalove_rt::rust::Runtime, inst: &instantiate2::InstantiatedValue) {
     unsafe {
         // Destroy contents.
-        let status = datalove_rt::c::dtlv_rti_any_destroy_local(
+        datalove_rt::c::dtlv_rti_any_destroy_local(
             rt.handle(),
             rtdt::AnyOwned::new(inst.ptr as *mut u8),
             inst.tydesc.as_ref(),
         );
-        assert_eq!(status, RtStatus::Ok);
 
         // Free container memory.
-        let status = datalove_rt::c::dtlv_rti_mem_free_local(
+        datalove_rt::c::dtlv_rti_mem_free_local(
             rt.handle(),
             inst.tydesc.as_ref(),
             1,
             inst.ptr as *mut u8,
         );
-        assert_eq!(status, RtStatus::Ok);
     }
 }
 

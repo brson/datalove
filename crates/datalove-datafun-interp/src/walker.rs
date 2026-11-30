@@ -89,11 +89,8 @@ impl IrInterpreter {
                     // Debuglog the value (borrow, not consume).
                     let rt_handle = self.runtime.handle();
                     unsafe {
-                        datalove_rt::c::dtlv_rti_debuglog_local(
-                            rt_handle,
-                            AnyRef::new(val.ptr),
-                            &*val.tydesc,
-                        );
+                        let status = datalove_rt::c::dtlv_rti_debuglog_local(rt_handle, AnyRef::new(val.ptr), &*val.tydesc);
+                        InterpError::from_status(rt_handle, status)?;
                     }
                     // Write to ret_dest (Result<(), Error> type).
                     unsafe { self.move_value(&val, ret_dest); }
@@ -673,7 +670,7 @@ impl IrInterpreter {
                 let out = frame.slot_dest(*cursor).ptr;
                 let rt = self.runtime.handle();
                 let tag = unsafe { (*coll_val.tydesc).type_tag };
-                let status = unsafe {
+                unsafe {
                     match (frame.cursor_kind(*cursor), tag) {
                         (CursorKind::Stride, rtdt::TyTag::List) => datalove_rt::c::dtlv_rti_list_cursor_begin_local(
                             rt, AnyRef::new(coll_val.ptr), &*coll_val.tydesc, out as *mut rtdt::StrideCursor),
@@ -688,7 +685,6 @@ impl IrInterpreter {
                         (kind, tag) => unreachable!("a {kind:?} cursor over a {tag:?}"),
                     }
                 };
-                debug_assert_eq!(status, datalove_rt::c::RtStatus::Ok, "starting a cursor cannot fail");
                 frame.mark_slot_live(*cursor);
             }
             // Done, elem, index and value read the cursor's own fields, which
@@ -721,14 +717,13 @@ impl IrInterpreter {
             Instruction::CursorAdvance { cursor, .. } => {
                 let at = frame.slot_dest(*cursor).ptr;
                 let rt = self.runtime.handle();
-                let status = unsafe {
+                unsafe {
                     match frame.cursor_kind(*cursor) {
                         CursorKind::Stride => datalove_rt::c::dtlv_rti_stride_cursor_advance_local(rt, at as *mut rtdt::StrideCursor),
                         CursorKind::Row => datalove_rt::c::dtlv_rti_row_cursor_advance_local(rt, at as *mut rtdt::RowCursor),
                         CursorKind::Tree => datalove_rt::c::dtlv_rti_tree_cursor_advance_local(rt, at as *mut rtdt::TreeCursor),
                     }
                 };
-                debug_assert_eq!(status, datalove_rt::c::RtStatus::Ok, "advancing a cursor cannot fail");
             }
             _ => return false,
         }
@@ -918,11 +913,8 @@ impl IrInterpreter {
                 let val = self.read_operand(operand, frame, frames);
                 let rt_handle = self.runtime.handle();
                 unsafe {
-                    datalove_rt::c::dtlv_rti_debuglog_local(
-                        rt_handle,
-                        AnyRef::new(val.ptr),
-                        &*val.tydesc,
-                    );
+                    let status = datalove_rt::c::dtlv_rti_debuglog_local(rt_handle, AnyRef::new(val.ptr), &*val.tydesc);
+                    InterpError::from_status(rt_handle, status)?;
                 }
                 // Note: no mark_dropped - we're borrowing, not consuming.
             }
@@ -945,7 +937,7 @@ impl IrInterpreter {
                     let rt_handle = self.runtime.handle();
                     let element_ptr =
                         unsafe { list_struct.data.add(idx as usize * element_size) };
-                    let status = unsafe {
+                    unsafe {
                         datalove_rt::c::dtlv_rti_clone_local(
                             rt_handle,
                             AnyRef::new(element_ptr),
@@ -954,7 +946,6 @@ impl IrInterpreter {
                             &*element_tydesc,
                         )
                     };
-                    assert_eq!(status, datalove_rt::c::RtStatus::Ok, "ListGet clone failed");
                     frame.mark_value_live(*dest);
                 }
                 // If invalid, dest is uninitialized — caller must not use it.
@@ -968,13 +959,12 @@ impl IrInterpreter {
                 // The runtime checks the index and destroys what was there. It
                 // takes the value whether or not it lands.
                 let is_valid_dest = frame.value_dest(*is_valid);
-                let status = unsafe {
+                unsafe {
                     datalove_rt::c::dtlv_rti_list_set_local(
                         self.runtime.handle(), AnyMut::new(list_val.ptr as *mut u8), &*list_val.tydesc,
                         idx, AnyOwned::new(value_val.ptr as *mut u8), &*value_val.tydesc,
                         is_valid_dest.ptr as *mut bool)
                 };
-                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "ListSet failed");
                 frame.mark_value_live(*is_valid);
                 Self::mark_source_dropped_local(value, frame);
             }
@@ -997,7 +987,7 @@ impl IrInterpreter {
 
                 let mut found = false;
                 let rt_handle = self.runtime.handle();
-                let status = unsafe {
+                unsafe {
                     datalove_rt::c::dtlv_rti_btreemap_contains_key_local(
                         rt_handle,
                         AnyRef::new(map_val.ptr),
@@ -1007,7 +997,6 @@ impl IrInterpreter {
                         &mut found,
                     )
                 };
-                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "MapContainsKey failed");
 
                 let is_valid_dest = frame.value_dest(*is_valid);
                 unsafe { *(is_valid_dest.ptr as *mut bool) = found; }
@@ -1023,7 +1012,7 @@ impl IrInterpreter {
                 // The runtime takes the value whether or not the key is there.
                 let rt_handle = self.runtime.handle();
                 let is_valid_dest = frame.value_dest(*is_valid);
-                let status = unsafe {
+                unsafe {
                     datalove_rt::c::dtlv_rti_btreemap_set_value_local(
                         rt_handle,
                         AnyMut::new(map_val.ptr as *mut u8),
@@ -1035,7 +1024,6 @@ impl IrInterpreter {
                         is_valid_dest.ptr as *mut bool,
                     )
                 };
-                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "MapSetValue failed");
                 frame.mark_value_live(*is_valid);
 
                 // Mark value operand as consumed (moved into map).
@@ -1050,7 +1038,7 @@ impl IrInterpreter {
 
                 let mut value_ptr: *mut u8 = std::ptr::null_mut();
                 let rt_handle = self.runtime.handle();
-                let status = unsafe {
+                unsafe {
                     datalove_rt::c::dtlv_rti_btreemap_get_value_ref_local(
                         rt_handle,
                         AnyRef::new(map_val.ptr),
@@ -1060,7 +1048,6 @@ impl IrInterpreter {
                         &mut value_ptr,
                     )
                 };
-                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "MapValueRef failed");
 
                 // Store pointer in dest.
                 let dest_slot = frame.value_dest(*dest);
@@ -1090,7 +1077,7 @@ impl IrInterpreter {
                         &*value_tydesc,
                     )
                 };
-                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "MapUpsert failed");
+                unsafe { InterpError::from_status(rt_handle, status)? };
 
                 // Mark key and value operands as consumed.
                 Self::mark_source_dropped_local(key, frame);
@@ -1142,7 +1129,7 @@ impl IrInterpreter {
                         };
                         let dest_slot = frame.value_dest(*dest);
                         let rt_handle = self.runtime.handle();
-                        let status = unsafe {
+                        unsafe {
                             datalove_rt::c::dtlv_rti_clone_local(
                                 rt_handle,
                                 AnyRef::new(element_ptr),
@@ -1151,12 +1138,11 @@ impl IrInterpreter {
                                 &*dest_slot.tydesc,
                             )
                         };
-                        assert_eq!(status, datalove_rt::c::RtStatus::Ok, "TensorGet clone failed");
                     } else {
                         // Rank > 1: hyperplane clone via runtime.
                         let dest_slot = frame.value_dest(*dest);
                         let rt_handle = self.runtime.handle();
-                        let status = unsafe {
+                        unsafe {
                             datalove_rt::c::dtlv_rti_tensor_hyperplane_clone_local(
                                 rt_handle,
                                 AnyRef::new(tensor_val.ptr),
@@ -1165,7 +1151,6 @@ impl IrInterpreter {
                                 AnyOut::new(dest_slot.ptr),
                             )
                         };
-                        assert_eq!(status, datalove_rt::c::RtStatus::Ok, "TensorGet hyperplane_clone failed");
                     }
                     frame.mark_value_live(*dest);
                 }
@@ -1177,14 +1162,13 @@ impl IrInterpreter {
 
                 // As ListSet. Rank 1 only, so the index is the indices array.
                 let is_valid_dest = frame.value_dest(*is_valid);
-                let status = unsafe {
+                unsafe {
                     datalove_rt::c::dtlv_rti_tensor_set_local(
                         self.runtime.handle(), AnyMut::new(tensor_val.ptr as *mut u8), &*tensor_val.tydesc,
                         idx_val.ptr as *const rtdt::IndexRepr,
                         AnyOwned::new(value_val.ptr as *mut u8), &*value_val.tydesc,
                         is_valid_dest.ptr as *mut bool)
                 };
-                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "TensorSet failed");
                 frame.mark_value_live(*is_valid);
                 Self::mark_source_dropped_local(value, frame);
             }
@@ -1466,20 +1450,18 @@ impl IrInterpreter {
 
         let mut value_ptr: *mut u8 = std::ptr::null_mut();
         let rt_handle = self.runtime.handle();
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_btreemap_get_value_ref_local(
                 rt_handle, AnyRef::new(map_val.ptr), &*map_tydesc, AnyRef::new(key_val.ptr), &*key_val.tydesc, &mut value_ptr,
             )
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok, "MapGet get_value_ref failed");
         if value_ptr.is_null() {
             return false;
         }
 
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_clone_local(rt_handle, AnyRef::new(value_ptr), &*value_tydesc, AnyOut::new(dest.ptr), &*dest.tydesc)
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok, "MapGet clone failed");
         true
     }
 

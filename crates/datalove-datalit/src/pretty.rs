@@ -45,16 +45,12 @@ pub fn pretty_print_runtime_value<'db>(
 
         // Create output string.
         let mut output_string = std::mem::MaybeUninit::<datalove_rtdt::String>::uninit();
-        let status = datalove_rt::c::dtlv_rti_string_create_local(
+        datalove_rt::c::dtlv_rti_string_create_local(
             rt_handle,
             AnyOut::new(output_string.as_mut_ptr() as *mut u8),
             &string_tydesc,
         );
 
-        if status != datalove_rt::c::RtStatus::Ok {
-            datalove_rt::c::dtlv_rti_shutdown(rt_handle);
-            return Err("Failed to create output string".S());
-        }
 
         let mut output_string = output_string.assume_init();
 

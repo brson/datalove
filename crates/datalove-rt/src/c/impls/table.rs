@@ -47,14 +47,13 @@ pub unsafe fn element_ptr_mut(
 pub unsafe fn table_create_impl(
     value_out: *mut u8,
     _tydesc: rtdt::TyDescRef,
-) -> RtStatus {
+) {
     unsafe {
         let table = &mut *(value_out as *mut rtdt::Table);
         table.len = rtdt::Index::ZERO;
         table.capacity = rtdt::Index::ZERO;
         table.data = std::ptr::null();
     }
-    RtStatus::Ok
 }
 
 /// Destroy a table and all its elements.
@@ -62,7 +61,7 @@ pub unsafe fn table_destroy_impl(
     rt: &mut rt_local::RtLocal,
     value_in: *mut u8,
     tydesc: rtdt::TyDescRef,
-) -> RtStatus {
+) {
     unsafe {
         let table = &*(value_in as *const rtdt::Table);
         let table_ptr = value_in as *mut rtdt::Table;
@@ -71,7 +70,7 @@ pub unsafe fn table_destroy_impl(
         if table.data.is_null() {
             (*table_ptr).len = rtdt::Index::ZERO;
             (*table_ptr).capacity = rtdt::Index::ZERO;
-            return RtStatus::Ok;
+            return;
         }
 
         let column_tydescs = collect_column_tydescs(tydesc);
@@ -87,10 +86,7 @@ pub unsafe fn table_destroy_impl(
                     col,
                     table.capacity.0,
                 );
-                let status = crate::c::impls::destroy::any_destroy_local(rt, elem, col_tydesc);
-                if status != RtStatus::Ok {
-                    return status;
-                }
+                crate::c::impls::destroy::any_destroy_local(rt, elem, col_tydesc);
             }
         }
 
@@ -106,8 +102,6 @@ pub unsafe fn table_destroy_impl(
         (*table_ptr).data = std::ptr::null();
         (*table_ptr).len = rtdt::Index::ZERO;
         (*table_ptr).capacity = rtdt::Index::ZERO;
-
-        RtStatus::Ok
     }
 }
 
@@ -139,13 +133,10 @@ pub unsafe fn table_push_row_impl(
         if table.len >= table.capacity {
             // A table as long as an index counts takes no more rows.
             if table.capacity.0 == rtdt::IndexRepr::MAX {
-                return RtStatus::Error;
+                return rt.fail("a table can hold no more rows than an index can count");
             }
             let new_capacity = table.capacity.0.saturating_mul(2).max(4);
-            let status = table_grow(rt, table, &column_tydescs, new_capacity);
-            if status != RtStatus::Ok {
-                return status;
-            }
+            table_grow(rt, table, &column_tydescs, new_capacity);
         }
 
         // Move each tuple field into the corresponding column position.
@@ -173,21 +164,18 @@ unsafe fn table_grow(
     table: &mut rtdt::Table,
     column_tydescs: &[&rtdt::TyDesc],
     new_capacity: rtdt::IndexRepr,
-) -> RtStatus {
+) {
     unsafe {
         if column_tydescs.is_empty() {
             // Zero-column table needs no allocation.
             table.capacity = rtdt::Index(new_capacity);
-            return RtStatus::Ok;
+            return;
         }
 
         let new_alloc_size = rtdt::layout::table_data_allocation_size(column_tydescs, new_capacity);
         let alloc_align = rtdt::layout::table_data_alignment(column_tydescs);
 
         let new_data = rt.alloc.alloc(new_alloc_size, alloc_align, 1);
-        if new_data.is_null() {
-            return RtStatus::Error;
-        }
 
         // Copy existing data column by column if there was old data.
         if !table.data.is_null() {
@@ -212,7 +200,6 @@ unsafe fn table_grow(
 
         table.data = new_data;
         table.capacity = rtdt::Index(new_capacity);
-        RtStatus::Ok
     }
 }
 
@@ -257,15 +244,12 @@ pub unsafe fn table_set_element(
     value_in: *mut u8,
     value_tydesc: &rtdt::TyDesc,
     in_bounds_out: *mut bool,
-) -> RtStatus {
+) {
     unsafe {
         let table = &*(table_mut as *const rtdt::Table);
         let column_tydescs = collect_column_tydescs(tydesc);
 
-        if col as usize >= column_tydescs.len() {
-            let _ = crate::c::impls::destroy::any_destroy_local(rt, value_in, value_tydesc);
-            return RtStatus::Error;
-        }
+        assert!((col as usize) < column_tydescs.len(), "a column the table's type has");
         let in_bounds = row < table.len.0;
         *in_bounds_out = in_bounds;
         if !in_bounds {
@@ -282,14 +266,10 @@ pub unsafe fn table_set_element(
 
         // Destroy old value.
         let col_tydesc = column_tydescs[col as usize];
-        let status = crate::c::impls::destroy::any_destroy_local(rt, dst, col_tydesc);
-        if status != RtStatus::Ok {
-            return status;
-        }
+        crate::c::impls::destroy::any_destroy_local(rt, dst, col_tydesc);
 
         // Move the new value into place.
         rtdt::bytes::copy_value(value_in, dst, col_tydesc.size as usize);
-        RtStatus::Ok
     }
 }
 
@@ -298,14 +278,14 @@ pub unsafe fn table_clear_impl(
     rt: &mut rt_local::RtLocal,
     table_mut: *mut u8,
     tydesc: rtdt::TyDescRef,
-) -> RtStatus {
+) {
     unsafe {
         let table = &*(table_mut as *const rtdt::Table);
         let table_ptr = table_mut as *mut rtdt::Table;
 
         if table.data.is_null() || table.len == rtdt::Index::ZERO {
             (*table_ptr).len = rtdt::Index::ZERO;
-            return RtStatus::Ok;
+            return;
         }
 
         let column_tydescs = collect_column_tydescs(tydesc);
@@ -321,15 +301,11 @@ pub unsafe fn table_clear_impl(
                     col,
                     table.capacity.0,
                 );
-                let status = crate::c::impls::destroy::any_destroy_local(rt, elem, col_tydesc);
-                if status != RtStatus::Ok {
-                    return status;
-                }
+                crate::c::impls::destroy::any_destroy_local(rt, elem, col_tydesc);
             }
         }
 
         (*table_ptr).len = rtdt::Index::ZERO;
-        RtStatus::Ok
     }
 }
 
@@ -353,7 +329,7 @@ pub unsafe fn table_build_from_rows_impl(
     rows_ptr: *mut u8,
     row_tydesc: rtdt::TyDescRef,
     num_rows: rtdt::IndexRepr,
-) -> RtStatus {
+) {
     unsafe {
         let table = &mut *(table_out as *mut rtdt::Table);
         let column_tydescs = collect_column_tydescs(table_tydesc);
@@ -369,7 +345,7 @@ pub unsafe fn table_build_from_rows_impl(
             table.len = rtdt::Index::ZERO;
             table.capacity = rtdt::Index::ZERO;
             table.data = std::ptr::null();
-            return RtStatus::Ok;
+            return;
         }
 
         // Allocate table buffer with exact capacity.
@@ -385,9 +361,6 @@ pub unsafe fn table_build_from_rows_impl(
         // zero-sized element has always allocated.
         let data = {
             let ptr = rt.alloc.alloc(alloc_size, alloc_align, 1);
-            if ptr.is_null() {
-                return RtStatus::Error;
-            }
             ptr
         };
 
@@ -410,7 +383,6 @@ pub unsafe fn table_build_from_rows_impl(
         }
 
         table.len = rtdt::Index::new(num_rows);
-        RtStatus::Ok
     }
 }
 
@@ -460,11 +432,10 @@ mod tests {
         let table_ty = unsafe { rtdt::TyDescRef::from_ptr(&table_tydesc) };
 
         unsafe {
-            let status = table_create_impl(
+            table_create_impl(
                 table.as_mut_ptr() as *mut u8,
                 table_ty,
             );
-            assert_eq!(status, RtStatus::Ok);
 
             let table = table.assume_init();
             assert_eq!(table.len, rtdt::Index::ZERO);

@@ -99,10 +99,10 @@ unsafe fn create_runtime_string(
         );
         let mut string = string.assume_init();
         if !s.is_empty() {
-            datalove_rt::c::dtlv_rti_string_push_bytes_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_string_push_bytes_local(
                 rt, rtdt::AnyMut::from_mut(&mut string), &*string_tydesc,
                 s.as_ptr(), (s.len() as u32).into(),
-            );
+            ), datalove_rt::c::RtStatus::Ok);
         }
         string
     }
@@ -125,12 +125,11 @@ fn test_list_len_reads_from_the_descriptor() -> AnyResult<()> {
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
     let mut len: rtdt::Index = rtdt::Index::ZERO;
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_len_local(
             rt, rtdt::AnyRef::new(list_ptr), &*list_tydesc, rtdt::AnyOut::new(&mut len as *mut rtdt::Index as *mut u8),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
     assert_eq!(len.0, 0);
 
     for i in 0..3u32 {
@@ -144,12 +143,11 @@ fn test_list_len_reads_from_the_descriptor() -> AnyResult<()> {
         assert_eq!(status, datalove_rt::c::RtStatus::Ok);
     }
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_list_len_local(
             rt, rtdt::AnyRef::new(list_ptr), &*list_tydesc, rtdt::AnyOut::new(&mut len as *mut rtdt::Index as *mut u8),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
     assert_eq!(len.0, 3);
 
     unsafe { datalove_rt::c::dtlv_rti_list_destroy_local(rt, rtdt::AnyOwned::new(list_ptr), &*list_tydesc) };
@@ -177,7 +175,7 @@ fn test_out_of_bounds_set_and_insert_take_the_element() -> AnyResult<()> {
     let list_ptr = &mut list as *mut rtdt::List as *mut u8;
 
     let mut in_bounds = true;
-    let status = unsafe {
+    unsafe {
         let mut value = create_runtime_string(rt, "set past the end", element_tydesc);
         datalove_rt::c::dtlv_rti_list_set_local(
             rt, rtdt::AnyMut::new(list_ptr), &*list_tydesc, 5,
@@ -185,7 +183,6 @@ fn test_out_of_bounds_set_and_insert_take_the_element() -> AnyResult<()> {
             &mut in_bounds,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
     assert!(!in_bounds);
 
     let mut in_bounds = true;

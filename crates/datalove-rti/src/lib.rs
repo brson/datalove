@@ -194,9 +194,15 @@ pub unsafe fn table(rt: LocalRtHandle) -> &'static table::RtiTable {
 /// from the [`RtHeader`] it starts with.
 pub type LocalRtHandle = *mut u8;
 
-/// A simple status code.
+/// Whether a call that can fail did.
+///
+/// Only a call the program can drive past a limit returns one -- a length
+/// past what an index counts, an int too large to hold -- and `Error` is that
+/// failure, with why kept on the runtime (`dtlv_rti_fail`). A bug in the
+/// caller panics instead, and a call that cannot fail returns nothing.
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[must_use = "a failed call has to stop the program"]
 pub enum RtStatus {
     Ok = 1,
     Error = 2,

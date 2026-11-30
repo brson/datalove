@@ -128,8 +128,8 @@ impl Drop for Rt {
 // ==================== Walks ====================
 
 /// Move a walk on with a protocol function, checking it succeeded.
-unsafe fn step<C>(rt: &Rt, f: unsafe extern "C-unwind" fn(LocalRtHandle, *mut C) -> RtStatus, cursor: *mut C) {
-    assert_eq!(unsafe { f(rt.0, cursor) }, RtStatus::Ok);
+unsafe fn step<C>(rt: &Rt, f: unsafe extern "C-unwind" fn(LocalRtHandle, *mut C), cursor: *mut C) {
+    unsafe { f(rt.0, cursor) };
 }
 
 /// Every element a list or rank-1 tensor walk visits, checking each one's
@@ -149,8 +149,7 @@ unsafe fn walk_stride(rt: &Rt, cursor: &mut rtdt::StrideCursor) -> Vec<*const u8
 unsafe fn walk_list_u32(rt: &Rt, list: &rtdt::List, list_td: *const rtdt::TyDesc) -> Vec<u32> {
     unsafe {
         let mut cursor = MaybeUninit::uninit();
-        let status = c::dtlv_rti_list_cursor_begin_local(rt.0, rtdt::AnyRef::new(list as *const rtdt::List as *const u8), &*list_td, cursor.as_mut_ptr());
-        assert_eq!(status, RtStatus::Ok);
+        c::dtlv_rti_list_cursor_begin_local(rt.0, rtdt::AnyRef::new(list as *const rtdt::List as *const u8), &*list_td, cursor.as_mut_ptr());
         walk_stride(rt, cursor.assume_init_mut()).into_iter().map(|p| *(p as *const u32)).collect()
     }
 }
@@ -158,8 +157,7 @@ unsafe fn walk_list_u32(rt: &Rt, list: &rtdt::List, list_td: *const rtdt::TyDesc
 unsafe fn walk_tensor_u32(rt: &Rt, tensor: &rtdt::Tensor, tensor_td: *const rtdt::TyDesc) -> Vec<u32> {
     unsafe {
         let mut cursor = MaybeUninit::uninit();
-        let status = c::dtlv_rti_tensor_cursor_begin_local(rt.0, rtdt::AnyRef::new(tensor as *const rtdt::Tensor as *const u8), &*tensor_td, cursor.as_mut_ptr());
-        assert_eq!(status, RtStatus::Ok);
+        c::dtlv_rti_tensor_cursor_begin_local(rt.0, rtdt::AnyRef::new(tensor as *const rtdt::Tensor as *const u8), &*tensor_td, cursor.as_mut_ptr());
         walk_stride(rt, cursor.assume_init_mut()).into_iter().map(|p| *(p as *const u32)).collect()
     }
 }
@@ -179,8 +177,7 @@ unsafe fn walk_tensor_nested(
             return walk_tensor_u32(rt, &*tensor, tds[0]);
         }
         let mut cursor = MaybeUninit::uninit();
-        let status = c::dtlv_rti_tensor_row_cursor_begin_local(rt.0, rtdt::AnyRef::new(tensor as *const u8), &*(tds[rank as usize - 1]), cursor.as_mut_ptr());
-        assert_eq!(status, RtStatus::Ok);
+        c::dtlv_rti_tensor_row_cursor_begin_local(rt.0, rtdt::AnyRef::new(tensor as *const u8), &*(tds[rank as usize - 1]), cursor.as_mut_ptr());
         let cursor = cursor.assume_init_mut();
         let mut all = Vec::new();
         let mut rows = 0;
@@ -229,8 +226,7 @@ unsafe fn walk_tree(rt: &Rt, cursor: &mut rtdt::TreeCursor) -> Vec<(*const u8, *
 unsafe fn begin_set(rt: &Rt, set: &rtdt::Set, set_td: *const rtdt::TyDesc) -> rtdt::TreeCursor {
     unsafe {
         let mut cursor = MaybeUninit::uninit();
-        let status = c::dtlv_rti_btreeset_cursor_begin_local(rt.0, rtdt::AnyRef::new(set as *const rtdt::Set as *const u8), &*set_td, cursor.as_mut_ptr());
-        assert_eq!(status, RtStatus::Ok);
+        c::dtlv_rti_btreeset_cursor_begin_local(rt.0, rtdt::AnyRef::new(set as *const rtdt::Set as *const u8), &*set_td, cursor.as_mut_ptr());
         cursor.assume_init()
     }
 }
@@ -238,8 +234,7 @@ unsafe fn begin_set(rt: &Rt, set: &rtdt::Set, set_td: *const rtdt::TyDesc) -> rt
 unsafe fn begin_map(rt: &Rt, map: &rtdt::Map, map_td: *const rtdt::TyDesc) -> rtdt::TreeCursor {
     unsafe {
         let mut cursor = MaybeUninit::uninit();
-        let status = c::dtlv_rti_btreemap_cursor_begin_local(rt.0, rtdt::AnyRef::new(map as *const rtdt::Map as *const u8), &*map_td, cursor.as_mut_ptr());
-        assert_eq!(status, RtStatus::Ok);
+        c::dtlv_rti_btreemap_cursor_begin_local(rt.0, rtdt::AnyRef::new(map as *const rtdt::Map as *const u8), &*map_td, cursor.as_mut_ptr());
         cursor.assume_init()
     }
 }
@@ -263,7 +258,7 @@ unsafe fn walk_map_u32(rt: &Rt, map: &rtdt::Map, map_td: *const rtdt::TyDesc) ->
 unsafe fn list_of<T: Copy>(rt: &Rt, values: &[T], list_td: *const rtdt::TyDesc, elem_td: *const rtdt::TyDesc) -> rtdt::List {
     unsafe {
         let mut list = MaybeUninit::<rtdt::List>::uninit();
-        assert_eq!(c::dtlv_rti_list_create_local(rt.0, rtdt::AnyOut::new(list.as_mut_ptr() as *mut u8), &*list_td), RtStatus::Ok);
+        c::dtlv_rti_list_create_local(rt.0, rtdt::AnyOut::new(list.as_mut_ptr() as *mut u8), &*list_td);
         let mut list = list.assume_init();
         for &value in values {
             let mut v = value;
@@ -275,7 +270,8 @@ unsafe fn list_of<T: Copy>(rt: &Rt, values: &[T], list_td: *const rtdt::TyDesc, 
 }
 
 unsafe fn destroy_list(rt: &Rt, list: &mut rtdt::List, list_td: *const rtdt::TyDesc) {
-    unsafe { assert_eq!(c::dtlv_rti_list_destroy_local(rt.0, rtdt::AnyOwned::new(list as *mut rtdt::List as *mut u8), &*list_td), RtStatus::Ok) };
+    unsafe { c::dtlv_rti_list_destroy_local(rt.0, rtdt::AnyOwned::new(list as *mut rtdt::List as *mut u8), &*list_td);
+ };
 }
 
 fn empty_tensor() -> rtdt::Tensor {
@@ -298,25 +294,25 @@ unsafe fn tensor_of(rt: &Rt, arena: &TyDescArena, shape: &[u32], tensor_td: *con
         let data: Vec<u32> = (0..count).collect();
         let mut shape_list = list_of(rt, shape, list_td, u32_td);
         let mut tensor = empty_tensor();
-        let status = c::dtlv_rti_tensor_create_from_slice_local(
+        c::dtlv_rti_tensor_create_from_slice_local(
             rt.0, data.as_ptr() as *const u8, count.into(), &*u32_td,
             rtdt::AnyOwned::new(&mut shape_list as *mut rtdt::List as *mut u8), &*list_td,
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8), &*tensor_td,
         );
-        assert_eq!(status, RtStatus::Ok);
         tensor
     }
 }
 
 unsafe fn destroy_tensor(rt: &Rt, tensor: &mut rtdt::Tensor, tensor_td: *const rtdt::TyDesc) {
-    unsafe { assert_eq!(c::dtlv_rti_tensor_destroy_local(rt.0, rtdt::AnyOwned::new(tensor as *mut rtdt::Tensor as *mut u8), &*tensor_td), RtStatus::Ok) };
+    unsafe { c::dtlv_rti_tensor_destroy_local(rt.0, rtdt::AnyOwned::new(tensor as *mut rtdt::Tensor as *mut u8), &*tensor_td);
+ };
 }
 
 unsafe fn set_by_inserting(rt: &Rt, values: impl IntoIterator<Item = u32>, set_td: *const rtdt::TyDesc, elem_td: *const rtdt::TyDesc) -> rtdt::Set {
     unsafe {
         let mut set = rtdt::Set { root: ptr::null(), len: rtdt::Index::ZERO };
-        assert_eq!(c::dtlv_rti_btreeset_create_local(rt.0, rtdt::AnyOut::new(&mut set as *mut rtdt::Set as *mut u8), &*set_td), RtStatus::Ok);
+        c::dtlv_rti_btreeset_create_local(rt.0, rtdt::AnyOut::new(&mut set as *mut rtdt::Set as *mut u8), &*set_td);
         for x in values {
             let mut x = x;
             let mut inserted = 0u8;
@@ -328,13 +324,14 @@ unsafe fn set_by_inserting(rt: &Rt, values: impl IntoIterator<Item = u32>, set_t
 }
 
 unsafe fn destroy_set(rt: &Rt, set: &mut rtdt::Set, set_td: *const rtdt::TyDesc) {
-    unsafe { assert_eq!(c::dtlv_rti_btreeset_destroy_local(rt.0, rtdt::AnyOwned::new(set as *mut rtdt::Set as *mut u8), &*set_td), RtStatus::Ok) };
+    unsafe { c::dtlv_rti_btreeset_destroy_local(rt.0, rtdt::AnyOwned::new(set as *mut rtdt::Set as *mut u8), &*set_td);
+ };
 }
 
 unsafe fn map_by_inserting(rt: &Rt, keys: impl IntoIterator<Item = u32>, map_td: *const rtdt::TyDesc, u32_td: *const rtdt::TyDesc) -> rtdt::Map {
     unsafe {
         let mut map = rtdt::Map { root: ptr::null(), len: rtdt::Index::ZERO };
-        assert_eq!(c::dtlv_rti_btreemap_create_local(rt.0, rtdt::AnyOut::new(&mut map as *mut rtdt::Map as *mut u8), &*map_td), RtStatus::Ok);
+        c::dtlv_rti_btreemap_create_local(rt.0, rtdt::AnyOut::new(&mut map as *mut rtdt::Map as *mut u8), &*map_td);
         for k in keys {
             let (mut k, mut v) = (k, k * 10);
             let status = c::dtlv_rti_btreemap_insert_local(
@@ -357,7 +354,7 @@ unsafe fn map_of<V: Copy>(
 ) -> rtdt::Map {
     unsafe {
         let mut map = rtdt::Map { root: ptr::null(), len: rtdt::Index::ZERO };
-        assert_eq!(c::dtlv_rti_btreemap_create_local(rt.0, rtdt::AnyOut::new(&mut map as *mut rtdt::Map as *mut u8), &*map_td), RtStatus::Ok);
+        c::dtlv_rti_btreemap_create_local(rt.0, rtdt::AnyOut::new(&mut map as *mut rtdt::Map as *mut u8), &*map_td);
         for (k, v) in entries {
             let (mut k, mut v) = (k, v);
             let status = c::dtlv_rti_btreemap_insert_local(
@@ -371,7 +368,8 @@ unsafe fn map_of<V: Copy>(
 }
 
 unsafe fn destroy_map(rt: &Rt, map: &mut rtdt::Map, map_td: *const rtdt::TyDesc) {
-    unsafe { assert_eq!(c::dtlv_rti_btreemap_destroy_local(rt.0, rtdt::AnyOwned::new(map as *mut rtdt::Map as *mut u8), &*map_td), RtStatus::Ok) };
+    unsafe { c::dtlv_rti_btreemap_destroy_local(rt.0, rtdt::AnyOwned::new(map as *mut rtdt::Map as *mut u8), &*map_td);
+ };
 }
 
 // ==================== Lists ====================
@@ -402,8 +400,7 @@ fn test_list_cursor_walks_zero_sized_elements() -> AnyResult<()> {
     let mut list = unsafe { list_of(&rt, &[(), (), ()], list_td, unit_td) };
     let mut cursor = MaybeUninit::uninit();
     let seen = unsafe {
-        let status = c::dtlv_rti_list_cursor_begin_local(rt.0, rtdt::AnyRef::from_ref(&list), &*list_td, cursor.as_mut_ptr());
-        assert_eq!(status, RtStatus::Ok);
+        c::dtlv_rti_list_cursor_begin_local(rt.0, rtdt::AnyRef::from_ref(&list), &*list_td, cursor.as_mut_ptr());
         walk_stride(&rt, cursor.assume_init_mut())
     };
     assert_eq!(seen.len(), 3);
@@ -454,13 +451,12 @@ fn test_row_cursor_walks_a_transposed_tensor() -> AnyResult<()> {
     let mut tensor = unsafe { tensor_of(&rt, &arena, &[2, 3], tds[1]) };
     let mut transposed = empty_tensor();
     let perm = [1u32, 0];
-    let status = unsafe {
+    unsafe {
         c::dtlv_rti_tensor_transpose_local(
             rt.0, rtdt::AnyRef::new(&mut tensor as *mut rtdt::Tensor as *mut u8), &*(tds[1]), perm.as_ptr(),
             rtdt::AnyOut::new(&mut transposed as *mut rtdt::Tensor as *mut u8), &*(tds[1]),
         )
     };
-    assert_eq!(status, RtStatus::Ok);
     assert_eq!(unsafe { walk_tensor_nested(&rt, &transposed, 2, &tds) }, vec![0, 3, 1, 4, 2, 5]);
     unsafe { destroy_tensor(&rt, &mut transposed, tds[1]) };
     Ok(())
@@ -489,13 +485,12 @@ fn test_row_cursor_walks_a_sliced_tensor() -> AnyResult<()> {
         type_info: rtdt::TyInfo { result: rtdt::TyInfoResult { ok_tydesc: tds[1] } },
     });
     let mut result = [0u64; 16];
-    let status = unsafe {
+    unsafe {
         c::dtlv_rti_tensor_slice_local(
             rt.0, rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8), &*(tds[1]), ranges.as_ptr(),
             rtdt::AnyOut::new(result.as_mut_ptr() as *mut u8), &*result_td,
         )
     };
-    assert_eq!(status, RtStatus::Ok);
     assert_eq!(unsafe { *(result.as_ptr() as *const u8) }, rtdt::ResultTag::Ok as u8);
     let mut sliced = unsafe { ((result.as_ptr() as *const u8).add(payload_offset) as *const rtdt::Tensor).read() };
     assert_eq!(unsafe { walk_tensor_nested(&rt, &sliced, 2, &tds) }, vec![5, 6, 9, 10]);
@@ -588,23 +583,21 @@ fn test_tree_cursor_walks_bulk_built_trees() -> AnyResult<()> {
     for n in datalove_rt_tests::sizes([1u32, 12, 133, 1000]) {
         let mut elems: Vec<u32> = (0..n).collect();
         let mut set = rtdt::Set { root: ptr::null(), len: rtdt::Index::ZERO };
-        let status = unsafe {
+        unsafe {
             c::dtlv_rti_btreeset_build_from_sorted_slice_local(rt.0, rtdt::AnyOut::new(&mut set as *mut rtdt::Set as *mut u8), &*u32_td, elems.as_mut_ptr() as *mut u8, n.into())
         };
-        assert_eq!(status, RtStatus::Ok);
         assert_eq!(unsafe { walk_set_u32(&rt, &set, set_td) }, (0..n).collect::<Vec<_>>());
         unsafe { destroy_set(&rt, &mut set, set_td) };
 
         let mut keys: Vec<u32> = (0..n).collect();
         let mut values: Vec<u32> = (0..n).map(|k| k * 10).collect();
         let mut map = rtdt::Map { root: ptr::null(), len: rtdt::Index::ZERO };
-        let status = unsafe {
+        unsafe {
             c::dtlv_rti_btreemap_build_from_sorted_slices_local(
                 rt.0, rtdt::AnyOut::new(&mut map as *mut rtdt::Map as *mut u8), &*u32_td, &*u32_td,
                 keys.as_mut_ptr() as *mut u8, values.as_mut_ptr() as *mut u8, n.into(),
             )
         };
-        assert_eq!(status, RtStatus::Ok);
         assert_eq!(unsafe { walk_map_u32(&rt, &map, map_td) }, (0..n).map(|k| (k, k * 10)).collect::<Vec<_>>());
         unsafe { destroy_map(&rt, &mut map, map_td) };
     }

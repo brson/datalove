@@ -1,7 +1,6 @@
 //! Deep cloning for runtime values.
 
-use rmx::prelude::*;
-use crate::c::{RtStatus, impls::rt_local};
+use crate::c::impls::rt_local;
 use datalove_rtdt as rtdt;
 
 /// Clone any type into the local heap.
@@ -14,7 +13,7 @@ pub unsafe fn clone_value(
     value_in: *const u8,
     tydesc_in: &rtdt::TyDesc,
     value_out: *mut u8,
-) -> RtStatus {
+) {
     assert!(!value_in.is_null());
     assert!(!value_out.is_null());
 
@@ -36,20 +35,15 @@ pub(crate) unsafe fn clone_array(
     dst: *mut u8,
     count: usize,
     ty: rtdt::TyDescRef,
-) -> RtStatus {
+) {
     let size = ty.size() as usize;
     if ty.is_plain() {
         unsafe { std::ptr::copy_nonoverlapping(src, dst, count * size) };
-        return RtStatus::Ok;
+        return;
     }
     for i in 0..count {
-        let status = unsafe { clone_impl(rt, src.add(i * size), ty, dst.add(i * size)) };
-        if status != RtStatus::Ok {
-            unsafe { crate::c::impls::destroy::destroy_array(rt, dst, i, ty) };
-            return status;
-        }
+        unsafe { clone_impl(rt, src.add(i * size), ty, dst.add(i * size)) };
     }
-    RtStatus::Ok
 }
 
 /// Internal clone implementation.
@@ -58,7 +52,7 @@ unsafe fn clone_impl(
     value_in: *const u8,
     tydesc: rtdt::TyDescRef,
     value_out: *mut u8,
-) -> RtStatus {
+) {
     use rtdt::TyTag;
 
     let ty = tydesc;
@@ -73,7 +67,6 @@ unsafe fn clone_impl(
             unsafe {
                 rtdt::bytes::copy_value(value_in, value_out, ty.size() as usize);
             }
-            RtStatus::Ok
         }
 
         // Bigint - allocate new buffer and copy limbs.
@@ -107,8 +100,6 @@ unsafe fn clone_impl(
                 int_out.size_and_sign = int_in.size_and_sign;
                 int_out.capacity = rtdt::Index(num_limbs as rtdt::IndexRepr);
             }
-
-            RtStatus::Ok
         }
 
         // String - allocate new buffer and copy bytes.
@@ -125,8 +116,6 @@ unsafe fn clone_impl(
                 unsafe { rtdt::String::from_raw_parts(new_data, size, size) }
             };
             unsafe { std::ptr::write(value_out as *mut rtdt::String, copy) };
-
-            RtStatus::Ok
         }
 
         // Tuple - recursively clone each field.
@@ -136,7 +125,6 @@ unsafe fn clone_impl(
         // inlining.
         TyTag::Tuple | TyTag::Struct | TyTag::Enum | TyTag::Term | TyTag::Option if ty.is_plain() => {
             unsafe { rtdt::bytes::copy_value(value_in, value_out, ty.size() as usize) };
-            RtStatus::Ok
         }
 
         TyTag::Tuple => {
@@ -144,16 +132,10 @@ unsafe fn clone_impl(
                 let field_in = unsafe { value_in.add(field.offset() as usize) };
                 let field_out = unsafe { value_out.add(field.offset() as usize) };
 
-                let status = unsafe {
+                unsafe {
                     clone_impl(rt, field_in, field.tydesc(), field_out)
                 };
-
-                if status != RtStatus::Ok {
-                    return status;
-                }
             }
-
-            RtStatus::Ok
         }
 
         // Struct - recursively clone each field.
@@ -162,16 +144,10 @@ unsafe fn clone_impl(
                 let field_in = unsafe { value_in.add(field.offset() as usize) };
                 let field_out = unsafe { value_out.add(field.offset() as usize) };
 
-                let status = unsafe {
+                unsafe {
                     clone_impl(rt, field_in, field.tydesc(), field_out)
                 };
-
-                if status != RtStatus::Ok {
-                    return status;
-                }
             }
-
-            RtStatus::Ok
         }
 
         // Term - clone the payload (same layout).
@@ -203,8 +179,6 @@ unsafe fn clone_impl(
                     }
                 }
             }
-
-            RtStatus::Ok
         }
 
         // List - allocate new buffer and recursively clone each element.
@@ -238,22 +212,9 @@ unsafe fn clone_impl(
                         let elem_in = unsafe { list_in.data.add(offset) };
                         let elem_out = unsafe { new_data.add(offset) };
 
-                        let status = unsafe {
+                        unsafe {
                             clone_impl(rt, elem_in, elem_ty, elem_out)
                         };
-
-                        if status != RtStatus::Ok {
-                            // Clone failed. Destroy successfully cloned elements and free buffer.
-                            unsafe {
-                                for j in 0..i {
-                                    let cleanup_offset = (j as usize) * (elem_size as usize);
-                                    let elem_to_destroy = new_data.add(cleanup_offset);
-                                    let _ = crate::c::impls::destroy::any_destroy_local(rt, elem_to_destroy, elem_ty.as_ref());
-                                }
-                                rt.alloc.free(elem_size, elem_align, list_in.size.0, new_data);
-                            }
-                            return status;
-                        }
                     }
                 }
 
@@ -261,8 +222,6 @@ unsafe fn clone_impl(
                 list_out.size = list_in.size;
                 list_out.capacity = list_in.size;
             }
-
-            RtStatus::Ok
         }
 
         // Map - recursively clone the tree structure.
@@ -283,15 +242,11 @@ unsafe fn clone_impl(
                     )
                 };
 
-                if new_root.is_null() {
-                    return RtStatus::Error;
-                }
+                assert!(!new_root.is_null(), "new_root is null");
 
                 map_out.root = new_root;
                 map_out.len = map_in.len;
             }
-
-            RtStatus::Ok
         }
 
         // Set - recursively clone the tree structure.
@@ -312,15 +267,11 @@ unsafe fn clone_impl(
                     )
                 };
 
-                if new_root.is_null() {
-                    return RtStatus::Error;
-                }
+                assert!(!new_root.is_null(), "new_root is null");
 
                 set_out.root = new_root;
                 set_out.len = set_in.len;
             }
-
-            RtStatus::Ok
         }
 
         // Tensor - allocate new buffers and clone each element.
@@ -345,12 +296,9 @@ unsafe fn clone_impl(
             } else if tensor_in.capacity_elems == rtdt::Index::ZERO {
                 // View tensor (capacity_elems == 0, ptr_base non-null).
                 // Clone into a new owned contiguous tensor using strided iteration.
-                let status = unsafe {
+                unsafe {
                     clone_view_tensor(rt, tensor_in, tensor_out, element_ty, rank, elem_size, elem_align)
                 };
-                if status != RtStatus::Ok {
-                    return status;
-                }
             } else {
                 // Owned tensor: clone contiguous data buffer.
 
@@ -365,13 +313,9 @@ unsafe fn clone_impl(
                     let elem_in = unsafe { tensor_in.ptr_base.add(offset) };
                     let elem_out = unsafe { new_data.add(offset) };
 
-                    let status = unsafe {
+                    unsafe {
                         clone_impl(rt, elem_in, element_ty, elem_out)
                     };
-
-                    if status != RtStatus::Ok {
-                        return status;
-                    }
                 }
 
                 let new_shape = unsafe { copy_index_array(rt, tensor_in.shape, rank) };
@@ -385,8 +329,6 @@ unsafe fn clone_impl(
                 tensor_out.strides = new_strides;
                 tensor_out.layout = tensor_in.layout;
             }
-
-            RtStatus::Ok
         }
 
         // Table - clone columnar data.
@@ -398,7 +340,7 @@ unsafe fn clone_impl(
                 table_out.len = rtdt::Index::ZERO;
                 table_out.capacity = rtdt::Index::ZERO;
                 table_out.data = std::ptr::null();
-                return RtStatus::Ok;
+                return;
             }
 
             let column_tydescs = crate::c::impls::table::collect_column_tydescs(ty);
@@ -406,9 +348,6 @@ unsafe fn clone_impl(
             let alloc_align = rtdt::layout::table_data_alignment(&column_tydescs);
 
             let new_data = unsafe { rt.alloc.alloc(alloc_size, alloc_align, 1) };
-            if new_data.is_null() {
-                return RtStatus::Error;
-            }
 
             // Clone column by column, row by row.
             for (col, col_info) in ty.table_column_tydescs().enumerate() {
@@ -431,41 +370,13 @@ unsafe fn clone_impl(
                             table_in.len.0,
                         )
                     };
-                    let status = unsafe { clone_impl(rt, src, col_info.tydesc(), dst) };
-                    if status != RtStatus::Ok {
-                        // Cleanup partial clone on failure.
-                        for cleanup_col in 0..=col {
-                            let cleanup_end_row = if cleanup_col == col { row } else { table_in.len.0 };
-                            for cleanup_row in 0..cleanup_end_row {
-                                let cleanup_ptr = unsafe {
-                                    crate::c::impls::table::element_ptr_mut(
-                                        new_data,
-                                        &column_tydescs,
-                                        cleanup_row,
-                                        cleanup_col,
-                                        table_in.len.0,
-                                    )
-                                };
-                                let cleanup_col_info = ty.table_column_tydescs().nth(cleanup_col).X();
-                                unsafe {
-                                    let _ = crate::c::impls::destroy::any_destroy_local(
-                                        rt,
-                                        cleanup_ptr,
-                                        cleanup_col_info.tydesc().as_ref(),
-                                    );
-                                }
-                            }
-                        }
-                        unsafe { rt.alloc.free(alloc_size, alloc_align, 1, new_data) };
-                        return status;
-                    }
+                    unsafe { clone_impl(rt, src, col_info.tydesc(), dst) };
                 }
             }
 
             table_out.len = table_in.len;
             table_out.capacity = table_in.len;
             table_out.data = new_data;
-            RtStatus::Ok
         }
 
         // Option - copy tag and clone payload if Some.
@@ -487,8 +398,6 @@ unsafe fn clone_impl(
                     clone_impl(rt, payload_in, inner_ty, payload_out)
                 };
             }
-
-            RtStatus::Ok
         }
 
         // Result - copy tag and clone payload.
@@ -536,26 +445,18 @@ unsafe fn clone_packed(
     rt: &mut rt_local::RtLocal,
     value_in: *const u8,
     value_out: *mut u8,
-) -> RtStatus {
+) {
     let data_in = unsafe { &*(value_in as *const rtdt::Data) };
     let Some((inner_ty, inner_value_in)) = (unsafe { data_in.pointee() }) else {
         unsafe { std::ptr::copy_nonoverlapping(value_in as *const rtdt::Data, value_out as *mut rtdt::Data, 1) };
-        return RtStatus::Ok;
+        return;
     };
 
     let inner_value_out = unsafe { rt.alloc.alloc(inner_ty.size(), inner_ty.align(), 1) };
-    if inner_value_out.is_null() {
-        return RtStatus::Error;
-    }
-    let status = unsafe { clone_impl(rt, inner_value_in, inner_ty, inner_value_out) };
-    if status != RtStatus::Ok {
-        unsafe { rt.alloc.free(inner_ty.size(), inner_ty.align(), 1, inner_value_out) };
-        return status;
-    }
+    unsafe { clone_impl(rt, inner_value_in, inner_ty, inner_value_out) };
     unsafe {
         std::ptr::write(value_out as *mut rtdt::Data, rtdt::Data::from_pointers(inner_ty.as_ptr(), inner_value_out));
     }
-    RtStatus::Ok
 }
 
 /// Clones a view tensor into a new owned contiguous tensor.
@@ -571,7 +472,7 @@ unsafe fn clone_view_tensor(
     rank: u32,
     elem_size: u32,
     elem_align: u32,
-) -> RtStatus {
+) {
     assert!(!tensor_in.ptr_base.is_null());
     assert!(!tensor_in.shape.is_null());
     assert!(!tensor_in.strides.is_null());
@@ -591,35 +492,21 @@ unsafe fn clone_view_tensor(
         tensor_out.shape = unsafe { copy_index_array(rt, tensor_in.shape, rank) };
         tensor_out.strides = unsafe { copy_index_array(rt, tensor_in.strides, rank) };
         tensor_out.layout = tensor_in.layout;
-        return RtStatus::Ok;
+        return;
     }
 
     // Allocate data buffer.
     let new_data = unsafe { rt.alloc.alloc(elem_size, elem_align, total_elems) };
-    if new_data.is_null() {
-        return RtStatus::Error;
-    }
 
     // Allocate shape array.
     let new_shape = unsafe {
         rt.alloc.alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, rank.into())
     } as *mut rtdt::Index;
-    if new_shape.is_null() {
-        unsafe { rt.alloc.free(elem_size, elem_align, total_elems, new_data) };
-        return RtStatus::Error;
-    }
 
     // Allocate strides array.
     let new_strides = unsafe {
         rt.alloc.alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, rank.into())
     } as *mut rtdt::Index;
-    if new_strides.is_null() {
-        unsafe {
-            rt.alloc.free(elem_size, elem_align, total_elems, new_data);
-            rt.alloc.free(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, rank.into(), new_shape as *mut u8);
-        }
-        return RtStatus::Error;
-    }
 
     // Copy shape and compute row-major strides.
     unsafe {
@@ -658,22 +545,7 @@ unsafe fn clone_view_tensor(
         let src_ptr = unsafe { tensor_in.ptr_base.add(src_offset as usize * elem_size_usize) };
         let dst_ptr = unsafe { new_data.add(dest_idx as usize * elem_size_usize) };
 
-        let status = unsafe { clone_impl(rt, src_ptr, element_ty, dst_ptr) };
-        if status != RtStatus::Ok {
-            // Clean up partially cloned elements.
-            for j in 0..dest_idx {
-                let elem_ptr = unsafe { new_data.add(j as usize * elem_size_usize) };
-                unsafe {
-                    let _ = crate::c::impls::destroy::any_destroy_local(rt, elem_ptr, element_ty.as_ref());
-                }
-            }
-            unsafe {
-                rt.alloc.free(elem_size, elem_align, total_elems, new_data);
-                rt.alloc.free(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, rank.into(), new_shape as *mut u8);
-                rt.alloc.free(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, rank.into(), new_strides as *mut u8);
-            }
-            return status;
-        }
+        unsafe { clone_impl(rt, src_ptr, element_ty, dst_ptr) };
 
         dest_idx += 1;
 
@@ -700,8 +572,6 @@ unsafe fn clone_view_tensor(
     tensor_out.shape = new_shape;
     tensor_out.strides = new_strides;
     tensor_out.layout = rtdt::TensorLayout::RowMajor;
-
-    RtStatus::Ok
 }
 
 #[cfg(test)]
@@ -783,7 +653,7 @@ mod tests {
         let value_in: u32 = 0;
         let mut value_out: u32 = 0xDEADBEEF;
 
-        let status = unsafe {
+        unsafe {
             clone_value(
                 &mut rt,
                 &value_in as *const _ as *const u8,
@@ -792,7 +662,6 @@ mod tests {
             )
         };
 
-        assert_eq!(status, RtStatus::Ok);
         assert_eq!(value_out, 0);
     }
 
@@ -804,7 +673,7 @@ mod tests {
 
             let mut value_out: u32 = 0;
 
-            let status = unsafe {
+            unsafe {
                 clone_value(
                     &mut rt,
                     &value as *const _ as *const u8,
@@ -813,7 +682,6 @@ mod tests {
                 )
             };
 
-            prop_assert_eq!(status, RtStatus::Ok);
             prop_assert_eq!(value_out, value);
         }
 
@@ -824,7 +692,7 @@ mod tests {
 
             let mut value_out: f32 = 0.0;
 
-            let status = unsafe {
+            unsafe {
                 clone_value(
                     &mut rt,
                     &value as *const _ as *const u8,
@@ -833,7 +701,6 @@ mod tests {
                 )
             };
 
-            prop_assert_eq!(status, RtStatus::Ok);
             if value.is_nan() {
                 prop_assert!(value_out.is_nan());
             } else {
@@ -849,7 +716,7 @@ mod tests {
             let value_in: u8 = value as u8;
             let mut value_out: u8 = 0;
 
-            let status = unsafe {
+            unsafe {
                 clone_value(
                     &mut rt,
                     &value_in as *const _ as *const u8,
@@ -858,7 +725,6 @@ mod tests {
                 )
             };
 
-            prop_assert_eq!(status, RtStatus::Ok);
             prop_assert_eq!(value_out, value_in);
         }
     }
@@ -880,7 +746,7 @@ mod tests {
             capacity: rtdt::Index(999),
         };
 
-        let status = unsafe {
+        unsafe {
             clone_value(
                 &mut rt,
                 &value_in as *const _ as *const u8,
@@ -889,7 +755,6 @@ mod tests {
             )
         };
 
-        assert_eq!(status, RtStatus::Ok);
         assert!(value_out.data.is_null());
         assert_eq!(value_out.size_and_sign, 0);
         assert_eq!(value_out.capacity, rtdt::Index::ZERO);
@@ -930,7 +795,7 @@ mod tests {
                 capacity: rtdt::Index::ZERO,
             };
 
-            let status = unsafe {
+            unsafe {
                 clone_value(
                     &mut rt,
                     &value_in as *const _ as *const u8,
@@ -939,7 +804,6 @@ mod tests {
                 )
             };
 
-            prop_assert_eq!(status, RtStatus::Ok);
             prop_assert_eq!(value_out.size_and_sign, value_in.size_and_sign);
 
             if !limbs.is_empty() {
@@ -978,7 +842,7 @@ mod tests {
         // Uninitialized, so that every field has to be written.
         let mut value_out = std::mem::MaybeUninit::<rtdt::String>::uninit();
 
-        let status = unsafe {
+        unsafe {
             clone_value(
                 &mut rt,
                 &value_in as *const _ as *const u8,
@@ -987,7 +851,6 @@ mod tests {
             )
         };
 
-        assert_eq!(status, RtStatus::Ok);
         let value_out = unsafe { value_out.assume_init() };
         assert!(value_out.data().is_null());
         assert_eq!(value_out.size(), rtdt::Index::ZERO);
@@ -1020,7 +883,7 @@ mod tests {
 
             let mut value_out = rtdt::String::new();
 
-            let status = unsafe {
+            unsafe {
                 clone_value(
                     &mut rt,
                     &value_in as *const _ as *const u8,
@@ -1029,7 +892,6 @@ mod tests {
                 )
             };
 
-            prop_assert_eq!(status, RtStatus::Ok);
             prop_assert_eq!(value_out.size(), value_in.size());
 
             if !bytes.is_empty() {
@@ -1101,7 +963,7 @@ mod tests {
         let value_in = Tuple { a: 42, b: 100 };
         let mut value_out = Tuple { a: 0, b: 0 };
 
-        let status = unsafe {
+        unsafe {
             clone_value(
                 &mut rt,
                 &value_in as *const _ as *const u8,
@@ -1110,7 +972,6 @@ mod tests {
             )
         };
 
-        assert_eq!(status, RtStatus::Ok);
         assert_eq!(value_out.a, 42);
         assert_eq!(value_out.b, 100);
     }
@@ -1147,7 +1008,7 @@ mod tests {
             capacity: rtdt::Index(999),
         };
 
-        let status = unsafe {
+        unsafe {
             clone_value(
                 &mut rt,
                 &value_in as *const _ as *const u8,
@@ -1156,7 +1017,6 @@ mod tests {
             )
         };
 
-        assert_eq!(status, RtStatus::Ok);
         assert!(value_out.data.is_null());
         assert_eq!(value_out.size, rtdt::Index::ZERO);
         assert_eq!(value_out.capacity, rtdt::Index::ZERO);
@@ -1208,7 +1068,7 @@ mod tests {
                 capacity: rtdt::Index::ZERO,
             };
 
-            let status = unsafe {
+            unsafe {
                 clone_value(
                     &mut rt,
                     &value_in as *const _ as *const u8,
@@ -1217,7 +1077,6 @@ mod tests {
                 )
             };
 
-            prop_assert_eq!(status, RtStatus::Ok);
             prop_assert_eq!(value_out.size, value_in.size);
 
             if !elements.is_empty() {
@@ -1285,7 +1144,7 @@ mod tests {
             value: 0xDEADBEEF,
         };
 
-        let status = unsafe {
+        unsafe {
             clone_value(
                 &mut rt,
                 &value_in as *const _ as *const u8,
@@ -1294,7 +1153,6 @@ mod tests {
             )
         };
 
-        assert_eq!(status, RtStatus::Ok);
         assert_eq!(value_out.tag, rtdt::OptionTag::None);
     }
 
@@ -1338,7 +1196,7 @@ mod tests {
                 value: 0,
             };
 
-            let status = unsafe {
+            unsafe {
                 clone_value(
                     &mut rt,
                     &value_in as *const _ as *const u8,
@@ -1347,7 +1205,6 @@ mod tests {
                 )
             };
 
-            prop_assert_eq!(status, RtStatus::Ok);
             prop_assert_eq!(value_out.tag, rtdt::OptionTag::Some);
             prop_assert_eq!(value_out.value, value);
         }
@@ -1381,7 +1238,7 @@ mod tests {
             len: rtdt::Index(999),
         };
 
-        let status = unsafe {
+        unsafe {
             clone_value(
                 &mut rt,
                 &value_in as *const _ as *const u8,
@@ -1390,7 +1247,6 @@ mod tests {
             )
         };
 
-        assert_eq!(status, RtStatus::Ok);
         assert!(value_out.root.is_null());
         assert_eq!(value_out.len, rtdt::Index::ZERO);
     }
@@ -1423,7 +1279,7 @@ mod tests {
             len: rtdt::Index(999),
         };
 
-        let status = unsafe {
+        unsafe {
             clone_value(
                 &mut rt,
                 &value_in as *const _ as *const u8,
@@ -1432,7 +1288,6 @@ mod tests {
             )
         };
 
-        assert_eq!(status, RtStatus::Ok);
         assert!(value_out.root.is_null());
         assert_eq!(value_out.len, rtdt::Index::ZERO);
     }

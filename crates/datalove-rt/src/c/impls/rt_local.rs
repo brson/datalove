@@ -80,6 +80,13 @@ impl RtLocal {
         self.failure = None;
     }
 
+    /// Fail the call under way for `message`: keep it for whoever reports the
+    /// failure, and give the status to return; see `dtlv_rti_fail`.
+    pub fn fail(&mut self, message: impl Into<String>) -> crate::c::RtStatus {
+        self.failure = Some(message.into());
+        crate::c::RtStatus::Error
+    }
+
     /// Shutdown the runtime.
     pub unsafe fn shutdown(self: Box<Self>) {
         unsafe {

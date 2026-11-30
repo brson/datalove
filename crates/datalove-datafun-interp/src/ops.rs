@@ -415,7 +415,9 @@ impl IrInterpreter {
             self.destroy_temp_int(&rhs_int);
 
             if status != RtStatus::Ok {
-                unreachable!("widening Int {:?} operation failed", op);
+                // An int is too large to hold. A panic until arithmetic can
+                // return an error; see `InterpError::from_status`.
+                panic!("{}", datalove_rt::c::take_failure(rt_handle));
             }
         }
     }
@@ -469,7 +471,9 @@ impl IrInterpreter {
             };
 
             if status != RtStatus::Ok {
-                unreachable!("unexpected runtime failure {:?}", status);
+                // An int is too large to hold. A panic until arithmetic can
+                // return an error; see `InterpError::from_status`.
+                panic!("{}", datalove_rt::c::take_failure(rt_handle));
             }
         }
     }
@@ -652,19 +656,15 @@ impl IrInterpreter {
         src: &Value,
         dest: Destination,
     ) {
-        use datalove_rt::c::RtStatus;
 
         unsafe {
             match op {
                 UnaryOp::Neg => {
                     let rt_handle = self.runtime.handle();
                     let int_tydesc = self.tydesc_table.get_or_create(&IrType::Int);
-                    let status = datalove_rt::c::dtlv_rti_int_neg(
+                    datalove_rt::c::dtlv_rti_int_neg(
                         rt_handle, rtdt::AnyRef::new(src.ptr), &*int_tydesc, rtdt::AnyOut::new(dest.ptr), &*int_tydesc,
                     );
-                    if status != RtStatus::Ok {
-                        unreachable!("Int negation failed");
-                    }
                 }
                 // Type checker ensures only Neg reaches here.
                 _ => unreachable!("unsupported Int unaryop {:?}", op),
@@ -777,7 +777,9 @@ impl IrInterpreter {
                 _ => unreachable!("{:?} on an int place, which typecheck refuses", op),
             };
             if status != RtStatus::Ok {
-                unreachable!("unexpected runtime failure {:?}", status);
+                // An int is too large to hold. A panic until arithmetic can
+                // return an error; see `InterpError::from_status`.
+                panic!("{}", datalove_rt::c::take_failure(rt_handle));
             }
         }
     }
@@ -793,16 +795,14 @@ impl IrInterpreter {
         rhs: &Value,
         overflow_dest: Destination,
     ) {
-        use datalove_rt::c::RtStatus;
 
         unsafe {
             if (*place.tydesc).type_tag == rtdt::TyTag::Int {
                 assert_eq!(op, BinOp::Div, "checked {:?} on an int place, which typecheck refuses", op);
-                let status = datalove_rt::c::dtlv_rti_int_div_assign_checked(
+                datalove_rt::c::dtlv_rti_int_div_assign_checked(
                     self.runtime.handle(), rtdt::AnyMut::new(place.ptr), &*place.tydesc, rtdt::AnyRef::new(rhs.ptr), &*rhs.tydesc,
                     overflow_dest.ptr as *mut bool,
                 );
-                assert_eq!(status, RtStatus::Ok, "int div_assign_checked failed");
                 return;
             }
             let mut scratch = 0u64;
@@ -829,7 +829,6 @@ impl IrInterpreter {
         dest: Destination,
         overflow_dest: Destination,
     ) {
-        use datalove_rt::c::RtStatus;
 
         if op != BinOp::Div {
             unreachable!("checked bigint binop only supports Div, got {:?}", op);
@@ -839,11 +838,10 @@ impl IrInterpreter {
             let rt_handle = self.runtime.handle();
             let int_tydesc = self.tydesc_table.get_or_create(&IrType::Int);
 
-            let status = datalove_rt::c::dtlv_rti_int_div_checked(
+            datalove_rt::c::dtlv_rti_int_div_checked(
                 rt_handle, rtdt::AnyRef::new(lhs.ptr), &*int_tydesc, rtdt::AnyRef::new(rhs.ptr), &*int_tydesc, rtdt::AnyOut::new(dest.ptr), &*int_tydesc,
                 overflow_dest.ptr as *mut bool,
             );
-            assert_eq!(status, RtStatus::Ok, "int div_checked failed");
         }
     }
 
@@ -913,15 +911,13 @@ impl IrInterpreter {
         dest: Destination,
         overflow_dest: Destination,
     ) {
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_dyn_neg_checked(
                 self.runtime.handle(),
                 rtdt::AnyRef::new(src.ptr), &*src.tydesc, rtdt::AnyOut::new(dest.ptr), &*dest.tydesc,
                 overflow_dest.ptr as *mut bool,
             )
         };
-        assert_eq!(status, datalove_rt::c::RtStatus::Ok,
-            "negating a bounded type parameter");
     }
 
     /// Checked negation for signed integers.

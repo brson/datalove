@@ -43,7 +43,7 @@ fn round_trip(source_text: &str) -> AnyResult<datalove_rtdt::anypack::Tag> {
     let mut data_buffer = datalove_rt::rust::AlignedBuffer::new(
         std::mem::size_of::<datalove_rtdt::Data>(),
     );
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_data_from_local(
             rt.handle(),
             AnyOwned::new(inst.ptr.cast_mut()),
@@ -51,13 +51,12 @@ fn round_trip(source_text: &str) -> AnyResult<datalove_rtdt::anypack::Tag> {
             AnyOut::new(data_buffer.as_mut_ptr()),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok, "{}", source_text);
 
     let tag = unsafe { (*(data_buffer.as_ptr() as *const datalove_rtdt::Data)).tag() };
 
     // The contents moved into the Data, so the original is released without
     // being destroyed. Destroying it here would free what the Data now holds.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_mem_free_local(
             rt.handle(),
             inst.tydesc.as_ref(),
@@ -65,13 +64,12 @@ fn round_trip(source_text: &str) -> AnyResult<datalove_rtdt::anypack::Tag> {
             inst.ptr as *mut u8,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok, "{}", source_text);
 
     // Back.
     let mut scratch = datalove_rt::rust::DataScratch::default();
     let mut value_ptr: *const u8 = std::ptr::null();
     let mut value_tydesc: *const datalove_rtdt::TyDesc = std::ptr::null();
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_data_borrow(
             data_buffer.as_ptr(),
             scratch.as_mut_ptr(),
@@ -79,7 +77,6 @@ fn round_trip(source_text: &str) -> AnyResult<datalove_rtdt::anypack::Tag> {
             &mut value_tydesc,
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok, "{}", source_text);
 
     let recovered: &[u8] = unsafe { std::slice::from_raw_parts(value_ptr, size) };
     assert_eq!(recovered, original.as_slice(), "value changed: {}", source_text);

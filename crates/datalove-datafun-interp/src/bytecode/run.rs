@@ -372,12 +372,11 @@ impl IrInterpreter {
                     }
                     Op::CursorAdvance { cursor, kind } => {
                         let (rt, at) = (self.runtime.handle(), cursor.at(base));
-                        let status = match kind {
+                        match kind {
                             CursorKind::Stride => datalove_rt::c::dtlv_rti_stride_cursor_advance_local(rt, at as *mut rtdt::StrideCursor),
                             CursorKind::Row => datalove_rt::c::dtlv_rti_row_cursor_advance_local(rt, at as *mut rtdt::RowCursor),
                             CursorKind::Tree => datalove_rt::c::dtlv_rti_tree_cursor_advance_local(rt, at as *mut rtdt::TreeCursor),
                         };
-                        debug_assert_eq!(status, datalove_rt::c::RtStatus::Ok, "advancing a cursor cannot fail");
                     }
                     Op::ListElementRef { dst, list, index, size } => {
                         let list = &*(list.at(base) as *const rtdt::List);

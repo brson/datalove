@@ -157,9 +157,8 @@ impl Pass<'_, '_> {
                 TyTag::String => {
                     let s = read_string(&mut self.r)?;
                     if let Some(rt) = self.build {
-                        let status = datalove_rt::c::dtlv_rti_string_from_bytes(
+                        datalove_rt::c::dtlv_rti_string_from_bytes(
                             rt, s.as_ptr(), s.len() as rtdt::IndexRepr, rtdt::AnyOut::new(dest), td.as_ref());
-                        assert_eq!(status, RtStatus::Ok, "a string is made");
                     }
                 }
                 TyTag::Tuple => {
@@ -241,12 +240,11 @@ impl Pass<'_, '_> {
         unsafe {
             let temp = datalove_rt::c::dtlv_rti_mem_alloc_local(rt, inner.as_ref(), 1);
             self.value(inner, temp, depth + 1)?;
-            let status = if tag == TyTag::Data {
+            if tag == TyTag::Data {
                 datalove_rt::c::dtlv_rti_data_from_local(rt, rtdt::AnyOwned::new(temp), inner.as_ref(), rtdt::AnyOut::new(dest))
             } else {
                 datalove_rt::c::dtlv_rti_error_from_local(rt, rtdt::AnyOwned::new(temp), inner.as_ref(), rtdt::AnyOut::new(dest))
             };
-            assert_eq!(status, RtStatus::Ok, "a data is made");
             // Moved out of, so freed without being destroyed.
             datalove_rt::c::dtlv_rti_mem_free_local(rt, inner.as_ref(), 1, temp);
         }
@@ -330,9 +328,8 @@ impl Pass<'_, '_> {
         let (n, elements, _) = unsafe { self.tree_entries(element, None, depth)? };
         if let Some(rt) = self.build {
             unsafe {
-                let status = datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
+                datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
                     rt, rtdt::AnyOut::new(dest), element.as_ref(), elements, n as rtdt::IndexRepr);
-                assert_eq!(status, RtStatus::Ok, "a set is built");
                 free(rt, element, n, elements);
             }
         }
@@ -344,9 +341,8 @@ impl Pass<'_, '_> {
         let (n, keys, values) = unsafe { self.tree_entries(key, Some(value), depth)? };
         if let Some(rt) = self.build {
             unsafe {
-                let status = datalove_rt::c::dtlv_rti_btreemap_build_from_sorted_slices_local(
+                datalove_rt::c::dtlv_rti_btreemap_build_from_sorted_slices_local(
                     rt, rtdt::AnyOut::new(dest), key.as_ref(), value.as_ref(), keys, values, n as rtdt::IndexRepr);
-                assert_eq!(status, RtStatus::Ok, "a map is built");
                 free(rt, key, n, keys);
                 free(rt, value, n, values);
             }
@@ -386,9 +382,8 @@ impl Pass<'_, '_> {
                         data: std::ptr::null(),
                     });
                 } else {
-                    let status = datalove_rt::c::dtlv_rti_table_build_from_rows_local(
+                    datalove_rt::c::dtlv_rti_table_build_from_rows_local(
                         rt, rtdt::AnyOut::new(dest), td.as_ref(), rows, row_td.as_ref(), n as rtdt::IndexRepr);
-                    assert_eq!(status, RtStatus::Ok, "a table is built");
                 }
                 free(rt, row_td, n, rows);
             }

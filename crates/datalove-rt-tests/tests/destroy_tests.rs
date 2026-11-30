@@ -44,7 +44,7 @@ fn test_destroy_int_small() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Int>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -53,17 +53,15 @@ fn test_destroy_int_small() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned int.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -75,8 +73,7 @@ fn test_destroy_int_small() -> AnyResult<()> {
         assert_eq!(int_val.capacity, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -102,7 +99,7 @@ fn test_destroy_int_large() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Int>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -111,17 +108,15 @@ fn test_destroy_int_large() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned int.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -133,8 +128,7 @@ fn test_destroy_int_large() -> AnyResult<()> {
         assert_eq!(int_val.capacity, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -159,7 +153,7 @@ fn test_destroy_list_empty() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::List>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -168,17 +162,15 @@ fn test_destroy_list_empty() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned list.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -191,8 +183,7 @@ fn test_destroy_list_empty() -> AnyResult<()> {
         assert_eq!(list_val.capacity, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -217,7 +208,7 @@ fn test_destroy_list_primitives() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::List>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -226,17 +217,15 @@ fn test_destroy_list_primitives() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned list.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -249,8 +238,7 @@ fn test_destroy_list_primitives() -> AnyResult<()> {
         assert_eq!(list_val.capacity, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -275,7 +263,7 @@ fn test_destroy_list_strings() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::List>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -284,17 +272,15 @@ fn test_destroy_list_strings() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned list.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -307,8 +293,7 @@ fn test_destroy_list_strings() -> AnyResult<()> {
         assert_eq!(list_val.capacity, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -333,7 +318,7 @@ fn test_destroy_list_nested() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::List>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -342,17 +327,15 @@ fn test_destroy_list_nested() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned list.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -365,8 +348,7 @@ fn test_destroy_list_nested() -> AnyResult<()> {
         assert_eq!(list_val.capacity, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -392,7 +374,7 @@ fn test_destroy_set_empty() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -401,17 +383,15 @@ fn test_destroy_set_empty() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned value.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -423,8 +403,7 @@ fn test_destroy_set_empty() -> AnyResult<()> {
         assert_eq!(set_val.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -452,7 +431,7 @@ fn test_destroy_set_primitives() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -461,17 +440,15 @@ fn test_destroy_set_primitives() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned value.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -483,8 +460,7 @@ fn test_destroy_set_primitives() -> AnyResult<()> {
         assert_eq!(set_val.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -512,7 +488,7 @@ fn test_destroy_set_strings() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -521,17 +497,15 @@ fn test_destroy_set_strings() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned value.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -543,8 +517,7 @@ fn test_destroy_set_strings() -> AnyResult<()> {
         assert_eq!(set_val.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -572,7 +545,7 @@ fn test_destroy_set_tuples() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -581,17 +554,15 @@ fn test_destroy_set_tuples() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned value.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -603,8 +574,7 @@ fn test_destroy_set_tuples() -> AnyResult<()> {
         assert_eq!(set_val.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -633,7 +603,7 @@ fn test_destroy_set_large() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -642,17 +612,15 @@ fn test_destroy_set_large() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned value.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -664,8 +632,7 @@ fn test_destroy_set_large() -> AnyResult<()> {
         assert_eq!(set_val.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -692,7 +659,7 @@ fn test_destroy_option_none() -> AnyResult<()> {
     let tydesc_size = inst.tydesc.size() as usize;
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc_size);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -701,20 +668,17 @@ fn test_destroy_option_none() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned value.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -741,7 +705,7 @@ fn test_destroy_option_some_string() -> AnyResult<()> {
     let tydesc_size = inst.tydesc.size() as usize;
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc_size);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -750,20 +714,17 @@ fn test_destroy_option_some_string() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned value.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -790,7 +751,7 @@ fn test_destroy_result_ok_string() -> AnyResult<()> {
     let tydesc_size = inst.tydesc.size() as usize;
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc_size);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -799,20 +760,17 @@ fn test_destroy_result_ok_string() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned value.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -838,7 +796,7 @@ fn test_destroy_map_empty() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -847,16 +805,14 @@ fn test_destroy_map_empty() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -868,8 +824,7 @@ fn test_destroy_map_empty() -> AnyResult<()> {
         assert_eq!(map_val.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -893,7 +848,7 @@ fn test_destroy_map_primitives() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -902,16 +857,14 @@ fn test_destroy_map_primitives() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -923,8 +876,7 @@ fn test_destroy_map_primitives() -> AnyResult<()> {
         assert_eq!(map_val.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -948,7 +900,7 @@ fn test_destroy_map_strings() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -957,16 +909,14 @@ fn test_destroy_map_strings() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -978,8 +928,7 @@ fn test_destroy_map_strings() -> AnyResult<()> {
         assert_eq!(map_val.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -1003,7 +952,7 @@ fn test_destroy_map_tuples() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -1012,16 +961,14 @@ fn test_destroy_map_tuples() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -1033,8 +980,7 @@ fn test_destroy_map_tuples() -> AnyResult<()> {
         assert_eq!(map_val.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -1058,7 +1004,7 @@ fn test_destroy_map_nested() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -1067,16 +1013,14 @@ fn test_destroy_map_nested() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -1088,8 +1032,7 @@ fn test_destroy_map_nested() -> AnyResult<()> {
         assert_eq!(map_val.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -1122,7 +1065,7 @@ fn test_destroy_map_large() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
@@ -1131,16 +1074,14 @@ fn test_destroy_map_large() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -1152,8 +1093,7 @@ fn test_destroy_map_large() -> AnyResult<()> {
         assert_eq!(map_val.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 
     // Clean up the instantiated value from the first runtime.
     unsafe {
@@ -1207,7 +1147,7 @@ proptest! {
             .expect("Should instantiate");
 
         // Destroy the moderate-sized structure.
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_any_destroy_local(
                 rt,
                 AnyOwned::new(inst.ptr as *mut u8),
@@ -1215,8 +1155,6 @@ proptest! {
             )
         };
 
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok,
-            "Destroy should succeed for moderate structures");
 
         // Free the memory.
         unsafe {
@@ -1256,7 +1194,7 @@ proptest! {
             .expect("Should instantiate");
 
         // Destroy the value.
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_any_destroy_local(
                 rt,
                 AnyOwned::new(inst.ptr as *mut u8),
@@ -1264,8 +1202,6 @@ proptest! {
             )
         };
 
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok,
-            "Destroy should succeed for all types");
 
         // Free the memory.
         unsafe {
@@ -1308,7 +1244,7 @@ proptest! {
             .expect("Should instantiate");
 
         // Destroy the deeply nested structure.
-        let status = unsafe {
+        unsafe {
             datalove_rt::c::dtlv_rti_any_destroy_local(
                 rt,
                 AnyOwned::new(inst.ptr as *mut u8),
@@ -1316,8 +1252,6 @@ proptest! {
             )
         };
 
-        prop_assert_eq!(status, datalove_rt::c::RtStatus::Ok,
-            "Destroy should succeed for deeply nested structures");
 
         // Free the memory.
         unsafe {
@@ -1351,7 +1285,7 @@ fn test_destroy_empty_table() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt2,
             AnyRef::new(inst.ptr),
@@ -1360,17 +1294,15 @@ fn test_destroy_empty_table() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned table.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt2,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -1383,8 +1315,7 @@ fn test_destroy_empty_table() -> AnyResult<()> {
         assert_eq!(table.capacity, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt2) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt2) };
 
     // Clean up original.
     unsafe {
@@ -1409,7 +1340,7 @@ fn test_destroy_table_with_rows() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt2,
             AnyRef::new(inst.ptr),
@@ -1418,7 +1349,6 @@ fn test_destroy_table_with_rows() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Verify table has data.
     let table_before = unsafe { &*(cloned_buffer.as_ptr() as *const datalove_rtdt::Table) };
@@ -1426,14 +1356,13 @@ fn test_destroy_table_with_rows() -> AnyResult<()> {
     assert_eq!(table_before.len, datalove_rtdt::Index(2));
 
     // Destroy the cloned table.
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt2,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -1446,8 +1375,7 @@ fn test_destroy_table_with_rows() -> AnyResult<()> {
         assert_eq!(table.capacity, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt2) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt2) };
 
     // Clean up original.
     unsafe {
@@ -1472,7 +1400,7 @@ fn test_destroy_table_with_strings() -> AnyResult<()> {
 
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_clone_local(
             rt2,
             AnyRef::new(inst.ptr),
@@ -1481,17 +1409,15 @@ fn test_destroy_table_with_strings() -> AnyResult<()> {
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // Destroy the cloned table (should properly destroy nested strings).
-    let status = unsafe {
+    unsafe {
         datalove_rt::c::dtlv_rti_any_destroy_local(
             rt2,
             AnyOwned::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
         )
     };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
 
     // What destroying left: poison where the leak check is on, and the
     // value cleared otherwise.
@@ -1503,8 +1429,7 @@ fn test_destroy_table_with_strings() -> AnyResult<()> {
         assert_eq!(table.len, datalove_rtdt::Index::ZERO);
     }
 
-    let status = unsafe { datalove_rt::c::dtlv_rti_shutdown(rt2) };
-    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt2) };
 
     // Clean up original.
     unsafe {

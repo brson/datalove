@@ -17,20 +17,14 @@ pub unsafe fn pretty_print_local(
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
 ) -> RtStatus {
-    if value_ref.is_null() {
-        return RtStatus::Error;
-    }
-    if string_mut.is_null() {
-        return RtStatus::Error;
-    }
+    assert!(!value_ref.is_null(), "value_ref is null");
+    assert!(!string_mut.is_null(), "string_mut is null");
 
     unsafe {
         let ty = rtdt::TyDescRef::from_ref(tydesc_ref);
         let string_ty = rtdt::TyDescRef::from_ref(string_tydesc);
 
-        if string_ty.as_ref().type_tag != rtdt::TyTag::String {
-            return RtStatus::Error;
-        }
+        assert_eq!(string_ty.as_ref().type_tag, rtdt::TyTag::String);
 
         match pretty_value(rt, value_ref, ty, string_mut, string_tydesc) {
             Ok(()) => RtStatus::Ok,
@@ -1110,13 +1104,13 @@ mod tests {
             );
             let mut string_val = string_val.assume_init();
 
-            crate::c::impls::string::string_push_bytes_local(
+            assert_eq!(crate::c::impls::string::string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut string_val as *mut rtdt::String as *mut u8,
                 &string_tydesc,
                 b"hello".as_ptr(),
                 5,
-            );
+            ), crate::c::RtStatus::Ok);
 
             let status = pretty_print_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
@@ -1162,13 +1156,13 @@ mod tests {
             );
             let mut string_val = string_val.assume_init();
 
-            crate::c::impls::string::string_push_bytes_local(
+            assert_eq!(crate::c::impls::string::string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
                 &mut string_val as *mut rtdt::String as *mut u8,
                 &string_tydesc,
                 b"hello\nworld".as_ptr(),
                 11,
-            );
+            ), crate::c::RtStatus::Ok);
 
             let status = pretty_print_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),

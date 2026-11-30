@@ -76,8 +76,8 @@ unsafe fn make_string(handle: rt::LocalRtHandle, ty: &rtdt::TyDesc, s: &str) -> 
         let mut out = std::mem::MaybeUninit::<rtdt::String>::uninit();
         rt::dtlv_rti_string_create_local(handle, rtdt::AnyOut::new(out.as_mut_ptr() as *mut u8), ty);
         let mut string = out.assume_init();
-        rt::dtlv_rti_string_push_bytes_local(
-            handle, rtdt::AnyMut::from_mut(&mut string), ty, s.as_ptr(), (s.len() as u32).into());
+        assert_eq!(rt::dtlv_rti_string_push_bytes_local(
+            handle, rtdt::AnyMut::from_mut(&mut string), ty, s.as_ptr(), (s.len() as u32).into()), datalove_rt::c::RtStatus::Ok);
         string
     }
 }
@@ -120,10 +120,10 @@ fn run_map(ty: &Types, Input { handle, inserts, removes }: Input) {
         rt::dtlv_rti_btreemap_create_local(handle, rtdt::AnyOut::new(&mut map as *mut _ as *mut u8), ty.map);
         for (i, mut key) in inserts.into_iter().enumerate() {
             let mut value = i as u32;
-            rt::dtlv_rti_btreemap_insert_local(
+            assert_eq!(rt::dtlv_rti_btreemap_insert_local(
                 handle, rtdt::AnyMut::from_mut(&mut map), ty.map,
                 rtdt::AnyOwned::new((&mut key) as *mut _ as *mut u8), ty.string,
-                rtdt::AnyOwned::new((&mut value) as *mut _ as *mut u8), ty.u32);
+                rtdt::AnyOwned::new((&mut value) as *mut _ as *mut u8), ty.u32), datalove_rt::c::RtStatus::Ok);
             std::mem::forget(key);
         }
         for key in &removes {
@@ -149,10 +149,10 @@ fn run_set(ty: &Types, Input { handle, inserts, removes }: Input) {
         let mut set = set.assume_init();
         let mut flag = false;
         for mut key in inserts {
-            rt::dtlv_rti_btreeset_insert_local(
+            assert_eq!(rt::dtlv_rti_btreeset_insert_local(
                 handle, rtdt::AnyMut::from_mut(&mut set), ty.set,
                 rtdt::AnyOwned::new((&mut key) as *mut _ as *mut u8), ty.string,
-                rtdt::AnyOut::new(&mut flag as *mut bool as *mut u8));
+                rtdt::AnyOut::new(&mut flag as *mut bool as *mut u8)), datalove_rt::c::RtStatus::Ok);
             std::mem::forget(key);
         }
         for key in &removes {

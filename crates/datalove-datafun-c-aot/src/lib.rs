@@ -426,8 +426,8 @@ impl CAotCompiler {
         // Runtime function declarations.
         writeln!(out, "// Runtime function declarations").X();
         writeln!(out, "extern void* dtlv_rti_init(void);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_shutdown(void* rt);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_set_debug_mode(void* rt, uint8_t mode);").X();
+        writeln!(out, "extern void dtlv_rti_shutdown(void* rt);").X();
+        writeln!(out, "extern void dtlv_rti_set_debug_mode(void* rt, uint8_t mode);").X();
         writeln!(out, "extern _Noreturn void dtlv_rti_stack_overflow(void* rt);").X();
         writeln!(out, "extern _Noreturn void dtlv_rti_fatal(void* rt);").X();
         writeln!(out).X();
@@ -441,7 +441,7 @@ impl CAotCompiler {
         writeln!(out, "}} while (0)").X();
         writeln!(out).X();
         writeln!(out, "extern uint8_t dtlv_rti_debuglog_local(void* rt, const void* value_ref, const dtlv_tydesc_t* tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_any_destroy_local(void* rt, void* value, const dtlv_tydesc_t* tydesc);").X();
+        writeln!(out, "extern void dtlv_rti_any_destroy_local(void* rt, void* value, const dtlv_tydesc_t* tydesc);").X();
         writeln!(out, "extern uint32_t dtlv_rti_field_offset(const dtlv_tydesc_t* tydesc, uint32_t index);").X();
         // For generics: payload offsets, a generic's descriptor
         // table, and the shadow stack its dynamic values live on, bumped here
@@ -455,52 +455,52 @@ impl CAotCompiler {
         writeln!(out, "    if (start + td->size <= h->shadow_limit) {{ h->shadow_top = start + td->size; return (void*)start; }}").X();
         writeln!(out, "    return dtlv_rti_shadow_alloc(rt, td->size, td->align);").X();
         writeln!(out, "}}").X();
-        writeln!(out, "extern uint8_t dtlv_rti_btreemap_contains_key_local(void* rt, const void* map_ref, const dtlv_tydesc_t* map_tydesc, const void* key_ref, const dtlv_tydesc_t* key_tydesc, bool_t* result_out);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_btreemap_get_value_ref_local(void* rt, const void* map_ref, const dtlv_tydesc_t* map_tydesc, const void* key_ref, const dtlv_tydesc_t* key_tydesc, void** value_ptr_out);").X();
+        writeln!(out, "extern void dtlv_rti_btreemap_contains_key_local(void* rt, const void* map_ref, const dtlv_tydesc_t* map_tydesc, const void* key_ref, const dtlv_tydesc_t* key_tydesc, bool_t* result_out);").X();
+        writeln!(out, "extern void dtlv_rti_btreemap_get_value_ref_local(void* rt, const void* map_ref, const dtlv_tydesc_t* map_tydesc, const void* key_ref, const dtlv_tydesc_t* key_tydesc, void** value_ptr_out);").X();
         // The part of a `for` loop's walk the code calls rather than
         // open-codes: starting one.
         for kind in ["list", "tensor", "tensor_row", "btreeset", "btreemap"] {
-            writeln!(out, "extern uint8_t dtlv_rti_{kind}_cursor_begin_local(void* rt, const void* coll_ref, const dtlv_tydesc_t* coll_tydesc, void* cursor_out);").X();
+            writeln!(out, "extern void dtlv_rti_{kind}_cursor_begin_local(void* rt, const void* coll_ref, const dtlv_tydesc_t* coll_tydesc, void* cursor_out);").X();
         }
-        writeln!(out, "extern uint8_t dtlv_rti_list_set_local(void* rt, void* list_mut, const dtlv_tydesc_t* list_tydesc, index_t index, void* elem_in, const dtlv_tydesc_t* elem_tydesc, bool_t* in_bounds_out);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_tensor_set_local(void* rt, void* tensor_mut, const dtlv_tydesc_t* tensor_tydesc, const index_t* indices, void* elem_in, const dtlv_tydesc_t* elem_tydesc, bool_t* in_bounds_out);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_btreemap_set_value_local(void* rt, void* map_mut, const dtlv_tydesc_t* map_tydesc, const void* key_ref, const dtlv_tydesc_t* key_tydesc, void* value_in, const dtlv_tydesc_t* value_tydesc, bool_t* found_out);").X();
+        writeln!(out, "extern void dtlv_rti_list_set_local(void* rt, void* list_mut, const dtlv_tydesc_t* list_tydesc, index_t index, void* elem_in, const dtlv_tydesc_t* elem_tydesc, bool_t* in_bounds_out);").X();
+        writeln!(out, "extern void dtlv_rti_tensor_set_local(void* rt, void* tensor_mut, const dtlv_tydesc_t* tensor_tydesc, const index_t* indices, void* elem_in, const dtlv_tydesc_t* elem_tydesc, bool_t* in_bounds_out);").X();
+        writeln!(out, "extern void dtlv_rti_btreemap_set_value_local(void* rt, void* map_mut, const dtlv_tydesc_t* map_tydesc, const void* key_ref, const dtlv_tydesc_t* key_tydesc, void* value_in, const dtlv_tydesc_t* value_tydesc, bool_t* found_out);").X();
         writeln!(out, "extern void* dtlv_rti_mem_alloc_raw_local(void* rt, uint32_t size, uint32_t align, index_t count);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_mem_free_raw_local(void* rt, uint32_t size, uint32_t align, index_t count, void* ptr);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_string_from_bytes(void* rt, const uint8_t* bytes, uint32_t len, void* result_out, const dtlv_tydesc_t* tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_list_create_local(void* rt, void* value_out, const dtlv_tydesc_t* tydesc);").X();
+        writeln!(out, "extern void dtlv_rti_mem_free_raw_local(void* rt, uint32_t size, uint32_t align, index_t count, void* ptr);").X();
+        writeln!(out, "extern void dtlv_rti_string_from_bytes(void* rt, const uint8_t* bytes, uint32_t len, void* result_out, const dtlv_tydesc_t* tydesc);").X();
+        writeln!(out, "extern void dtlv_rti_list_create_local(void* rt, void* value_out, const dtlv_tydesc_t* tydesc);").X();
         writeln!(out, "extern uint8_t dtlv_rti_list_push_local(void* rt, void* list_mut, const dtlv_tydesc_t* list_tydesc, void* elem_in, const dtlv_tydesc_t* elem_tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_list_build_from_slice_local(void* rt, void* list_out, const dtlv_tydesc_t* elem_tydesc, const void* elems_ptr, index_t num_elems);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_btreeset_create_local(void* rt, void* value_out, const dtlv_tydesc_t* tydesc);").X();
+        writeln!(out, "extern void dtlv_rti_list_build_from_slice_local(void* rt, void* list_out, const dtlv_tydesc_t* elem_tydesc, const void* elems_ptr, index_t num_elems);").X();
+        writeln!(out, "extern void dtlv_rti_btreeset_create_local(void* rt, void* value_out, const dtlv_tydesc_t* tydesc);").X();
         writeln!(out, "extern uint8_t dtlv_rti_btreeset_insert_local(void* rt, void* set_mut, const dtlv_tydesc_t* set_tydesc, void* elem_in, const dtlv_tydesc_t* elem_tydesc, void* bool_out);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_btreemap_create_local(void* rt, void* value_out, const dtlv_tydesc_t* tydesc);").X();
+        writeln!(out, "extern void dtlv_rti_btreemap_create_local(void* rt, void* value_out, const dtlv_tydesc_t* tydesc);").X();
         writeln!(out, "extern uint8_t dtlv_rti_btreemap_insert_local(void* rt, void* map_mut, const dtlv_tydesc_t* map_tydesc, void* key_in, const dtlv_tydesc_t* key_tydesc, void* val_in, const dtlv_tydesc_t* val_tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_tensor_init_local(void* rt, void* elem_data_in, index_t elem_count, const dtlv_tydesc_t* elem_tydesc, const uint32_t* shape_ptr, uint32_t rank, void* tensor_out, const dtlv_tydesc_t* tensor_tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_table_create_local(void* rt, void* value_out, const dtlv_tydesc_t* tydesc);").X();
+        writeln!(out, "extern void dtlv_rti_tensor_init_local(void* rt, void* elem_data_in, index_t elem_count, const dtlv_tydesc_t* elem_tydesc, const uint32_t* shape_ptr, uint32_t rank, void* tensor_out, const dtlv_tydesc_t* tensor_tydesc);").X();
+        writeln!(out, "extern void dtlv_rti_table_create_local(void* rt, void* value_out, const dtlv_tydesc_t* tydesc);").X();
         writeln!(out, "extern uint8_t dtlv_rti_table_push_row_local(void* rt, void* table_mut, const dtlv_tydesc_t* table_tydesc, const void* row_ref, const dtlv_tydesc_t* row_tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_table_build_from_rows_local(void* rt, void* table_out, const dtlv_tydesc_t* table_tydesc, const void* rows_ptr, const dtlv_tydesc_t* row_tydesc, index_t num_rows);").X();
+        writeln!(out, "extern void dtlv_rti_table_build_from_rows_local(void* rt, void* table_out, const dtlv_tydesc_t* table_tydesc, const void* rows_ptr, const dtlv_tydesc_t* row_tydesc, index_t num_rows);").X();
         writeln!(out, "extern uint8_t dtlv_rti_int_add(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
         writeln!(out, "extern uint8_t dtlv_rti_int_sub(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
         writeln!(out, "extern uint8_t dtlv_rti_int_mul(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_int_div_checked(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc, bool_t* overflow_out);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_int_neg(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
+        writeln!(out, "extern void dtlv_rti_int_div_checked(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc, bool_t* overflow_out);").X();
+        writeln!(out, "extern void dtlv_rti_int_neg(void* rt, const void* a_in, const dtlv_tydesc_t* a_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
         for name in ["dtlv_rti_int_add_assign", "dtlv_rti_int_sub_assign", "dtlv_rti_int_mul_assign"] {
             writeln!(out, "extern uint8_t {name}(void* rt, void* a_mut, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc);").X();
         }
-        writeln!(out, "extern uint8_t dtlv_rti_int_div_assign_checked(void* rt, void* a_mut, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, bool_t* overflow_out);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_int_from_fixed(void* rt, const void* src_in, const dtlv_tydesc_t* src_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
+        writeln!(out, "extern void dtlv_rti_int_div_assign_checked(void* rt, void* a_mut, const dtlv_tydesc_t* a_tydesc, const void* b_in, const dtlv_tydesc_t* b_tydesc, bool_t* overflow_out);").X();
+        writeln!(out, "extern void dtlv_rti_int_from_fixed(void* rt, const void* src_in, const dtlv_tydesc_t* src_tydesc, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
         writeln!(out, "extern uint8_t dtlv_rti_int_from_limbs(void* rt, const uint32_t* limbs_ptr, uint32_t limb_count, uint8_t negative, void* result_out, const dtlv_tydesc_t* result_tydesc);").X();
         writeln!(out, "extern int8_t dtlv_rti_cmp_local(void* rt, const void* a_ref, const dtlv_tydesc_t* a_tydesc, const void* b_ref, const dtlv_tydesc_t* b_tydesc);").X();
         writeln!(out, "extern uint8_t dtlv_rti_eq_local(void* rt, const void* a_ref, const dtlv_tydesc_t* a_tydesc, const void* b_ref, const dtlv_tydesc_t* b_tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_move_value_local(void* rt, const void* src_ref, const dtlv_tydesc_t* tydesc, void* dst_out);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_clone_local(void* rt, const void* src_ref, const dtlv_tydesc_t* src_tydesc, void* dst_out, const dtlv_tydesc_t* dst_tydesc);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_error_from_local(void* rt, void* inner_in, const dtlv_tydesc_t* inner_tydesc, void* dest_out);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_data_from_local(void* rt, void* inner_in, const dtlv_tydesc_t* inner_tydesc, void* dest_out);").X();
+        writeln!(out, "extern void dtlv_rti_move_value_local(void* rt, const void* src_ref, const dtlv_tydesc_t* tydesc, void* dst_out);").X();
+        writeln!(out, "extern void dtlv_rti_clone_local(void* rt, const void* src_ref, const dtlv_tydesc_t* src_tydesc, void* dst_out, const dtlv_tydesc_t* dst_tydesc);").X();
+        writeln!(out, "extern void dtlv_rti_error_from_local(void* rt, void* inner_in, const dtlv_tydesc_t* inner_tydesc, void* dest_out);").X();
+        writeln!(out, "extern void dtlv_rti_data_from_local(void* rt, void* inner_in, const dtlv_tydesc_t* inner_tydesc, void* dest_out);").X();
         // An operator on a type parameter bounded to `float`.
-        writeln!(out, "extern uint8_t dtlv_rti_dyn_binop(void* rt, uint8_t op, const void* lhs, const dtlv_tydesc_t* lhs_td, const void* rhs, const dtlv_tydesc_t* rhs_td, void* out, const dtlv_tydesc_t* out_td);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_dyn_binop_checked(void* rt, uint8_t op, const void* lhs, const dtlv_tydesc_t* lhs_td, const void* rhs, const dtlv_tydesc_t* rhs_td, void* out, const dtlv_tydesc_t* out_td, bool_t* overflow_out);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_dyn_neg_checked(void* rt, const void* value, const dtlv_tydesc_t* value_td, void* out, const dtlv_tydesc_t* out_td, bool_t* overflow_out);").X();
-        writeln!(out, "extern uint8_t dtlv_rti_dyn_unop(void* rt, uint8_t op, const void* value, const dtlv_tydesc_t* value_td, void* out, const dtlv_tydesc_t* out_td);").X();
+        writeln!(out, "extern void dtlv_rti_dyn_binop(void* rt, uint8_t op, const void* lhs, const dtlv_tydesc_t* lhs_td, const void* rhs, const dtlv_tydesc_t* rhs_td, void* out, const dtlv_tydesc_t* out_td);").X();
+        writeln!(out, "extern void dtlv_rti_dyn_binop_checked(void* rt, uint8_t op, const void* lhs, const dtlv_tydesc_t* lhs_td, const void* rhs, const dtlv_tydesc_t* rhs_td, void* out, const dtlv_tydesc_t* out_td, bool_t* overflow_out);").X();
+        writeln!(out, "extern void dtlv_rti_dyn_neg_checked(void* rt, const void* value, const dtlv_tydesc_t* value_td, void* out, const dtlv_tydesc_t* out_td, bool_t* overflow_out);").X();
+        writeln!(out, "extern void dtlv_rti_dyn_unop(void* rt, uint8_t op, const void* value, const dtlv_tydesc_t* value_td, void* out, const dtlv_tydesc_t* out_td);").X();
         writeln!(out).X();
 
         // Rider functions, which the linker resolves against the native
