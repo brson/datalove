@@ -52,7 +52,7 @@ unsafe fn write_string_result(rt: LocalRtHandle, out: &mut MaybeUninit<rtdt::Str
         datalove_rti::call::dtlv_rti_string_from_bytes(
             rt,
             s.as_ptr(),
-            s.len() as rtdt::IndexRepr,
+            rider_helpers::index_len(s.len(), "bytes in a string"),
             rtdt::AnyOut::from_uninit(out),
             out_td,
         )

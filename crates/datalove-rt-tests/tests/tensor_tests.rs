@@ -4510,3 +4510,104 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
     Ok(())
 }
 
+
+/// An empty tensor of `shape` and the descriptor of its type.
+fn empty_tensor(rt: datalove_rt::c::LocalRtHandle, arena: &TyDescArena, shape: &[u32]) -> (rtdt::Tensor, *const rtdt::TyDesc) {
+    let (tensor_tydesc, element_tydesc) = create_tensor_u32_tydesc(arena, shape.len() as u32);
+    let mut tensor = std::mem::MaybeUninit::<rtdt::Tensor>::uninit();
+    let status = unsafe {
+        datalove_rt::c::dtlv_rti_tensor_init_local(
+            rt, ptr::null_mut(), 0, &*element_tydesc, shape.as_ptr(), shape.len() as u32,
+            rtdt::AnyOut::new(tensor.as_mut_ptr() as *mut u8), &*tensor_tydesc,
+        )
+    };
+    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    (unsafe { tensor.assume_init() }, tensor_tydesc)
+}
+
+/// Check that setting an element of an empty tensor is out of bounds, as any
+/// index into it is.
+#[test]
+fn test_tensor_set_empty_is_out_of_bounds() {
+    let rt = datalove_rt::c::dtlv_rti_init();
+    let arena = TyDescArena::new();
+    let element_tydesc = create_u32_tydesc(&arena);
+
+    for shape in [&[0u32][..], &[2, 0], &[0, 3]] {
+        let (mut tensor, tensor_tydesc) = empty_tensor(rt, &arena, shape);
+        let indices = vec![0 as rtdt::IndexRepr; shape.len()];
+        let mut in_bounds = true;
+        let status = unsafe {
+            datalove_rt::c::dtlv_rti_tensor_set_local(
+                rt, rtdt::AnyMut::from_mut(&mut tensor), &*tensor_tydesc, indices.as_ptr(),
+                rtdt::AnyOwned::new(&mut 5u32 as *mut u32 as *mut u8), &*element_tydesc, &mut in_bounds,
+            )
+        };
+        assert_eq!(status, datalove_rt::c::RtStatus::Ok, "{shape:?}");
+        assert!(!in_bounds, "{shape:?}");
+
+        let option_tydesc = create_option_u32_tydesc(&arena);
+        let mut element_option = [0u64; 2];
+        let status = unsafe {
+            datalove_rt::c::dtlv_rti_tensor_get_local(
+                rt, rtdt::AnyRef::from_ref(&tensor), &*tensor_tydesc, indices.as_ptr(),
+                rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8), &*option_tydesc,
+            )
+        };
+        assert_eq!(status, datalove_rt::c::RtStatus::Ok, "{shape:?}");
+        assert_eq!(unsafe { read_option_u32(&element_option, option_tydesc) }, None, "{shape:?}");
+
+        unsafe { datalove_rt::c::dtlv_rti_any_destroy_local(rt, rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8), &*tensor_tydesc) };
+    }
+    assert_eq!(unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) }, datalove_rt::c::RtStatus::Ok);
+}
+
+/// Check that a row of a tensor with no columns is an empty tensor of the
+/// row's shape.
+#[test]
+fn test_tensor_hyperplane_clone_of_empty_rows() {
+    let rt = datalove_rt::c::dtlv_rti_init();
+    let arena = TyDescArena::new();
+    let (tensor, tensor_tydesc) = empty_tensor(rt, &arena, &[2, 0, 3]);
+
+    let mut row = std::mem::MaybeUninit::<rtdt::Tensor>::uninit();
+    let status = unsafe {
+        datalove_rt::c::dtlv_rti_tensor_hyperplane_clone_local(
+            rt, rtdt::AnyRef::from_ref(&tensor), &*tensor_tydesc, 1,
+            rtdt::AnyOut::new(row.as_mut_ptr() as *mut u8),
+        )
+    };
+    assert_eq!(status, datalove_rt::c::RtStatus::Ok);
+    let mut row = unsafe { row.assume_init() };
+    assert!(row.ptr_base.is_null());
+    assert_eq!(row.capacity_elems, rtdt::Index::ZERO);
+    let shape = unsafe { std::slice::from_raw_parts(row.shape, 2) };
+    assert_eq!(shape, [rtdt::Index(0), rtdt::Index(3)]);
+
+    let (row_tydesc, _) = create_tensor_u32_tydesc(&arena, 2);
+    unsafe {
+        datalove_rt::c::dtlv_rti_any_destroy_local(rt, rtdt::AnyOwned::new(&mut row as *mut rtdt::Tensor as *mut u8), &*row_tydesc);
+        let mut tensor = tensor;
+        datalove_rt::c::dtlv_rti_any_destroy_local(rt, rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8), &*tensor_tydesc);
+    }
+    assert_eq!(unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) }, datalove_rt::c::RtStatus::Ok);
+}
+
+/// Check that empty tensors whose extents multiply past an index before the
+/// zero among them compare, rather than overflowing the count.
+#[test]
+fn test_tensor_cmp_empty_with_wide_extents() {
+    let rt = datalove_rt::c::dtlv_rti_init();
+    let arena = TyDescArena::new();
+    let (mut tensor, tensor_tydesc) = empty_tensor(rt, &arena, &[131072, 131072, 0]);
+    unsafe {
+        let eq = datalove_rt::c::dtlv_rti_eq_local(
+            rt, rtdt::AnyRef::from_ref(&tensor), &*tensor_tydesc, rtdt::AnyRef::from_ref(&tensor), &*tensor_tydesc);
+        assert_eq!(eq, datalove_rt::c::RtEq::Equals);
+        let ord = datalove_rt::c::dtlv_rti_cmp_local(
+            rt, rtdt::AnyRef::from_ref(&tensor), &*tensor_tydesc, rtdt::AnyRef::from_ref(&tensor), &*tensor_tydesc);
+        assert_eq!(ord, datalove_rt::c::RtOrdering::Equal);
+        datalove_rt::c::dtlv_rti_any_destroy_local(rt, rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8), &*tensor_tydesc);
+    }
+    assert_eq!(unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) }, datalove_rt::c::RtStatus::Ok);
+}

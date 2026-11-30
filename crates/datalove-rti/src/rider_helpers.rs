@@ -79,7 +79,7 @@ pub unsafe fn write_option_some_string(
             let status = call::dtlv_rti_string_from_bytes(
                 rt,
                 s.as_ptr(),
-                s.len() as rtdt::IndexRepr,
+                index_len(s.len(), "bytes in a string"),
                 rtdt::AnyOut::new(payload_ptr),
                 &tydesc,
             );
@@ -158,12 +158,22 @@ unsafe fn write_string_at(rt: LocalRtHandle, dest: *mut u8, s: &str) -> RtStatus
             call::dtlv_rti_string_from_bytes(
                 rt,
                 s.as_ptr(),
-                s.len() as rtdt::IndexRepr,
+                index_len(s.len(), "bytes in a string"),
                 rtdt::AnyOut::new(dest),
                 &tydesc,
             )
         }
     }
+}
+
+/// A count of `what` in something a rider built, as an index.
+///
+/// A string or list longer than an index can count is refused here rather
+/// than cut short to fit. Refused by panicking: nothing yet stops a program
+/// at a failed status, and one ignored would leave the result unwritten.
+pub fn index_len(len: usize, what: &str) -> rtdt::IndexRepr {
+    rtdt::IndexRepr::try_from(len)
+        .unwrap_or_else(|_| panic!("{len} {what} is more than an index can count"))
 }
 
 /// Write a list of strings to the result pointer.
@@ -214,7 +224,7 @@ pub unsafe fn write_string_list(
             rtdt::AnyOut::from_uninit(out),
             element_td,
             buf.as_mut_ptr() as *mut u8,
-            parts.len() as rtdt::IndexRepr,
+            index_len(parts.len(), "strings in a list"),
         )
     }
 }

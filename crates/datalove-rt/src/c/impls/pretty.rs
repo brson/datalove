@@ -837,7 +837,9 @@ unsafe fn pretty_tensor_group(
             return Ok(());
         }
 
-        let group_size: usize = shape[dim + 1..].iter().product();
+        // Saturating, as an empty tensor's extents may overflow before the
+        // zero among them is reached; then there is nothing to print anyway.
+        let group_size = shape[dim + 1..].iter().fold(1usize, |n, &e| n.saturating_mul(e));
         let num_groups = shape[dim];
         let comma_count = rank - dim - 1;
 

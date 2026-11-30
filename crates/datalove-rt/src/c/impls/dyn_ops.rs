@@ -240,10 +240,19 @@ pub unsafe fn dyn_binop(
                         pack_signed(wide, tag).0
                     }
                 }
+                // A product of two operands of 64 bits fits 128 unsigned
+                // bits but not signed ones, so it is taken unsigned and
+                // brought back into range before the sign matters.
+                (Num::Unsigned(a), Num::Unsigned(b)) if base == DynOp::Mul => {
+                    let product = a * b;
+                    let kept = match saturate {
+                        true => product.min(unsigned_max(tag) as u128),
+                        false => product as u64 as u128,
+                    };
+                    pack_unsigned_wide(kept as i128, tag).0
+                }
                 (Num::Unsigned(a), Num::Unsigned(b)) => {
                     // Taken signed, so that a difference below zero is one.
-                    // Two operands of at most 64 bits multiply into 128
-                    // without overflowing either way.
                     let wide = arithmetic(base, a as i128, b as i128);
                     if saturate {
                         pack_unsigned_wide(wide.clamp(0, unsigned_max(tag)), tag).0

@@ -500,7 +500,9 @@ unsafe fn eq_value(
                 }
 
                 // Compute total number of elements.
-                let total_elems: rtdt::IndexRepr = shape_a.iter().map(|u| u.0).product();
+                // Saturating, as an empty tensor's extents may overflow before
+                // the zero among them is reached.
+                let total_elems = shape_a.iter().fold(1 as rtdt::IndexRepr, |n, u| n.saturating_mul(u.0));
 
                 if total_elems == 0 {
                     return true;  // Empty tensors with matching shapes are equal.
@@ -1034,7 +1036,9 @@ unsafe fn cmp_value(
                 }
 
                 // Shapes are equal, compare elements.
-                let total_elems: rtdt::IndexRepr = shape_a.iter().map(|u| u.0).product();
+                // Saturating, as an empty tensor's extents may overflow before
+                // the zero among them is reached.
+                let total_elems = shape_a.iter().fold(1 as rtdt::IndexRepr, |n, u| n.saturating_mul(u.0));
 
                 if total_elems == 0 {
                     return crate::c::RtOrdering::Equal;  // Empty tensors with matching shapes are equal.

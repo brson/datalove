@@ -1,0 +1,24 @@
+----------
+scriptunit-fragment
+----------
+
+// A wrapping or saturating product of two `u64`s on a `fixedint` type
+// parameter, large enough that the exact product does not fit a signed
+// 128-bit integer, which the runtime once did it in and overflowed.
+
+fun products<T>(a: T, b: T): (T, T) where { T is fixedint, }
+    ret (a *% b, a *| b)
+end fun
+
+fun compound<T>(a: T, b: T): (T, T) where { T is fixedint, }
+    var w = a@
+    set w *%= b@
+    var s = a
+    set s *|= b
+    ret (w, s)
+end fun
+
+debuglog products(: u64 / 18446744073709551615, : u64 / 18446744073709551615)
+debuglog compound(: u64 / 18446744073709551615, : u64 / 18446744073709551615)
+debuglog products(: u64 / 9223372036854775809, : u64 / 18446744073709551615)
+debuglog compound(: u64 / 9223372036854775809, : u64 / 18446744073709551615)

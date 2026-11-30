@@ -539,7 +539,8 @@ pub unsafe fn tensor_element_slot(
         let strides_ptr = (*tensor_ptr).strides;
 
         // These are programming errors (use-after-destroy, use-after-move).
-        assert!(!ptr_base.is_null(), "tensor element: ptr_base is null");
+        // An empty tensor has no data, so its data pointer is checked only
+        // once an element is found.
         assert!(!shape_ptr.is_null(), "tensor element: shape is null");
         assert!(!strides_ptr.is_null(), "tensor element: strides is null");
         assert!(rank > 0, "tensor element: rank is 0");
@@ -549,6 +550,7 @@ pub unsafe fn tensor_element_slot(
         let strides_slice = std::slice::from_raw_parts(strides_ptr, rank as usize);
 
         let linear_offset = element_position(offset_elems.0, shape_slice, strides_slice, indices_slice)?;
+        assert!(!ptr_base.is_null(), "tensor element: ptr_base is null");
 
         let element_size = element_ty.size() as usize;
         Some((ptr_base as *mut u8).add(linear_offset as usize * element_size))
@@ -845,7 +847,6 @@ pub unsafe fn tensor_hyperplane_clone_impl(
         let shape_ptr = (*tensor_ptr).shape;
         let strides_ptr = (*tensor_ptr).strides;
 
-        assert!(!ptr_base.is_null(), "tensor_hyperplane_clone: ptr_base is null");
         assert!(!shape_ptr.is_null(), "tensor_hyperplane_clone: shape is null");
         assert!(!strides_ptr.is_null(), "tensor_hyperplane_clone: strides is null");
 
@@ -865,11 +866,19 @@ pub unsafe fn tensor_hyperplane_clone_impl(
             sub_total = sub_total.saturating_mul((*shape_ptr.add(i)).0);
         }
 
-        // Allocate data buffer for the new contiguous sub-tensor.
-        let new_data = rt_ref.alloc.alloc(element_size, element_align, sub_total);
-        if new_data.is_null() {
-            return RtStatus::Error;
-        }
+        // An empty plane has no data, as an empty tensor has none: it is
+        // still a tensor of its shape. A plane with elements is of a tensor
+        // with data.
+        let new_data = if sub_total == 0 {
+            std::ptr::null_mut()
+        } else {
+            assert!(!ptr_base.is_null(), "tensor_hyperplane_clone: ptr_base is null");
+            let new_data = rt_ref.alloc.alloc(element_size, element_align, sub_total);
+            if new_data.is_null() {
+                return RtStatus::Error;
+            }
+            new_data
+        };
 
         // Allocate shape array for sub-tensor.
         let new_shape = rt_ref.alloc.alloc(
@@ -913,7 +922,7 @@ pub unsafe fn tensor_hyperplane_clone_impl(
 
         let mut dest_idx: rtdt::IndexRepr = 0;
         let mut indices: Vec<rtdt::IndexRepr> = vec![0; sub_rank as usize];
-        loop {
+        while dest_idx < sub_total {
             let src_offset = element_position(plane_offset, sub_shape, sub_strides, &indices)
                 .expect("the multi-index steps within the plane's shape");
 

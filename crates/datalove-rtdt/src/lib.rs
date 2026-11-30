@@ -797,10 +797,14 @@ pub struct Tensor {
 /// How many elements a tensor of this shape holds: the product of its extents.
 ///
 /// A tensor has at least one axis. An empty tensor keeps its shape, with a
-/// zero somewhere in it, so the product is what answers here too.
+/// zero somewhere in it, so the product is what answers here too. Saturating,
+/// as the extents before that zero may multiply past what fits.
 pub fn tensor_element_count(extents: &[usize]) -> usize {
     assert!(!extents.is_empty(), "a tensor has at least one axis");
-    extents.iter().product()
+    if extents.contains(&0) {
+        return 0;
+    }
+    extents.iter().fold(1, |n: usize, &e| n.saturating_mul(e))
 }
 
 /// Memory layout convention for tensors.
