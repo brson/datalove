@@ -41,10 +41,21 @@ pub fn gen_function_signature<'db>(
     // Generate 0-3 parameters.
     let param_count = rng.random_range(0..=3);
     let params: Vec<_> = (0..param_count)
-        .map(|i| Param {
-            name: format!("p{}", i),
-            type_hint: gen_type_hint(db, rng, config),
-            mode: gen_param_mode(rng, config),
+        .map(|i| {
+            if config.const_param_probability > 0
+                && config.check_probability(rng, config.const_param_probability)
+            {
+                return Param {
+                    name: format!("p{}", i),
+                    type_hint: crate::gen_const::gen_const_type(db, rng, config),
+                    mode: ParamMode::Const,
+                };
+            }
+            Param {
+                name: format!("p{}", i),
+                type_hint: gen_type_hint(db, rng, config),
+                mode: gen_param_mode(rng, config),
+            }
         })
         .collect();
 
@@ -101,6 +112,15 @@ pub fn gen_function<'db>(
     };
     lines.push(sig_line);
 
+    // Not a function that calls itself, which inlined would never end (F085).
+    // Nothing else calls in a cycle.
+    if config.inline_probability > 0
+        && !sig.recurses()
+        && config.check_probability(rng, config.inline_probability)
+    {
+        lines.push("  inline".S());
+    }
+
     // Create function context with parameters.
     let mut ctx = GenContext::new();
     ctx.return_type = sig.return_type.C();
@@ -127,6 +147,15 @@ pub fn gen_function<'db>(
     let mut lead_statements = Vec::new();
     let mut var_counter = 0;
     for param in &sig.params {
+        // A const parameter is a const in the body, named as often as wanted
+        // and never moved.
+        if param.mode == ParamMode::Const {
+            ctx.consts.push(crate::context::ConstDef {
+                name: param.name.C(),
+                type_hint: param.type_hint.C(),
+            });
+            continue;
+        }
         if param.mode == ParamMode::Out {
             // Nothing that can return early, which would leave this parameter
             // and the ones after it unwritten (`OutParamNotInitialized`): with

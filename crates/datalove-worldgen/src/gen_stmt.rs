@@ -163,6 +163,17 @@ pub fn gen_let<'db>(
     var_counter: &mut usize,
     indent: &str,
 ) -> String {
+    if config.destructure_probability > 0
+        && config.check_probability(rng, config.destructure_probability)
+    {
+        return gen_destructure(db, rng, config, ctx, var_counter, indent, false);
+    }
+    if config.untyped_let_probability > 0
+        && config.check_probability(rng, config.untyped_let_probability)
+    {
+        return gen_untyped_let(db, rng, config, ctx, var_counter, indent);
+    }
+
     let name = format!("v{}", *var_counter);
     *var_counter += 1;
 
@@ -202,6 +213,17 @@ pub fn gen_var<'db>(
     var_counter: &mut usize,
     indent: &str,
 ) -> String {
+    if config.destructure_probability > 0
+        && config.check_probability(rng, config.destructure_probability)
+    {
+        return gen_destructure(db, rng, config, ctx, var_counter, indent, true);
+    }
+    if config.uninit_var_probability > 0
+        && config.check_probability(rng, config.uninit_var_probability)
+    {
+        return gen_uninit_var(db, rng, config, ctx, var_counter, indent);
+    }
+
     let name = format!("v{}", *var_counter);
     *var_counter += 1;
 
@@ -218,7 +240,157 @@ pub fn gen_var<'db>(
     format!("{}var {}: {} = {}", indent, name, type_str, value)
 }
 
+/// A `let` or, where `mutable`, a `var` that takes its value apart.
+///
+/// A tuple, a struct or a term, each part bound to a name of its own, or an
+/// atom, which binds nothing. The type is written, since the value may be a
+/// literal that says too little of it: `([], none)`.
+fn gen_destructure<'db>(
+    db: &'db dyn salsa::Database,
+    rng: &mut SeededRng,
+    config: &WorldGenConfig,
+    ctx: &mut GenContext<'db>,
+    var_counter: &mut usize,
+    indent: &str,
+    mutable: bool,
+) -> String {
+    use datalove_datalit::ast::{TypeHintAnonStruct, TypeHintAnonTuple, TypeHintNamedField};
+
+    let keyword = if mutable { "var" } else { "let" };
+    let mut fresh = || {
+        let name = format!("v{}", *var_counter);
+        *var_counter += 1;
+        name
+    };
+
+    let (pattern, written, value, bound): (String, String, String, Vec<(String, TypeHint<'db>)>) =
+        match rng.random_range(0..4) {
+            0 => {
+                let parts: Vec<(String, TypeHint<'db>)> = (0..rng.random_range(1..=3))
+                    .map(|_| (fresh(), crate::gen_type::gen_type_hint(db, rng, config)))
+                    .collect();
+                let ty = TypeHint::AnonTuple(TypeHintAnonTuple {
+                    fields: parts.iter().map(|(_, t)| t.C()).collect(),
+                });
+                let names: Vec<&str> = parts.iter().map(|(n, _)| n.as_str()).collect();
+                let pattern = match names.as_slice() {
+                    [one] => format!("({},)", one),
+                    many => format!("({})", many.join(", ")),
+                };
+                let value = gen_expr(db, rng, ty.C(), config, ctx);
+                (pattern, format!(": {}", pretty_type_hint(db, ty)), value, parts)
+            }
+            1 => {
+                let parts: Vec<(String, String, TypeHint<'db>)> = (0..rng.random_range(1..=3))
+                    .map(|i| (["a", "b", "c"][i].S(), fresh(), crate::gen_type::gen_type_hint(db, rng, config)))
+                    .collect();
+                let ty = TypeHint::AnonStruct(TypeHintAnonStruct {
+                    fields: parts.iter().map(|(field, _, t)| TypeHintNamedField {
+                        name: bct::text::InternedText::new(db, field.C()),
+                        type_hint: Box::new(t.C()),
+                    }).collect(),
+                });
+                let pattern = parts.iter()
+                    .map(|(field, name, _)| format!("{} = {}", field, name))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let value = gen_expr(db, rng, ty.C(), config, ctx);
+                let bound = parts.into_iter().map(|(_, name, t)| (name, t)).collect();
+                (format!("{{{}}}", pattern), format!(": {}", pretty_type_hint(db, ty)), value, bound)
+            }
+            2 => {
+                let name = fresh();
+                let payload = crate::gen_type::gen_type_hint(db, rng, config);
+                let written = format!(": term Tag {}", pretty_type_hint(db, payload.C()));
+                let value = format!("term Tag ({})", gen_expr(db, rng, payload.C(), config, ctx));
+                (format!("term Tag {}", name), written, value, vec![(name, payload)])
+            }
+            _ => ("atom Tag".S(), String::new(), "atom Tag".S(), Vec::new()),
+        };
+
+    for (name, type_hint) in bound {
+        ctx.variables.push(Variable { name, type_hint, is_mutable: mutable });
+    }
+    format!("{}{} {}{} = {}", indent, keyword, pattern, written, value)
+}
+
+/// A `let` with no type written, which takes the type of its value.
+///
+/// The value says what that is: a call, whose type is its function's, or a
+/// value under a hint. A bare literal would not always, `[]` or `none`.
+fn gen_untyped_let<'db>(
+    db: &'db dyn salsa::Database,
+    rng: &mut SeededRng,
+    config: &WorldGenConfig,
+    ctx: &mut GenContext<'db>,
+    var_counter: &mut usize,
+    indent: &str,
+) -> String {
+    let callable: Vec<FunctionSig<'db>> = ctx
+        .callable_functions()
+        .filter(|f| f.return_type.is_some() && crate::gen_expr::can_call(db, f, ctx))
+        .cloned()
+        .collect();
+    let (type_hint, value) = match !callable.is_empty() && rng.random_bool(0.5) {
+        true => {
+            let func = &callable[rng.random_range(0..callable.len())];
+            let call = crate::gen_expr::gen_function_call(db, rng, func, config, ctx);
+            (func.return_type.C().X(), call)
+        }
+        false => {
+            let (type_hint, type_str) =
+                gen_type_hint_and_spelling(db, rng, config, &ctx.type_aliases);
+            let value = gen_expr(db, rng, type_hint.C(), config, ctx);
+            (type_hint, format!("(: {} / ({}))", type_str, value))
+        }
+    };
+
+    let name = format!("v{}", *var_counter);
+    *var_counter += 1;
+    ctx.variables.push(Variable { name: name.C(), type_hint, is_mutable: false });
+    format!("{}let {} = {}", indent, name, value)
+}
+
+/// A `var` declared with no value, and given one by the `set` after it, or
+/// by one in each branch of an `if`.
+///
+/// Literals in the branches, so that neither moves what the other does not.
+fn gen_uninit_var<'db>(
+    db: &'db dyn salsa::Database,
+    rng: &mut SeededRng,
+    config: &WorldGenConfig,
+    ctx: &mut GenContext<'db>,
+    var_counter: &mut usize,
+    indent: &str,
+) -> String {
+    let name = format!("v{}", *var_counter);
+    *var_counter += 1;
+    let (type_hint, type_str) = gen_type_hint_and_spelling(db, rng, config, &ctx.type_aliases);
+
+    let mut lines = vec![format!("{}var {}: {}", indent, name, type_str)];
+    if !ctx.at_max_depth(config) && rng.random_bool(0.5) {
+        let condition = gen_bool_expr(db, rng, config, ctx);
+        let then = crate::gen_expr::gen_literal(db, rng, type_hint.C(), config);
+        let otherwise = crate::gen_expr::gen_literal(db, rng, type_hint.C(), config);
+        lines.push(format!("{}if {}", indent, condition));
+        lines.push(format!("{}  set {} = {}", indent, name, then));
+        lines.push(format!("{}else", indent));
+        lines.push(format!("{}  set {} = {}", indent, name, otherwise));
+        lines.push(format!("{}end if", indent));
+    } else {
+        let value = gen_expr(db, rng, type_hint.C(), config, ctx);
+        lines.push(format!("{}set {} = {}", indent, name, value));
+    }
+
+    ctx.variables.push(Variable { name, type_hint, is_mutable: true });
+    lines.join("\n")
+}
+
 /// Generate a set statement.
+///
+/// Of a mutable binding, or with [`WorldGenConfig::place_steps`] of a field
+/// or an element of one; and with [`WorldGenConfig::compound_set`] sometimes
+/// updating the place with an operator rather than replacing it.
 pub fn gen_set<'db>(
     db: &'db dyn salsa::Database,
     rng: &mut SeededRng,
@@ -226,17 +398,289 @@ pub fn gen_set<'db>(
     ctx: &mut GenContext<'db>,
     indent: &str,
 ) -> Option<String> {
-    let mutable_vars = ctx.mutable_variables();
+    gen_set_with(db, rng, config, ctx, indent, false)
+}
+
+/// How often a body statement is a `set` with an operator or through a step,
+/// reached for on purpose where the config writes either, as an `if` that
+/// binds is: left to the table's `set`, an optional compound assignment came
+/// up once in three hundred worldfiles.
+const UPDATE_PROBABILITY: u32 = 15;
+
+/// A `set`, and where `insist`, one with an operator or with a step, where
+/// there is a place that takes either.
+fn gen_set_with<'db>(
+    db: &'db dyn salsa::Database,
+    rng: &mut SeededRng,
+    config: &WorldGenConfig,
+    ctx: &mut GenContext<'db>,
+    indent: &str,
+    insist: bool,
+) -> Option<String> {
+    let mutable_vars: Vec<(String, TypeHint<'db>)> = ctx
+        .mutable_variables()
+        .into_iter()
+        .map(|v| (v.name.C(), v.type_hint.C()))
+        .collect();
     if mutable_vars.is_empty() {
         return None;
     }
+    let mark = crate::gen_expr::early_return_mark(&ctx.return_type);
 
-    let var_idx = rng.random_range(0..mutable_vars.len());
-    let var_name = mutable_vars[var_idx].name.C();
-    let var_type = mutable_vars[var_idx].type_hint.C();
-    let value = gen_expr(db, rng, var_type, config, ctx);
+    // A compound assignment is decided on first, and then made of the places
+    // that take one: a number, or one step down from a binding to one. Picked
+    // the other way round, a place of a type with an operator came up seldom
+    // enough that the optional family, which wants a function returning an
+    // option too, was not written at all.
+    let updatable = |ty: &TypeHint<'db>| !compound_ops(ty, mark).is_empty();
+    // Not through a bare map index, which inserts where the key is missing,
+    // and then there is no value for the operator to update (F074).
+    let updatable_step = |(step, next): &(PlaceStepPlan<'db>, TypeHint<'db>)| {
+        updatable(next) && !matches!(step, PlaceStepPlan::Index { mark: Option::None, .. })
+    };
+    let compound: Vec<usize> = match config.compound_set {
+        true => (0..mutable_vars.len())
+            .filter(|&i| {
+                let ty = &mutable_vars[i].1;
+                updatable(ty)
+                    || (config.place_steps
+                        && step_options(db, ty, mark).iter().any(updatable_step))
+            })
+            .collect(),
+        false => Vec::new(),
+    };
 
-    Some(format!("{}set {} = {}", indent, var_name, value))
+    let (var_name, steps, target_type, op) = if !compound.is_empty() && rng.random_bool(if insist { 0.6 } else { 0.4 }) {
+        let (var_name, var_type) = mutable_vars[compound[rng.random_range(0..compound.len())]].C();
+        let stepping = !updatable(&var_type) || (config.place_steps && rng.random_bool(0.5));
+        let mut options: Vec<(PlaceStepPlan<'db>, TypeHint<'db>)> = match stepping {
+            true => step_options(db, &var_type, mark).into_iter().filter(updatable_step).collect(),
+            false => Vec::new(),
+        };
+        let (steps, target_type) = match options.is_empty() {
+            true => (Vec::new(), var_type),
+            false => {
+                let (step, next) = options.swap_remove(rng.random_range(0..options.len()));
+                (vec![step], next)
+            }
+        };
+        let families = compound_ops(&target_type, mark);
+        let ops = &families[rng.random_range(0..families.len())];
+        let op = ops[rng.random_range(0..ops.len())].C();
+        (var_name, steps, target_type, op)
+    } else {
+        let (var_name, var_type) = mutable_vars[rng.random_range(0..mutable_vars.len())].C();
+        let (steps, target_type) = match config.place_steps && (insist || rng.random_bool(0.5)) {
+            true => gen_place_steps(db, rng, var_type, mark),
+            false => (Vec::new(), var_type),
+        };
+        (var_name, steps, target_type, String::new())
+    };
+
+    let value = if !op.is_empty() {
+        // The value of a compound assignment is an operand, which is
+        // borrowed, and may even be the place itself.
+        crate::gen_expr::gen_overflow_operand(db, rng, target_type, config, ctx)
+    } else if steps.is_empty() {
+        gen_expr(db, rng, target_type, config, ctx)
+    } else {
+        // What the value moves is gone before the target is reached, so it
+        // may not move the binding the target is rooted at. Hidden, as a call
+        // hides what it hands a `mut`, while the value is written.
+        let at = ctx.variables.iter().rposition(|v| v.name == var_name).X();
+        let root = ctx.variables.remove(at);
+        let value = gen_expr(db, rng, target_type, config, ctx);
+        ctx.variables.insert(at, root);
+        value
+    };
+
+    // The keys are written after the value, which is the order they run in,
+    // and are literals or copies, so the value cannot have moved them.
+    let mut target = var_name;
+    for step in &steps {
+        match step {
+            PlaceStepPlan::Field(field) => target.push_str(&format!(".{}", field)),
+            PlaceStepPlan::Index { key_type, mark } => {
+                let key = match key_type {
+                    TypeHint::Index => format!(": index / {}", rng.random_range(0..3)),
+                    other => gen_key(db, rng, other.C(), config, ctx),
+                };
+                target.push_str(&format!("[{}]{}", key, mark.unwrap_or("")));
+            }
+        }
+    }
+
+    Some(format!("{}set {} {}= {}", indent, target, op, value))
+}
+
+/// One step of a `set` target, before its key is written.
+enum PlaceStepPlan<'db> {
+    /// `.0` or `.name`.
+    Field(String),
+    /// `[key]?`, `[key]!`, or a bare `[key]` on a map, which inserts.
+    Index { key_type: TypeHint<'db>, mark: Option<&'static str> },
+}
+
+/// A step or two down from a binding of `root_type`, and the type of what
+/// they reach.
+///
+/// A map is indexed with `mark` half the time, and otherwise bare, which
+/// inserts, and is the last step since there would be nothing beyond it to
+/// write through.
+fn gen_place_steps<'db>(
+    db: &'db dyn salsa::Database,
+    rng: &mut SeededRng,
+    root_type: TypeHint<'db>,
+    mark: Option<&'static str>,
+) -> (Vec<PlaceStepPlan<'db>>, TypeHint<'db>) {
+    let mut steps = Vec::new();
+    let mut at = root_type;
+    loop {
+        let mut options = step_options(db, &at, mark);
+        if options.is_empty() {
+            break;
+        }
+        let (mut step, next) = options.swap_remove(rng.random_range(0..options.len()));
+        if let PlaceStepPlan::Index { key_type, .. } = &step {
+            if matches!(at, TypeHint::Map(_)) && (mark.is_none() || rng.random_bool(0.5)) {
+                step = PlaceStepPlan::Index { key_type: key_type.C(), mark: Option::None };
+            }
+        }
+        let upserts = matches!(step, PlaceStepPlan::Index { mark: Option::None, .. });
+        steps.push(step);
+        at = next;
+        if upserts || !rng.random_bool(0.3) {
+            break;
+        }
+    }
+    (steps, at)
+}
+
+/// The steps a `set` target may take from a place of type `at`, and the type
+/// each reaches.
+///
+/// An index step needs `mark` to leave by where the index misses, except on
+/// a map, which may be indexed bare (see [`gen_place_steps`]) and so is
+/// offered without one. A tensor of more than one rank is not stepped into:
+/// an element of it is a view, and writing a view is F073.
+fn step_options<'db>(
+    db: &'db dyn salsa::Database,
+    at: &TypeHint<'db>,
+    mark: Option<&'static str>,
+) -> Vec<(PlaceStepPlan<'db>, TypeHint<'db>)> {
+    let index = |key_type: TypeHint<'db>, mark| PlaceStepPlan::Index { key_type, mark };
+    match at {
+        TypeHint::AnonTuple(t) => t.fields.iter().enumerate()
+            .map(|(i, field)| (PlaceStepPlan::Field(i.S()), field.C()))
+            .collect(),
+        TypeHint::AnonStruct(t) => t.fields.iter()
+            .map(|field| (PlaceStepPlan::Field(field.name.text(db).S()), (*field.type_hint).C()))
+            .collect(),
+        TypeHint::List(t) if mark.is_some() => {
+            vec![(index(TypeHint::Index, mark), (*t.element_type).C())]
+        }
+        TypeHint::Tensor(t) if mark.is_some() && t.rank == 1 => {
+            vec![(index(TypeHint::Index, mark), (*t.element_type).C())]
+        }
+        TypeHint::Map(t) => vec![(index((*t.key_type).C(), mark), (*t.value_type).C())],
+        _ => Vec::new(),
+    }
+}
+
+/// A key for an index step: a copy binding in scope now and then, otherwise
+/// a literal. Nothing the value of the `set` could have moved.
+fn gen_key<'db>(
+    db: &'db dyn salsa::Database,
+    rng: &mut SeededRng,
+    key_type: TypeHint<'db>,
+    config: &WorldGenConfig,
+    ctx: &GenContext<'db>,
+) -> String {
+    if !is_linear_type(&key_type) {
+        let copies = ctx.variables_of_type_for_borrow(db, key_type.C());
+        if !copies.is_empty() && rng.random_bool(0.5) {
+            return copies[rng.random_range(0..copies.len())].name.C();
+        }
+    }
+    crate::gen_expr::gen_literal(db, rng, key_type, config)
+}
+
+/// The operators a compound `set` of a place of this type may use, by
+/// family, written as they go before the `=`.
+///
+/// Those the binary forms take: bare on floats and `int`, wrapping and
+/// saturating on the fixed integers, and the checked or optional family on
+/// those too where `mark` says the function returns its kind. By family so
+/// that each is as likely as the others: the option-returning functions the
+/// optional family needs are rare enough without its being outnumbered.
+fn compound_ops(type_hint: &TypeHint<'_>, mark: Option<&'static str>) -> Vec<Vec<String>> {
+    let ops = |ops: &[&str]| ops.iter().map(|o| o.S()).collect::<Vec<_>>();
+    match type_hint {
+        TypeHint::F32 | TypeHint::F64 => vec![ops(&["+", "-", "*", "/"])],
+        TypeHint::Int => vec![ops(&["+", "-", "*"])],
+        t if crate::gen_expr::is_fixed_int(t) => {
+            let mut families = vec![ops(&["+%", "-%", "*%"]), ops(&["+|", "-|", "*|"])];
+            if let Some(mark) = mark {
+                families.push(["+", "-", "*", "/"].iter().map(|o| format!("{}{}", o, mark)).collect());
+            }
+            families
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Read an element of a collection in scope, binding it.
+///
+/// `l[i]?` and `m[k]!` off a binding rather than off a call, which is a place
+/// and a step from it. Cloned out with `@` where the element is linear, since
+/// moving it would leave a hole. Now and then the collection is under a
+/// hint, which leaves it the same place, with the step after the hint.
+/// `None` unless the enclosing function returns something an index can leave
+/// through, and there is a collection to read.
+fn gen_index_let<'db>(
+    db: &'db dyn salsa::Database,
+    rng: &mut SeededRng,
+    config: &WorldGenConfig,
+    ctx: &mut GenContext<'db>,
+    var_counter: &mut usize,
+    indent: &str,
+) -> Option<String> {
+    let mark = crate::gen_expr::early_return_mark(&ctx.return_type)?;
+    let candidates: Vec<(String, TypeHint<'db>, TypeHint<'db>, TypeHint<'db>)> = ctx
+        .variables
+        .iter()
+        .filter(|v| !ctx.is_consumed(&v.name))
+        .filter_map(|v| {
+            let (key, element) = match &v.type_hint {
+                TypeHint::List(t) => (TypeHint::Index, (*t.element_type).C()),
+                TypeHint::Tensor(t) if t.rank == 1 => (TypeHint::Index, (*t.element_type).C()),
+                TypeHint::Map(t) => ((*t.key_type).C(), (*t.value_type).C()),
+                _ => return Option::None,
+            };
+            Some((v.name.C(), v.type_hint.C(), key, element))
+        })
+        .collect();
+    if candidates.is_empty() {
+        return Option::None;
+    }
+
+    let (name, collection_type, key_type, element) =
+        candidates[rng.random_range(0..candidates.len())].C();
+    let collection = match rng.random_bool(0.3) {
+        true => format!("(: {} / {})", pretty_type_hint(db, collection_type), name),
+        false => name,
+    };
+    let key = match key_type {
+        TypeHint::Index => format!(": index / {}", rng.random_range(0..3)),
+        other => gen_key(db, rng, other, config, ctx),
+    };
+    let clone = if is_linear_type(&element) { "@" } else { "" };
+
+    let name = format!("v{}", *var_counter);
+    *var_counter += 1;
+    let written = pretty_type_hint(db, element.C());
+    ctx.variables.push(Variable { name: name.C(), type_hint: element, is_mutable: false });
+    Some(format!("{}let {}: {} = {}[{}]{}{}", indent, name, written, collection, key, mark, clone))
 }
 
 /// Generate a debuglog statement.
@@ -414,6 +858,72 @@ fn gen_const_let<'db>(
 
     ctx.consts.push(crate::context::ConstDef { name: name.C(), type_hint });
     format!("{}const {}: {} = {}", indent, name, written, value)
+}
+
+/// Call a function taking a `const` parameter, declaring a const for each
+/// that nothing in scope fits.
+///
+/// Driven by the functions rather than by a type wanted somewhere, since a
+/// const argument has to be a const binding of just the parameter's type,
+/// which is seldom already in scope. `None` when no such function can be
+/// called from here.
+fn gen_const_call_stmt<'db>(
+    db: &'db dyn salsa::Database,
+    rng: &mut SeededRng,
+    config: &WorldGenConfig,
+    ctx: &mut GenContext<'db>,
+    var_counter: &mut usize,
+    indent: &str,
+) -> Option<String> {
+    let candidates: Vec<FunctionSig<'db>> = ctx
+        .callable_functions()
+        .filter(|f| f.params.iter().any(|p| p.mode == crate::context::ParamMode::Const))
+        // A const fits a parameter where `types_match` says their types are
+        // one, which it does not know how to for every type, a table's
+        // among them: no const could be declared to fit one of those.
+        .filter(|f| {
+            f.params
+                .iter()
+                .filter(|p| p.mode == crate::context::ParamMode::Const)
+                .all(|p| crate::context::types_match(db, p.type_hint.C(), p.type_hint.C()))
+        })
+        .filter(|f| crate::gen_expr::can_bind_arguments(db, f, ctx))
+        .cloned()
+        .collect();
+    if candidates.is_empty() {
+        return Option::None;
+    }
+    let func = candidates[rng.random_range(0..candidates.len())].C();
+
+    let mut lines = Vec::new();
+    for param in func.params.iter().filter(|p| p.mode == crate::context::ParamMode::Const) {
+        let fits = ctx
+            .consts
+            .iter()
+            .any(|c| crate::context::types_match(db, c.type_hint.C(), param.type_hint.C()));
+        if fits && rng.random_bool(0.5) {
+            continue;
+        }
+        let name = format!("C{}", *var_counter);
+        *var_counter += 1;
+        let written = pretty_type_hint(db, param.type_hint.C());
+        let value = crate::gen_const::gen_const_value(db, rng, param.type_hint.C(), config);
+        lines.push(format!("{}const {}: {} = {}", indent, name, written, value));
+        ctx.consts.push(crate::context::ConstDef { name, type_hint: param.type_hint.C() });
+    }
+
+    let call = crate::gen_expr::gen_function_call(db, rng, &func, config, ctx);
+    match func.return_type.C() {
+        Some(returns) => {
+            let name = format!("v{}", *var_counter);
+            *var_counter += 1;
+            let written = pretty_type_hint(db, returns.C());
+            ctx.variables.push(Variable { name: name.C(), type_hint: returns, is_mutable: false });
+            lines.push(format!("{}let {}: {} = {}", indent, name, written, call));
+        }
+        Option::None => lines.push(format!("{}call {}", indent, call)),
+    }
+    Some(lines.join("\n"))
 }
 
 /// Read a field or an element out of a value a call just made.
@@ -915,6 +1425,28 @@ pub fn gen_body_statement<'db>(
 
     if config.check_probability(rng, config.projection_probability) {
         if let Some(stmt) = gen_call_projection_let(db, rng, config, ctx, var_counter, indent) {
+            return stmt;
+        }
+    }
+
+    if (config.compound_set || config.place_steps)
+        && config.check_probability(rng, UPDATE_PROBABILITY)
+    {
+        if let Some(stmt) = gen_set_with(db, rng, config, ctx, indent, true) {
+            return stmt;
+        }
+    }
+
+    if config.const_param_probability > 0
+        && config.check_probability(rng, config.function_call_probability)
+    {
+        if let Some(stmt) = gen_const_call_stmt(db, rng, config, ctx, var_counter, indent) {
+            return stmt;
+        }
+    }
+
+    if config.place_steps && config.check_probability(rng, config.projection_probability) {
+        if let Some(stmt) = gen_index_let(db, rng, config, ctx, var_counter, indent) {
             return stmt;
         }
     }

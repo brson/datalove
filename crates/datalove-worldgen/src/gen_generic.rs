@@ -124,6 +124,34 @@ pub enum Shape {
     /// with `.<` alone the other five were left to the handful of places that
     /// write a condition, thin enough to reach zero between runs.
     Compare(Comparison),
+    /// `fun f<T>(a: T, b: T): T where { T is fixedint, }` -- wrapping or
+    /// saturating arithmetic, which cannot fail and is written without
+    /// knowing the type's width or signedness.
+    WrapSat(WrapSatForm),
+}
+
+/// What a [`Shape::WrapSat`] body does with its operands.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WrapSatForm {
+    /// `ret a +% b`, with one of the six operators.
+    Binary(&'static str),
+    /// `ret -% a` or `ret -| a`, which an unsigned `T` takes too.
+    Negate(&'static str),
+    /// `var r: T = a`, `set r +%= b`, `ret r`.
+    Compound(&'static str),
+}
+
+impl WrapSatForm {
+    /// One of the forms, the compound ones only where `compound` allows.
+    pub fn pick(rng: &mut SeededRng, compound: bool) -> WrapSatForm {
+        let ops = ["+%", "-%", "*%", "+|", "-|", "*|"];
+        let op = ops[rng.random_range(0..ops.len())];
+        match rng.random_range(0..if compound { 3 } else { 2 }) {
+            0 => WrapSatForm::Binary(op),
+            1 => WrapSatForm::Negate(["%", "|"][rng.random_range(0..2)]),
+            _ => WrapSatForm::Compound(op),
+        }
+    }
 }
 
 /// The six ways two values of an ordered type are compared.
@@ -171,7 +199,7 @@ impl Shape {
         match self {
             Shape::Setify => &[("T", Bound::Ord)],
             Shape::Mapify => &[("K", Bound::Ord), ("V", Bound::None)],
-            Shape::AddChecked | Shape::Compare(_) => &[("T", Bound::FixedInt)],
+            Shape::AddChecked | Shape::Compare(_) | Shape::WrapSat(_) => &[("T", Bound::FixedInt)],
             Shape::Multiply => &[("T", Bound::Float)],
             _ => &[("T", Bound::None)],
         }
@@ -225,6 +253,12 @@ pub fn gen_generic_function(name: &str, shape: Shape) -> String {
         Shape::Compare(how) => format!(
             "fun {name}<{names}>(a: T, b: T): bool{clause}\n  ret a {} b\nend fun",
             how.written()),
+        Shape::WrapSat(WrapSatForm::Binary(op)) => format!(
+            "fun {name}<{names}>(a: T, b: T): T{clause}\n  ret a {op} b\nend fun"),
+        Shape::WrapSat(WrapSatForm::Negate(mark)) => format!(
+            "fun {name}<{names}>(a: T): T{clause}\n  ret -{mark}a\nend fun"),
+        Shape::WrapSat(WrapSatForm::Compound(op)) => format!(
+            "fun {name}<{names}>(a: T, b: T): T{clause}\n  var r: T = a\n  set r {op}= b\n  ret r\nend fun"),
     }
 }
 
@@ -328,6 +362,15 @@ pub fn gen_generic_call<'db>(
             (format!("{}({}, {})", sig.name, a, b), Some(opt))
         }
         Shape::Multiply => {
+            let a = bind(rng, ctx, &mut prelude, t.C());
+            let b = bind(rng, ctx, &mut prelude, t.C());
+            (format!("{}({}, {})", sig.name, a, b), Some(t))
+        }
+        Shape::WrapSat(WrapSatForm::Negate(_)) => {
+            let a = bind(rng, ctx, &mut prelude, t.C());
+            (format!("{}({})", sig.name, a), Some(t))
+        }
+        Shape::WrapSat(WrapSatForm::Binary(_) | WrapSatForm::Compound(_)) => {
             let a = bind(rng, ctx, &mut prelude, t.C());
             let b = bind(rng, ctx, &mut prelude, t.C());
             (format!("{}({}, {})", sig.name, a, b), Some(t))

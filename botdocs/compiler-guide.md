@@ -2261,9 +2261,12 @@ Generated worldfiles are parsed with the real parser and walked -- counting with
 regular expressions over the text was tried first and was wrong in both
 directions. Anything never reached must be named in `NOT_YET_GENERATED` with a
 reason, and anything named there that *is* reached fails too, so the list
-cannot rot either way. `ALL_SHAPES` is a hand-written list for forms that are
-one variant with a field present or absent (`loop` and `loop while`, `if` with
-and without `else`), and can go stale.
+cannot rot either way. `ALL_SHAPES` is a hand-written list for forms that
+live in a variant's fields rather than in which variant it is (`loop` and
+`loop while`, `if` with and without `else`, a `set`'s operator family and
+target steps, a `let`'s destructuring pattern, a generic's bound, `inline`
+and `const` parameters), and can go stale. It went stale once already: until
+it counted them, nothing said that no compound `set` was ever generated.
 
 What it does not tell you:
 

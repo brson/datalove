@@ -28,17 +28,35 @@ pub enum ParamMode {
     Mut,
     /// `out x: T`. The callee must write it before it returns.
     Out,
+    /// `const x: T`. The caller names a const binding, which the callee is
+    /// specialized for, and in the body it is a const itself.
+    Const,
 }
 
 impl ParamMode {
-    /// How the mode is written, in a signature or before an argument.
+    /// How the mode is written in a signature.
     pub fn marker(&self) -> &'static str {
         match self {
-            ParamMode::In => "",
+            ParamMode::Const => "const ",
+            other => other.argument_marker(),
+        }
+    }
+
+    /// How the mode is written before an argument: as in the signature,
+    /// except a const argument, which is a const's bare name.
+    pub fn argument_marker(&self) -> &'static str {
+        match self {
+            ParamMode::In | ParamMode::Const => "",
             ParamMode::Ref => "ref ",
             ParamMode::Mut => "mut ",
             ParamMode::Out => "out ",
         }
+    }
+
+    /// Whether an argument for it is a binding the caller already has,
+    /// rather than an expression or a const.
+    pub fn wants_a_binding(&self) -> bool {
+        matches!(self, ParamMode::Ref | ParamMode::Mut | ParamMode::Out)
     }
 
     /// Whether the caller has to hand over a `var` rather than a value.

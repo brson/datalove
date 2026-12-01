@@ -45,7 +45,7 @@ pub fn is_integer_type(type_hint: &TypeHint<'_>) -> bool {
 }
 
 /// Whether a type is one of the ten fixed-width integers.
-fn is_fixed_int(type_hint: &TypeHint<'_>) -> bool {
+pub(crate) fn is_fixed_int(type_hint: &TypeHint<'_>) -> bool {
     matches!(
         type_hint,
         TypeHint::U8 | TypeHint::I8 | TypeHint::U16 | TypeHint::I16
@@ -542,7 +542,7 @@ fn gen_wrap_sat_arith_expr<'db>(
 ///
 /// A variable where there is one of the right type, since a fixed integer is
 /// copied rather than moved and using one costs nothing.
-fn gen_overflow_operand<'db>(
+pub(crate) fn gen_overflow_operand<'db>(
     db: &'db dyn salsa::Database,
     rng: &mut SeededRng,
     type_hint: TypeHint<'db>,
@@ -704,9 +704,36 @@ pub fn can_call<'db>(
     func: &FunctionSig<'db>,
     ctx: &GenContext<'db>,
 ) -> bool {
+    func.params
+        .iter()
+        .filter(|p| p.mode == ParamMode::Const)
+        .all(|p| !const_candidates(db, p, ctx).is_empty())
+        && can_bind_arguments(db, func, ctx)
+}
+
+/// The consts in scope a `const` parameter would take, by name.
+fn const_candidates<'db>(
+    db: &'db dyn salsa::Database,
+    param: &Param<'db>,
+    ctx: &GenContext<'db>,
+) -> Vec<String> {
+    ctx.consts
+        .iter()
+        .filter(|c| types_match(db, c.type_hint.C(), param.type_hint.C()))
+        .map(|c| c.name.C())
+        .collect()
+}
+
+/// Whether the `ref`, `mut` and `out` parameters of this call can each be
+/// given a binding of its own, the `const` ones aside.
+pub fn can_bind_arguments<'db>(
+    db: &'db dyn salsa::Database,
+    func: &FunctionSig<'db>,
+    ctx: &GenContext<'db>,
+) -> bool {
     let mut spoken_for: Vec<String> = Vec::new();
     for param in &func.params {
-        if param.mode == ParamMode::In {
+        if !param.mode.wants_a_binding() {
             continue;
         }
         let candidate = argument_candidates(db, param, ctx)
@@ -731,7 +758,7 @@ fn completable<'db>(
     let Some((param, rest)) = params.split_first() else {
         return true;
     };
-    if param.mode == ParamMode::In {
+    if !param.mode.wants_a_binding() {
         return completable(db, rest, ctx, taken);
     }
     for name in argument_candidates(db, param, ctx) {
@@ -825,6 +852,11 @@ pub fn gen_function_call<'db>(
     let mut spoken_for: Vec<(usize, String)> = Vec::new();
     let mut written: Vec<(usize, String)> = Vec::new();
     for (i, param) in func.params.iter().enumerate() {
+        if param.mode == ParamMode::Const {
+            let consts = const_candidates(db, param, ctx);
+            written.push((i, consts[rng.random_range(0..consts.len())].C()));
+            continue;
+        }
         if param.mode == ParamMode::In {
             continue;
         }
@@ -859,7 +891,7 @@ pub fn gen_function_call<'db>(
         .iter()
         .enumerate()
         .map(|(i, param)| match written.iter().find(|(j, _)| *j == i) {
-            Some((_, place)) => format!("{}{}", param.mode.marker(), place),
+            Some((_, place)) => format!("{}{}", param.mode.argument_marker(), place),
             // Most often fuel it will recurse on, which an expression of
             // its type seldom is.
             Option::None if func.recurses() && i + 1 == func.params.len() && rng.random_bool(0.7) => {

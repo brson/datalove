@@ -8,7 +8,7 @@ use datalove_datalit::ast::TypeHint;
 use crate::context::{GenContext, ModuleInfo, TypeAlias, FunctionSig, Param, ParamMode};
 use crate::gen_type::{gen_type_alias, format_type_alias};
 use crate::gen_function::{gen_function_signature, gen_function};
-use crate::gen_generic::{GenericSig, Shape, gen_generic_function};
+use crate::gen_generic::{GenericSig, Shape, WrapSatForm, gen_generic_function};
 
 /// Generate a module name.
 fn gen_module_name(rng: &mut SeededRng, index: usize) -> String {
@@ -101,13 +101,19 @@ pub fn gen_module_generic_sigs(
     module_index: usize,
 ) -> Vec<GenericSig> {
     let count = rng.random_range(config.generics_per_module.0..=config.generics_per_module.1);
+    // The wrapping and saturating shapes take one slot between them, where
+    // they are on, so as not to crowd out the rest.
+    let slots = Shape::all().len() + usize::from(config.wrap_sat_arithmetic);
     (0..count)
         .map(|i| GenericSig {
             // Named by module as well as by index. A module may import one of
             // these and define its own, and two of the same name is an error
             // rather than a shadowing.
             name: format!("gen{}_{}", module_index, i),
-            shape: Shape::all()[rng.random_range(0..Shape::all().len())],
+            shape: match rng.random_range(0..slots) {
+                at if at < Shape::all().len() => Shape::all()[at],
+                _ => Shape::WrapSat(WrapSatForm::pick(rng, config.compound_set)),
+            },
         })
         .collect()
 }

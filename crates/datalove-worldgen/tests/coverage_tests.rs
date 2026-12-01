@@ -128,6 +128,8 @@ const ALL_SHAPES: &[&str] = &[
     "var without a value",
     "var destructuring a tuple",
     "var destructuring a struct",
+    "var destructuring a term",
+    "var destructuring an atom",
     "set with a bare operator",
     "set with a checked operator",
     "set with an optional operator",
@@ -203,27 +205,11 @@ const NOT_YET_GENERATED: &[(&str, &str, &str)] = &[
     // `TypeParams` tells the two apart, so an alias count is alias references.
     ("type", "ParseError", "a parse error means the generator wrote something wrong"),
 
-    ("shape", "inline fun", "no function is written `inline`"),
-    ("shape", "comptime param", "no parameter is written `comptime`"),
-    ("shape", "let without a type", "every `let` is written with its type"),
-    ("shape", "let destructuring a tuple", "every `let` binds one name"),
-    ("shape", "let destructuring a struct", "every `let` binds one name"),
-    ("shape", "let destructuring an atom", "every `let` binds one name"),
-    ("shape", "let destructuring a term", "every `let` binds one name"),
-    ("shape", "var without a value", "every `var` is written with a value"),
-    ("shape", "var destructuring a tuple", "every `var` binds one name"),
-    ("shape", "var destructuring a struct", "every `var` binds one name"),
-    ("shape", "set with a bare operator", "`gen_set` writes only `=`"),
-    ("shape", "set with a checked operator", "`gen_set` writes only `=`"),
-    ("shape", "set with an optional operator", "`gen_set` writes only `=`"),
-    ("shape", "set with a wrapping operator", "`gen_set` writes only `=`"),
-    ("shape", "set with a saturating operator", "`gen_set` writes only `=`"),
-    ("shape", "set of a field", "`gen_set` writes only to a bare name"),
-    ("shape", "set of an index", "`gen_set` writes only to a bare name"),
-    ("shape", "set of a hinted place", "`gen_set` writes only to a bare name"),
     ("shape", "require of a rider", "natives need a rider to resolve against"),
-    ("shape", "intrinsic call with a mode", "intrinsics are called with `in` arguments only"),
-    ("shape", "place index with ?", "an index off a binding is written with `!` only"),
+
+    // Not gaps: neither can be written.
+    ("shape", "set of a hinted place", "the parser takes only a name as the root of a `set` target, though the spec's section 7.1 says a hinted place is a place wherever one is asked for"),
+    ("shape", "intrinsic call with a mode", "an intrinsic takes every argument by value, and a marker on one is an error (spec section 8.5)"),
 ];
 
 /// What was seen, by category and kind.
@@ -424,7 +410,9 @@ fn binding_shape(keyword: &str, binding: &Binding<'_>) -> Option<&'static str> {
         ("let", Binding::Term { .. }) => Some("let destructuring a term"),
         ("var", Binding::Tuple(_)) => Some("var destructuring a tuple"),
         ("var", Binding::Struct(_)) => Some("var destructuring a struct"),
-        (keyword, _) => panic!("no shape for this binding under `{keyword}`"),
+        ("var", Binding::Atom(_)) => Some("var destructuring an atom"),
+        ("var", Binding::Term { .. }) => Some("var destructuring a term"),
+        (keyword, _) => panic!("no binding keyword `{keyword}`"),
     }
 }
 

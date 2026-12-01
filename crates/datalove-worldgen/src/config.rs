@@ -96,6 +96,40 @@ pub struct WorldGenConfig {
     /// to a body whatever it returns. Off draws nothing.
     pub wrap_sat_arithmetic: bool,
 
+    /// Whether a `set` may update its place with an operator, `set x += v`,
+    /// in every family the place's type takes: bare on floats and `int`,
+    /// wrapping and saturating on fixed integers, and checked and optional
+    /// where the enclosing function returns a result or an option. Off draws
+    /// nothing.
+    pub compound_set: bool,
+
+    /// Whether a `set` may write through a field or an index of a binding,
+    /// `set v.0 = x`, `set l[i]? = x`, `set m[k] = x`, and a `let` may read
+    /// an element of a collection in scope, `let x: T = l[i]?`. Off draws
+    /// nothing.
+    pub place_steps: bool,
+
+    /// The chance a `let` or a `var` takes its value apart: a tuple, a
+    /// struct, a term or, for a `let`, an atom. Zero draws nothing.
+    pub destructure_probability: u32,
+
+    /// The chance a `let` is written without its type, which is then
+    /// inferred from a call or a hinted value. Zero draws nothing.
+    pub untyped_let_probability: u32,
+
+    /// The chance a `var` is declared without a value and given one by a
+    /// `set` after, sometimes in both branches of an `if`. Zero draws
+    /// nothing.
+    pub uninit_var_probability: u32,
+
+    /// The chance a function that does not recurse is `inline`.
+    /// Zero draws nothing.
+    pub inline_probability: u32,
+
+    /// The chance a parameter of a function is a `const` one,
+    /// whose argument has to name a const binding. Zero draws nothing.
+    pub const_param_probability: u32,
+
     /// The chance a module's function whose parameters are all `in` recurses.
     ///
     /// It does so by a last parameter, `fuel: int`: the body returns early
@@ -204,6 +238,13 @@ impl WorldGenConfig {
             qualified_calls: true,
             compute_from_variables: true,
             wrap_sat_arithmetic: true,
+            compound_set: true,
+            place_steps: true,
+            destructure_probability: 10,
+            untyped_let_probability: 10,
+            uninit_var_probability: 15,
+            inline_probability: 15,
+            const_param_probability: 10,
             recursion_probability: 30,
             binding_access_probability: 25,
             hex_probability: 15,
@@ -256,6 +297,13 @@ impl Default for WorldGenConfig {
             qualified_calls: false,
             compute_from_variables: false,
             wrap_sat_arithmetic: false,
+            compound_set: false,
+            place_steps: false,
+            destructure_probability: 0,
+            untyped_let_probability: 0,
+            uninit_var_probability: 0,
+            inline_probability: 0,
+            const_param_probability: 0,
             recursion_probability: 0,
             hex_probability: 0,
             std_modules: (0, 0),
