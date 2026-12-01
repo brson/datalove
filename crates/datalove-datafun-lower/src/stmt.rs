@@ -938,6 +938,12 @@ fn lower_set_field_path<'db>(
             ctx.emit_set_field(SlotDest::Local(slot), field_path, value);
             Ok(())
         }
+        // An earlier unit's `var`, set in a block of a script unit, which the
+        // script's own lowering of a top-level `set` handles alike.
+        Some(Operand::ExternalSlot { unit, slot }) => {
+            ctx.emit_set_field(SlotDest::External { unit, slot }, field_path, value);
+            Ok(())
+        }
         Some(Operand::Param(param)) => {
             let mode = ctx.param_mode(param);
             if mode == Some(ParamMode::Mut) || mode == Some(ParamMode::Out) {

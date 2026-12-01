@@ -1,0 +1,81 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = const 1i32
+                        v1 = const 250u8
+                        v2 = pack tuple/2 {v0, v1}
+                        v3 = const true
+                        v4 = pack tuple/2 {v2, v3}
+                        store.copy s0, v4
+                        v5 = const "a"
+                        v6 = const 1i32
+                        v7 = pack struct {v5, v6}
+                        store.move.tracked s1, v7
+                        unit_end_drop.tracked s1
+                        unit_end
+                """,
+            ),
+            output: "(fragment executed)",
+        ),
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = const true
+                        branch v0, block1, block2
+                    block1:
+                        v1 = const 10u8
+                        v2 = getfieldref unit1.s0.0
+                        v3 = getfieldref *v2.1
+                        add.sat.assign *v3, v1
+                        v4 = const 7i32
+                        setfield.tracked unit1.s0.0.0, v4
+                        v5 = const false
+                        setfield.tracked unit1.s0.1, v5
+                        goto block3
+                    block2:
+                        goto block3
+                    block3:
+                        goto block4
+                    block4:
+                        v6 = const "b"
+                        drop.field unit1.s1.0
+                        setfield.tracked unit1.s1.0, v6
+                        v7 = getfieldref unit1.s0.0
+                        v8 = getfield *v7.0
+                        setfield.tracked unit1.s1.1, v8
+                        goto block5
+                    block5:
+                        debuglog unit1.s0
+                        debuglog unit1.s1
+                        unit_end
+                """,
+            ),
+            output: "(fragment executed)",
+            debug_output: Some("((7, 255), false)\n{name = \"b\", n = 7}\n"),
+        ),
+    ],
+)

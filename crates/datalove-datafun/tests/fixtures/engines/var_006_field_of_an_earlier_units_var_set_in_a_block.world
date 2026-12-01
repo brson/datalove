@@ -1,0 +1,29 @@
+----------
+scriptunit-fragment
+----------
+
+// A field of an earlier unit's `var` set inside a block. The script's own
+// lowering of a top-level `set` writes through the earlier unit's slot, but
+// a `set` in a block goes through the general statement lowering, which knew
+// only a local slot and a parameter and panicked on the earlier unit's.
+// Found by worldgen's place steps, seeds 2000196 and 2000733.
+
+var v0: ((i32, u8), bool) = ((: i32 / 1, : u8 / 250), true)
+var r: { name: string, n: i32 } = { name = "a", n = : i32 / 1 }
+
+----------
+scriptunit-fragment
+----------
+
+if true
+  set v0.0.1 +|= : u8 / 10
+  set v0.0.0 = : i32 / 7
+  set v0.1 = false
+end if
+loop
+  set r.name = "b"
+  set r.n = v0.0.0
+  break
+end loop
+debuglog v0
+debuglog r
