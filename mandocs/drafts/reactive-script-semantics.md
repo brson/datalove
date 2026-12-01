@@ -30,18 +30,24 @@ to rerun that always produces the same result as a fresh run of all cells.
 **Part 1. Background**
 
 - [What is a reactive notebook?](#what-is-a-reactive-notebook)
+- [Access types and terminology](#access-types-and-terminology)
 
 **Part 2. Experiments**
 
-todo
+- [Experiments](#experiments)
+- [Forward reruns](#forward-reruns)
+- [Backward reruns](#backward-reruns)
+- [Chained backwards rerun](#chained-backwards-rerun)
+- [Edits that change what a unit accesses](#edits-that-change-what-a-unit-accesses)
 
 **Part 3. Results and Discussion**
 
 - [Rerun rules for mutated and moved bindings](#rerun-rules-for-mutated-and-moved-bindings)
 - [Functions and modules are bindings too](#functions-and-modules-are-bindings-too)
+- [The budget script, diagrammed in terms of the rules](#the-budget-script-diagrammed-in-terms-of-the-rules)
+- [A live example of the Datalove scripting engine](#a-live-example-of-the-datalove-scripting-engine)
 - [Validating this design with a literate test suite](#validating-this-design-with-a-literate-test-suite)
 - [Comparing to the literature](#comparing-to-the-literature)
-- [A live example of the Datalove scripting engine](#a-live-example-of-the-datalove-scripting-engine)
 - [Conclusions](#conclusions)
 
 
