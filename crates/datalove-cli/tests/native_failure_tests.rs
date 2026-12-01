@@ -113,7 +113,11 @@ fn check(what: &str, failing: &Failing, args: &[&str], env: &[(&str, &str)]) {
 fn each(run: impl Fn(&str, &Failing)) {
     let dir = rmx::tempfile::tempdir().expect("a temporary directory");
     run("refuse", &refuses());
-    run("reserve", &reserves(dir.path()));
+    // Past a 32-bit index's count, which a 64-bit one counts, so the reserve
+    // does not fail there.
+    if !datalove_exampletest::index_is_64() {
+        run("reserve", &reserves(dir.path()));
+    }
     run("out of memory", &runs_out(dir.path()));
 }
 

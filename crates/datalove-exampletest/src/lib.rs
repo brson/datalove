@@ -41,6 +41,14 @@ pub fn matches_filters(test_name: &str, filters: &[String]) -> bool {
     filters.iter().any(|filter| test_name.contains(filter.as_str()))
 }
 
+/// Whether this is the build with 64-bit collection indexes, `index-64`.
+///
+/// For a test in a crate without the feature, which this one has, and which
+/// `cargo test --all --features index-64` turns on.
+pub fn index_is_64() -> bool {
+    cfg!(feature = "index-64")
+}
+
 /// The engines [`engine_enabled`] knows, as `engine_tests` names them.
 pub const ENGINES: &[&str] = &["bytecode", "plain", "jit", "chaos", "osr", "aot", "c", "noconst", "nospec", "spec", "specchaos"];
 
