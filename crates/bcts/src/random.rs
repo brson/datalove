@@ -314,6 +314,18 @@ mod tests {
         assert_eq!(draws(&mut SeededRng::derive(42, "a")), draws(&mut SeededRng::derive(42, "a")));
     }
 
+    /// Past the end of its bytes a generator still varies, so one that draws
+    /// until it gets something new, a name not yet used, ends. Drawing zeros
+    /// there instead once hung worldgen's fuzz target.
+    #[test]
+    fn bytes_run_out_into_varied_draws() {
+        let mut rng = SeededRng::from_bytes(&[0; 3]);
+        let past_the_end: Vec<u64> = (0..8).map(|_| rng.random()).collect();
+        let distinct: std::collections::BTreeSet<u64> = past_the_end.iter().copied().collect();
+        assert_eq!(distinct.len(), past_the_end.len());
+        assert_eq!(draws(&mut SeededRng::from_bytes(&[1, 2, 3])), draws(&mut SeededRng::from_bytes(&[1, 2, 3])));
+    }
+
     #[test]
     fn derived_streams_are_independent() {
         let base = draws(&mut SeededRng::new(42));

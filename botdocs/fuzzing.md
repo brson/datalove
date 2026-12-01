@@ -144,8 +144,9 @@ world in a process of its own. If the world fails, the test shrinks it
 with the shrinker it uses for failing seeds: sections, then blocks, then
 lines are dropped while it still fails the same way. The shrunk world is
 written under `target/tmp/worldgen-engines/`. Make it an `engine_tests`
-fixture with a comment saying what it shows, and fix the bug. Then save
-the input under `regressions/` too.
+fixture with a comment saying what it shows, and fix the bug. The fixture
+is what keeps the bug fixed; see [Regressions](#regressions) for why the
+input is not saved.
 
 Two things make a shrink faster and smaller. First, set
 `DATALOVE_TEST_ENGINES` to the engine that failed, which each candidate's
@@ -195,10 +196,21 @@ shrank in 31 seconds to two units and a move.
 
 ## Regressions
 
-Once the bug behind a crash is fixed, save the crash input as
-`crates/datalove-fuzz/regressions/<target>/<name>`. `just test` replays
-every saved input through its target, plus an empty input for each target.
-Name the file after the bug.
+`just test` replays every input saved as
+`crates/datalove-fuzz/regressions/<target>/<name>` through its target, plus
+an empty input for each target.
+
+Save an input there only for `parse` and `compile`, whose input is source
+text. For `worldgen`, `engines` and `reactive` the input is the generator's
+choices, and it makes the program it made only as long as the generator
+draws as it did. Once the generator changes, the same bytes make another
+program, which passes, and the regression goes on passing without testing
+anything. Keep such a crash as source instead: an `engine_tests` fixture
+for `engines`, a session under `datalove-tests/tests/generative_reactive/`
+for `reactive`, and a test in the generator or `bcts` for a bug in the
+generator itself. The first four regressions were bytes, and were dropped
+for this reason when worldgen's configuration was rewritten (December
+2026); each of the bugs is kept as below.
 
 ## What it found
 
@@ -207,8 +219,8 @@ The first runs, on 4 cores:
 - `parse`: 150k executions in 120 seconds, 7.4k coverage counters, no crash.
 - `compile`: 129k executions in 180 seconds, coverage from 28.0k to 29.4k
   counters, no crash.
-- `worldgen`: the hang described above, in `from_bytes` itself. It is saved
-  as `regressions/worldgen/variant-name-retry-hang`.
+- `worldgen`: the hang described above, in `from_bytes` itself. It is kept
+  as `bcts`'s `bytes_run_out_into_varied_draws`.
 
 After the fix, `worldgen` ran 6.5k executions in 600 seconds, starting from
 an empty corpus. It found no crash. Coverage rose from 32.0k to 45.9k
@@ -274,7 +286,7 @@ With `-jobs`, libFuzzer writes
 `fuzz-<n>.log` in the current directory.
 
 The first long run, `engines` in fork mode with 3 workers, found a real
-bug in 18 minutes: `regressions/engines/copied-value-twice-into-compiled-code`.
+bug in 18 minutes, kept as the fixture below.
 
 - **The bug.** A copied value passed twice, as `pair(a, b)` with `a` and
   `b` both copies of one `bool`, is read from its one place in the frame
