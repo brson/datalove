@@ -57,7 +57,7 @@ end fun
 
 // A bounded generic handing its parameter to another one: the bound travels
 // with it, because whatever the outer call picked is what the inner gets.
-fun blend<T>(a: T, b: T, t: T): T where { T is float, }
+fun blend<T>(a: T, b: T, t: T): ?T where { T is float, }
   // Cloned because handing a value to a function moves it, and these are
   // wanted twice. Reading one as the operand of an operator does not move it,
   // which is why `lerp` below needs no clone.
@@ -108,7 +108,9 @@ let a_neg_inf: f32 = neg_infinity()
 let a_floor: f64 = min_value()
 let infinities = (is_nan(a_nan), is_nan(an_inf), an_inf .> : f64 / 0.0,
                   a_neg_inf .< : f32 / 0.0, a_floor .< : f64 / 0.0)
+// Bounds the wrong way round, or a nan for one, make no range to clamp to.
+let no_range = (clamp(: f64 / 1.0, : f64 / 2.0, : f64 / 1.0), clamp(: f64 / 1.0, a_nan, : f64 / 2.0))
 
 let output = (wide, narrow, rounding, signs, picking, derived, nans,
               forwarded, repeated, wide_consts, narrow_consts, limits,
-              smallest, infinities)
+              smallest, infinities, no_range)

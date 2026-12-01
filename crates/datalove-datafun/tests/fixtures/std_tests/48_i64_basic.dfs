@@ -7,7 +7,7 @@ import i64.signum
 import i64.is_positive
 import i64.is_negative
 import i64.abs
-import i64.abs_checked
+import i64.abs_wrapping
 import i64.abs_saturating
 import i64.bitnot
 import i64.bitand
@@ -66,9 +66,9 @@ let zero_neg = is_negative(0)
 let abs_pos = abs(42)
 let abs_neg = abs(: i64 / -42)
 let abs_min = abs(min_value())
-let abs_chk_pos = abs_checked(42)
-let abs_chk_neg = abs_checked(: i64 / -42)
-let abs_chk_min = abs_checked(min_value())
+let abs_wrap_pos = abs_wrapping(42)
+let abs_wrap_neg = abs_wrapping(: i64 / -42)
+let abs_wrap_min = abs_wrapping(min_value())
 let abs_sat_min = abs_saturating(min_value())
 
 // Bitwise.
@@ -149,7 +149,7 @@ let output = (
   sig_pos, sig_neg, sig_zero,
   pos_check, neg_check, zero_pos, zero_neg,
   abs_pos, abs_neg, abs_min,
-  abs_chk_pos, abs_chk_neg, abs_chk_min, abs_sat_min,
+  abs_wrap_pos, abs_wrap_neg, abs_wrap_min, abs_sat_min,
   not_val, and_val, or_val, xor_val,
   ones, zeros, lz, tz, lo, to,
   cast_pos, cast_neg,

@@ -111,10 +111,13 @@ fun max<T>(self: T, other: T): T where { T is float, }
   end if
 end fun
 
-// Self held between two bounds.
-fun clamp<T>(self: T, low: T, high: T): T where { T is float, }
-  inline
-  ret min(max(self, low), high)
+// Self held between two bounds, or none if low is above high or either is a
+// nan, which makes no range.
+fun clamp<T>(self: T, low: T, high: T): ?T where { T is float, }
+  if low <= high
+    ret some min(max(self, low), high)
+  end if
+  ret none
 end fun
 
 // The point a fraction of the way from a to b.

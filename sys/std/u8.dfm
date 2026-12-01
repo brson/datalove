@@ -539,14 +539,19 @@ fun max(self: u8, other: u8): u8
   end if
 end fun
 
-fun clamp(self: u8, min_val: u8, max_val: u8): u8
+// Self brought inside the range from min_val to max_val, or none if min_val
+// is above max_val, which makes no range.
+fun clamp(self: u8, min_val: u8, max_val: u8): ?u8
+  if min_val .> max_val
+    ret none
+  end if
   if self .< min_val
-    ret min_val
+    ret some min_val
   else
     if self .> max_val
-      ret max_val
+      ret some max_val
     else
-      ret self
+      ret some self
     end if
   end if
 end fun

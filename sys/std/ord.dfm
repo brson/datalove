@@ -87,21 +87,28 @@ fun max<T>(self: T, other: T): T where { T is ord, }
   end if
 end fun
 
-// Self brought inside the range, which is low below and high above.
-fun clamp<T>(self: T, low: T, high: T): T where { T is ord, }
+// Self brought inside the range, which is low below and high above, or none
+// if low sorts after high, which makes no range.
+fun clamp<T>(self: T, low: T, high: T): ?T where { T is ord, }
+  if greater(ref low, ref high)
+    let unwanted_self = self
+    let unwanted_low = low
+    let unwanted_high = high
+    ret none
+  end if
   if less(ref self, ref low)
     let unwanted_self = self
     let unwanted_high = high
-    ret low
+    ret some low
   else
     if greater(ref self, ref high)
       let unwanted_self = self
       let unwanted_low = low
-      ret high
+      ret some high
     else
       let unwanted_low = low
       let unwanted_high = high
-      ret self
+      ret some self
     end if
   end if
 end fun

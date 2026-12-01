@@ -19,8 +19,10 @@
 
 require rider std
 require module sys/std/list
+require module sys/std/option
 
 import list.push
+import option.is_some
 import std.tensor_len
 import std.tensor_rank
 
@@ -63,12 +65,18 @@ fun last<T>(ref self: [|T, 1|]): ?T
   ret get(ref self, tensor_len(ref self) -? 1)
 end fun
 
-// Replace the element at an index. False if the index is past the end.
+// Replace the element at an index. False if the index is past the end, which
+// leaves the tensor as it was.
 //
 // A tensor cannot grow, so this is the only way to put something in one.
-fun set_at<T>(mut self: [|T, 1|], i: index, elem: T): ?bool
+fun set_at<T>(mut self: [|T, 1|], i: index, elem: T): bool
+  ret is_some(put_at(mut self, i, elem))
+end fun
+
+// `set_at`, by the language's own indexing, which gives up past the end.
+fun put_at<T>(mut self: [|T, 1|], i: index, elem: T): ?()
   set self[i]? = elem
-  ret some true
+  ret some ()
 end fun
 
 // The elements as a list, in order.

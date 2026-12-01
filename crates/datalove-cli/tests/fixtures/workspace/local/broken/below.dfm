@@ -4,7 +4,7 @@
 fun get(): i64
   ret helper() + LIMIT
 end fun
-fun magnitude(x: i64): i64
+fun magnitude(x: i64): ?i64
   ret i64.abs(x)
 end fun
 fun helper(): i64

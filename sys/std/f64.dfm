@@ -201,9 +201,13 @@ fun max(self: f64, other: f64): f64
   ret icall max_f64(self, other)
 end fun
 
-fun clamp(self: f64, min_val: f64, max_val: f64): f64
-  inline
-  ret min(max(self, min_val), max_val)
+// Self brought inside the range from min_val to max_val, or none if min_val
+// is above max_val or either is a nan, which makes no range.
+fun clamp(self: f64, min_val: f64, max_val: f64): ?f64
+  if min_val <= max_val
+    ret some min(max(self, min_val), max_val)
+  end if
+  ret none
 end fun
 
 // Bit manipulation.

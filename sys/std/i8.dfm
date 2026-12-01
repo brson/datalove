@@ -44,21 +44,12 @@ fun is_negative(self: i8): bool
   ret self .< 0
 end fun
 
-// Wrapping absolute value.
-fun abs(self: i8): i8
-  if self .< 0
-    ret -%self
-  else
-    ret self
-  end if
-end fun
-
-// Checked absolute value. Returns none for MIN.
-fun abs_checked(self: i8): ?i8
+// Absolute value. None for MIN, whose magnitude is one more than MAX.
+fun abs(self: i8): ?i8
   if self == min_value()
     ret none
   else
-    ret some abs(self)
+    ret some abs_wrapping(self)
   end if
 end fun
 
@@ -67,7 +58,16 @@ fun abs_saturating(self: i8): i8
   if self == min_value()
     ret max_value()
   else
-    ret abs(self)
+    ret abs_wrapping(self)
+  end if
+end fun
+
+// Wrapping absolute value. MIN stays MIN.
+fun abs_wrapping(self: i8): i8
+  if self .< 0
+    ret -%self
+  else
+    ret self
   end if
 end fun
 
@@ -435,14 +435,19 @@ fun max(self: i8, other: i8): i8
   end if
 end fun
 
-fun clamp(self: i8, min_val: i8, max_val: i8): i8
+// Self brought inside the range from min_val to max_val, or none if min_val
+// is above max_val, which makes no range.
+fun clamp(self: i8, min_val: i8, max_val: i8): ?i8
+  if min_val .> max_val
+    ret none
+  end if
   if self .< min_val
-    ret min_val
+    ret some min_val
   else
     if self .> max_val
-      ret max_val
+      ret some max_val
     else
-      ret self
+      ret some self
     end if
   end if
 end fun
