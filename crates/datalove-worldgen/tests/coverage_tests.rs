@@ -35,6 +35,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use datalove_datafun::package_load_worldfile::{self, WorldfileSection};
 use datalove_datafun_ast::ast::{
+    Binding, FieldSelector, IndexErrorMode, MatchCaseKind, PlaceStep, StmtRequire, TypeBound,
     BinOp, ExprArena, ExprFun, ExprFunKind, ExprId, ParamMode, Statement, UnaryOp,
 };
 use datalove_datalit::ast::TypeHint;
@@ -111,8 +112,38 @@ kind_names!(type_name, TypeHint, TypeHint<'_>, ALL_TYPES, [
 const ALL_SHAPES: &[&str] = &[
     "fun with a return",
     "void fun",
+    "inline fun",
+    "comptime param",
     "generic fun",
     "bounded generic fun",
+    "generic bounded by ord",
+    "generic bounded by fixedint",
+    "generic bounded by float",
+    "bare ret",
+    "let without a type",
+    "let destructuring a tuple",
+    "let destructuring a struct",
+    "let destructuring an atom",
+    "let destructuring a term",
+    "var without a value",
+    "var destructuring a tuple",
+    "var destructuring a struct",
+    "set with a bare operator",
+    "set with a checked operator",
+    "set with an optional operator",
+    "set with a wrapping operator",
+    "set with a saturating operator",
+    "set of a field",
+    "set of an index",
+    "set of a hinted place",
+    "match with a default",
+    "match case on an atom",
+    "match case on a term",
+    "for over one binding",
+    "for over two bindings",
+    "require of a module",
+    "require of a rider",
+    "intrinsic call with a mode",
     "if alone",
     "if with else",
     "if with a binding",
@@ -120,7 +151,13 @@ const ALL_SHAPES: &[&str] = &[
     "loop while",
     "bare loop",
     "place with a field step",
+    "place with a named field step",
+    "place with a numbered field step",
     "place with an index step",
+    "place index with ?",
+    "place index with !",
+    "field projection by name",
+    "field projection by number",
     "hinted place",
     "place with a step after a hint",
 ];
@@ -165,6 +202,28 @@ const NOT_YET_GENERATED: &[(&str, &str, &str)] = &[
     // A type parameter parses as an alias too, and those are everywhere.
     // `TypeParams` tells the two apart, so an alias count is alias references.
     ("type", "ParseError", "a parse error means the generator wrote something wrong"),
+
+    ("shape", "inline fun", "no function is written `inline`"),
+    ("shape", "comptime param", "no parameter is written `comptime`"),
+    ("shape", "let without a type", "every `let` is written with its type"),
+    ("shape", "let destructuring a tuple", "every `let` binds one name"),
+    ("shape", "let destructuring a struct", "every `let` binds one name"),
+    ("shape", "let destructuring an atom", "every `let` binds one name"),
+    ("shape", "let destructuring a term", "every `let` binds one name"),
+    ("shape", "var without a value", "every `var` is written with a value"),
+    ("shape", "var destructuring a tuple", "every `var` binds one name"),
+    ("shape", "var destructuring a struct", "every `var` binds one name"),
+    ("shape", "set with a bare operator", "`gen_set` writes only `=`"),
+    ("shape", "set with a checked operator", "`gen_set` writes only `=`"),
+    ("shape", "set with an optional operator", "`gen_set` writes only `=`"),
+    ("shape", "set with a wrapping operator", "`gen_set` writes only `=`"),
+    ("shape", "set with a saturating operator", "`gen_set` writes only `=`"),
+    ("shape", "set of a field", "`gen_set` writes only to a bare name"),
+    ("shape", "set of an index", "`gen_set` writes only to a bare name"),
+    ("shape", "set of a hinted place", "`gen_set` writes only to a bare name"),
+    ("shape", "require of a rider", "natives need a rider to resolve against"),
+    ("shape", "intrinsic call with a mode", "intrinsics are called with `in` arguments only"),
+    ("shape", "place index with ?", "an index off a binding is written with `!` only"),
 ];
 
 /// What was seen, by category and kind.
@@ -269,12 +328,23 @@ fn walk_expr<'db>(
                 sub(*arg, cov);
             }
         }
-        ExprFunKind::IntrinsicCall(e) => e.args.iter().for_each(|a| sub(*a, cov)),
+        ExprFunKind::IntrinsicCall(e) => {
+            if e.arg_modes.iter().any(|m| m.is_some()) {
+                cov.hit("shape", "intrinsic call with a mode");
+            }
+            e.args.iter().for_each(|a| sub(*a, cov));
+        }
         ExprFunKind::Tuple(e) => e.elements.iter().for_each(|a| sub(*a, cov)),
         ExprFunKind::TryOption(e) => sub(e.operand, cov),
         ExprFunKind::TryResult(e) => sub(e.operand, cov),
         ExprFunKind::CloneCoerce(e) => sub(e.operand, cov),
-        ExprFunKind::FieldProj(e) => sub(e.base, cov),
+        ExprFunKind::FieldProj(e) => {
+            cov.hit("shape", match e.field {
+                FieldSelector::Name(_) => "field projection by name",
+                FieldSelector::Index(_) => "field projection by number",
+            });
+            sub(e.base, cov);
+        }
         ExprFunKind::Index(e) => {
             sub(e.base, cov);
             sub(e.index, cov);
@@ -321,17 +391,59 @@ fn walk_expr<'db>(
             }
             for step in place.steps.iter() {
                 match step {
-                    datalove_datafun_ast::ast::PlaceStep::Field(_) => {
-                        cov.hit("shape", "place with a field step")
+                    PlaceStep::Field(field) => {
+                        cov.hit("shape", "place with a field step");
+                        cov.hit("shape", match field {
+                            FieldSelector::Name(_) => "place with a named field step",
+                            FieldSelector::Index(_) => "place with a numbered field step",
+                        });
                     }
-                    datalove_datafun_ast::ast::PlaceStep::Index(idx) => {
+                    PlaceStep::Index(idx) => {
                         cov.hit("shape", "place with an index step");
+                        match idx.error_mode {
+                            Some(IndexErrorMode::Option) => cov.hit("shape", "place index with ?"),
+                            Some(IndexErrorMode::Result) => cov.hit("shape", "place index with !"),
+                            None => panic!("a bare index outside a set target"),
+                        }
                         sub(idx.index, cov);
                     }
                 }
             }
         }
         ExprFunKind::Atom(_) | ExprFunKind::ParseError(_) | ExprFunKind::DataFile(_) => {}
+    }
+}
+
+/// The shape of a `let` or `var` that takes its value apart, if it does.
+fn binding_shape(keyword: &str, binding: &Binding<'_>) -> Option<&'static str> {
+    match (keyword, binding) {
+        (_, Binding::Name(_)) => None,
+        ("let", Binding::Tuple(_)) => Some("let destructuring a tuple"),
+        ("let", Binding::Struct(_)) => Some("let destructuring a struct"),
+        ("let", Binding::Atom(_)) => Some("let destructuring an atom"),
+        ("let", Binding::Term { .. }) => Some("let destructuring a term"),
+        ("var", Binding::Tuple(_)) => Some("var destructuring a tuple"),
+        ("var", Binding::Struct(_)) => Some("var destructuring a struct"),
+        (keyword, _) => panic!("no shape for this binding under `{keyword}`"),
+    }
+}
+
+/// The shape of a compound assignment, by which family its operator is of.
+fn compound_set_shape(op: &BinOp) -> &'static str {
+    match op {
+        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div => "set with a bare operator",
+        BinOp::AddChecked | BinOp::SubChecked | BinOp::MulChecked | BinOp::DivChecked => {
+            "set with a checked operator"
+        }
+        BinOp::AddOptional | BinOp::SubOptional | BinOp::MulOptional | BinOp::DivOptional => {
+            "set with an optional operator"
+        }
+        BinOp::AddWrapping | BinOp::SubWrapping | BinOp::MulWrapping => "set with a wrapping operator",
+        BinOp::AddSaturating | BinOp::SubSaturating | BinOp::MulSaturating => {
+            "set with a saturating operator"
+        }
+        BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge | BinOp::Eq | BinOp::Ne
+        | BinOp::And | BinOp::Or | BinOp::Xor => panic!("`{}` is not a compound operator", binop_name(op)),
     }
 }
 
@@ -346,10 +458,22 @@ fn walk_statements<'db>(
         cov.hit("statement", statement_name(statement));
         match statement {
             Statement::Let(s) => {
+                if let Some(shape) = binding_shape("let", &s.binding) {
+                    cov.hit("shape", shape);
+                }
+                if s.type_hint.is_none() {
+                    cov.hit("shape", "let without a type");
+                }
                 walk_opt_type(db, &s.type_hint, params, cov);
                 walk_expr(db, arena.get(s.value), params, cov);
             }
             Statement::Var(s) => {
+                if let Some(shape) = binding_shape("var", &s.binding) {
+                    cov.hit("shape", shape);
+                }
+                if s.value.is_none() {
+                    cov.hit("shape", "var without a value");
+                }
                 walk_opt_type(db, &s.type_hint, params, cov);
                 if let Some(value) = s.value {
                     walk_expr(db, arena.get(value), params, cov);
@@ -359,12 +483,42 @@ fn walk_statements<'db>(
                 walk_opt_type(db, &s.type_hint, params, cov);
                 walk_expr(db, arena.get(s.value), params, cov);
             }
-            Statement::Set(s) => walk_expr(db, arena.get(s.value), params, cov),
+            Statement::Set(s) => {
+                if let Some(op) = &s.op {
+                    cov.hit("shape", compound_set_shape(op));
+                }
+                if s.target.hinted.is_some() {
+                    cov.hit("shape", "set of a hinted place");
+                }
+                for step in s.target.steps.iter() {
+                    match step {
+                        PlaceStep::Field(_) => cov.hit("shape", "set of a field"),
+                        PlaceStep::Index(idx) => {
+                            cov.hit("shape", "set of an index");
+                            walk_expr(db, arena.get(idx.index), params, cov);
+                        }
+                    }
+                }
+                walk_expr(db, arena.get(s.value), params, cov);
+            }
             Statement::Fun(s) => {
                 cov.hit(
                     "shape",
                     if s.return_type().is_some() { "fun with a return" } else { "void fun" },
                 );
+                if s.signature().inline {
+                    cov.hit("shape", "inline fun");
+                }
+                if s.params().iter().any(|p| p.is_comptime) {
+                    cov.hit("shape", "comptime param");
+                }
+                for bound in s.type_bounds().iter().flatten() {
+                    cov.hit("shape", match bound {
+                        TypeBound::Ord => "generic bounded by ord",
+                        TypeBound::FixedInt => "generic bounded by fixedint",
+                        TypeBound::Float => "generic bounded by float",
+                    });
+                }
                 if !s.type_params().is_empty() {
                     cov.hit("shape", "generic fun");
                     if s.type_bounds().iter().any(|b| b.is_some()) {
@@ -389,6 +543,9 @@ fn walk_statements<'db>(
                 walk_statements(db, &body.arena, &body.statements, params, cov);
             }
             Statement::Ret(s) => {
+                if s.value.is_none() {
+                    cov.hit("shape", "bare ret");
+                }
                 if let Some(value) = s.value {
                     walk_expr(db, arena.get(value), params, cov);
                 }
@@ -421,12 +578,26 @@ fn walk_statements<'db>(
                 walk_statements(db, arena, &s.body, params, cov);
             }
             Statement::For(s) => {
+                match s.bindings.len() {
+                    1 => cov.hit("shape", "for over one binding"),
+                    2 => cov.hit("shape", "for over two bindings"),
+                    n => panic!("a for with {n} bindings"),
+                }
                 walk_expr(db, arena.get(s.iteratee), params, cov);
                 walk_statements(db, arena, &s.body, params, cov);
             }
             Statement::DebugLog(s) => walk_expr(db, arena.get(s.value), params, cov),
             Statement::TypeAlias(s) => walk_type(db, &s.type_hint, params, cov),
             Statement::Match(s) => {
+                if s.default_body.is_some() {
+                    cov.hit("shape", "match with a default");
+                }
+                for case in s.cases.iter() {
+                    cov.hit("shape", match case.kind {
+                        MatchCaseKind::Atom { .. } => "match case on an atom",
+                        MatchCaseKind::Term { .. } => "match case on a term",
+                    });
+                }
                 walk_expr(db, arena.get(s.input), params, cov);
                 for case in s.cases.iter() {
                     walk_statements(db, arena, &case.body, params, cov);
@@ -436,8 +607,11 @@ fn walk_statements<'db>(
                 }
             }
             Statement::ExprStatement(s) => walk_expr(db, arena.get(s.expr), params, cov),
+            Statement::Require(r) => cov.hit("shape", match r {
+                StmtRequire::Module(_) => "require of a module",
+                StmtRequire::Rider(_) => "require of a rider",
+            }),
             Statement::NativeFun(_)
-            | Statement::Require(_)
             | Statement::Import(_)
             | Statement::Break(_)
             | Statement::Continue(_)
@@ -536,7 +710,7 @@ fn test_language_coverage() {
     for shape in ALL_SHAPES {
         let count = cov.count("shape", shape);
         let note = if count == 0 { "   (never)" } else { "" };
-        println!("    {:<24}{:>8}{}", shape, count, note);
+        println!("    {:<32}{:>8}{}", shape, count, note);
         let listed = expected_missing.contains(&("shape", *shape));
         match (count, listed) {
             (0, false) => uncovered.push(format!("shape {}", shape)),
