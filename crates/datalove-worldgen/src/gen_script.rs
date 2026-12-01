@@ -7,7 +7,7 @@ use bct::lookup::{LookupMap, LookupSet};
 
 use bct::random::SeededRng;
 use datalove_datalit::ast::{TypeHint, TypeHintAnonTuple, TypeHintResult};
-use crate::config::WorldGenConfig;
+use crate::config::{Feature, WorldGenConfig};
 use crate::context::{ConstDef, FunctionSig, GenContext, ModuleInfo, Variable, is_linear_type};
 use crate::gen_function::{gen_function, gen_function_signature};
 use crate::gen_stmt::gen_body_statement;
@@ -49,7 +49,7 @@ pub fn gen_script_items<'db>(
     modules: &[ModuleInfo<'db>],
 ) -> GenScript<'db> {
     let mut ctx = GenContext::new();
-    if config.fallible_script {
+    if config.has(Feature::FallibleScript) {
         ctx.return_type = Some(TypeHint::Result(TypeHintResult {
             inner_type: Box::new(TypeHint::AnonTuple(TypeHintAnonTuple { fields: Vec::new() })),
         }));
@@ -74,7 +74,7 @@ pub fn gen_script_items<'db>(
             if !sources.contains_key(&func.name) {
                 sources.insert(func.name.C(), module);
                 ctx.imported_functions.push(func.C());
-            } else if config.qualified_calls {
+            } else if config.has(Feature::QualifiedCalls) {
                 let func = func.qualified(module.alias());
                 qualified_sources.insert(func.name.C(), module);
                 ctx.imported_functions.push(func);
@@ -90,17 +90,17 @@ pub fn gen_script_items<'db>(
     }
 
     // Some of the standard library's modules, whose functions are called
-    // qualified, and the intrinsics. Not by `call_every_function`, which
+    // qualified, and the intrinsics. Not by [`Feature::CallEveryFunction`], which
     // would call every one.
     let mut std_names: LookupSet<String> = LookupSet::default();
-    if config.intrinsic_calls {
+    if config.has(Feature::Intrinsics) {
         for func in crate::std_lib::intrinsic_functions() {
             std_names.insert(func.name.C());
             ctx.imported_functions.push(func);
         }
     }
     let std_modules = crate::std_lib::std_modules();
-    if config.std_modules.1 > 0 {
+    if config.has(Feature::StdModules) {
         let count = rng.random_range(config.std_modules.0..=config.std_modules.1) as usize;
         for module in pick_std_modules(rng, &std_modules, count) {
             for func in &module.functions {
@@ -154,8 +154,7 @@ pub fn gen_script_items<'db>(
     let stmt_count = rng.random_range(config.script_statements.0..=config.script_statements.1);
 
     for _ in 0..stmt_count {
-        if config.expression_unit_probability > 0
-            && config.check_probability(rng, config.expression_unit_probability)
+        if config.roll(rng, Feature::ExpressionUnits, config.expression_unit_probability)
         {
             // An expression unit has no early return to take.
             let return_type = ctx.return_type.take();
@@ -164,14 +163,13 @@ pub fn gen_script_items<'db>(
             push(rng, &mut items, &mut ctx, ScriptItem { text, expression: true });
             continue;
         }
-        let access = config.binding_access_probability > 0
-            && config.check_probability(rng, config.binding_access_probability);
+        let access = config.roll(rng, Feature::BindingAccess, config.binding_access_probability);
         let bound_before = ctx.variables.len();
         let mut stmt = match access {
             true => gen_binding_access(db, rng, config, &mut ctx, &mut var_counter, &mut data, &mut quotients),
             false => gen_body_statement(db, rng, config, &mut ctx, &mut var_counter, ""),
         };
-        if config.observe_bindings {
+        if config.has(Feature::ObserveBindings) {
             stmt.push_str(&observe(&ctx, bound_before));
         }
         push(rng, &mut items, &mut ctx, fragment(stmt));
@@ -179,14 +177,14 @@ pub fn gen_script_items<'db>(
 
     // Each function nothing has called yet, where there are the bindings to
     // pass it.
-    if config.call_every_function {
+    if config.has(Feature::CallEveryFunction) {
         for func in ctx.imported_functions.C() {
             if std_names.contains(&func.name) || reached.borrow().contains(&func.name) || !can_call(db, &func, &ctx) {
                 continue;
             }
             let bound_before = ctx.variables.len();
             let mut stmt = call_statement(db, rng, config, &mut ctx, &mut var_counter, &func);
-            if config.observe_bindings {
+            if config.has(Feature::ObserveBindings) {
                 stmt.push_str(&observe(&ctx, bound_before));
             }
             push(rng, &mut items, &mut ctx, fragment(stmt));

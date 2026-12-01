@@ -191,10 +191,10 @@ mod tests {
     /// The engines' worlds too: `worldgen_engine_tests` makes a failing
     /// world again from its seed to write it out and shrink it.
     #[test]
-    fn test_gen_worldfile_deterministic_for_engines() {
+    fn test_gen_worldfile_deterministic_for_everything() {
         for seed in [0, 42, 1000000] {
-            let wf1 = gen_worldfile_seeded(seed, WorldGenConfig::engines());
-            let wf2 = gen_worldfile_seeded(seed, WorldGenConfig::engines());
+            let wf1 = gen_worldfile_seeded(seed, WorldGenConfig::everything());
+            let wf2 = gen_worldfile_seeded(seed, WorldGenConfig::everything());
             assert_eq!(wf1, wf2, "seed {seed} should produce identical worldfiles");
         }
     }

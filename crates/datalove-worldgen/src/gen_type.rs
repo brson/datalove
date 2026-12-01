@@ -4,7 +4,7 @@ use rmx::prelude::*;
 use bct::random::SeededRng;
 use datalove_datalit::ast::TypeHint;
 use datalove_datalit::ast_gen;
-use crate::config::WorldGenConfig;
+use crate::config::{Feature, WorldGenConfig};
 use crate::pretty::pretty_type_hint;
 
 /// Generate a type hint.
@@ -21,7 +21,7 @@ pub fn gen_type_hint<'db>(
     // shapes of tensor were held back after that, until the stack slots they
     // wanted stopped being declared with an alignment four gigabytes wide.
     // Nothing is held back now.
-    if config.rec_probability > 0 && config.check_probability(rng, config.rec_probability) {
+    if config.roll(rng, Feature::RecTypes, config.rec_probability) {
         return gen_rec_type(db, rng, config);
     }
     ast_gen::gen_type_hint(db, rng, &config.type_config, 0)
@@ -154,7 +154,8 @@ mod tests {
             )
         }
 
-        let mut leaf_config = WorldGenConfig::default();
+        // A recursive type is not a leaf, and is not drawn by the weights.
+        let mut leaf_config = WorldGenConfig::default().without(&[Feature::RecTypes]);
         leaf_config.type_config.type_weights =
             datalove_datalit::ast_gen::TypeWeights::leaf_only();
         let mut rng = SeededRng::new(42);

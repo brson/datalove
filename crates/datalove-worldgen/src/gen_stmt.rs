@@ -3,7 +3,7 @@
 use rmx::prelude::*;
 use bct::random::SeededRng;
 use datalove_datalit::ast::TypeHint;
-use crate::config::WorldGenConfig;
+use crate::config::{Feature, WorldGenConfig};
 use crate::context::{FunctionSig, GenContext, Variable, is_linear_type};
 use crate::gen_type::gen_type_hint_and_spelling;
 use crate::gen_enum::gen_match;
@@ -163,14 +163,10 @@ pub fn gen_let<'db>(
     var_counter: &mut usize,
     indent: &str,
 ) -> String {
-    if config.destructure_probability > 0
-        && config.check_probability(rng, config.destructure_probability)
-    {
+    if config.roll(rng, Feature::Destructure, config.destructure_probability) {
         return gen_destructure(db, rng, config, ctx, var_counter, indent, false);
     }
-    if config.untyped_let_probability > 0
-        && config.check_probability(rng, config.untyped_let_probability)
-    {
+    if config.roll(rng, Feature::UntypedLet, config.untyped_let_probability) {
         return gen_untyped_let(db, rng, config, ctx, var_counter, indent);
     }
 
@@ -213,14 +209,10 @@ pub fn gen_var<'db>(
     var_counter: &mut usize,
     indent: &str,
 ) -> String {
-    if config.destructure_probability > 0
-        && config.check_probability(rng, config.destructure_probability)
-    {
+    if config.roll(rng, Feature::Destructure, config.destructure_probability) {
         return gen_destructure(db, rng, config, ctx, var_counter, indent, true);
     }
-    if config.uninit_var_probability > 0
-        && config.check_probability(rng, config.uninit_var_probability)
-    {
+    if config.roll(rng, Feature::UninitVar, config.uninit_var_probability) {
         return gen_uninit_var(db, rng, config, ctx, var_counter, indent);
     }
 
@@ -388,8 +380,8 @@ fn gen_uninit_var<'db>(
 
 /// Generate a set statement.
 ///
-/// Of a mutable binding, or with [`WorldGenConfig::place_steps`] of a field
-/// or an element of one; and with [`WorldGenConfig::compound_set`] sometimes
+/// Of a mutable binding, or with [`Feature::PlaceSteps`] of a field
+/// or an element of one; and with [`Feature::CompoundSet`] sometimes
 /// updating the place with an operator rather than replacing it.
 pub fn gen_set<'db>(
     db: &'db dyn salsa::Database,
@@ -438,12 +430,12 @@ fn gen_set_with<'db>(
     let updatable_step = |(step, next): &(PlaceStepPlan<'db>, TypeHint<'db>)| {
         updatable(next) && !matches!(step, PlaceStepPlan::Index { mark: Option::None, .. })
     };
-    let compound: Vec<usize> = match config.compound_set {
+    let compound: Vec<usize> = match config.has(Feature::CompoundSet) {
         true => (0..mutable_vars.len())
             .filter(|&i| {
                 let ty = &mutable_vars[i].1;
                 updatable(ty)
-                    || (config.place_steps
+                    || (config.has(Feature::PlaceSteps)
                         && step_options(db, ty, mark).iter().any(updatable_step))
             })
             .collect(),
@@ -452,7 +444,7 @@ fn gen_set_with<'db>(
 
     let (var_name, steps, target_type, op) = if !compound.is_empty() && rng.random_bool(if insist { 0.6 } else { 0.4 }) {
         let (var_name, var_type) = mutable_vars[compound[rng.random_range(0..compound.len())]].C();
-        let stepping = !updatable(&var_type) || (config.place_steps && rng.random_bool(0.5));
+        let stepping = !updatable(&var_type) || (config.has(Feature::PlaceSteps) && rng.random_bool(0.5));
         let mut options: Vec<(PlaceStepPlan<'db>, TypeHint<'db>)> = match stepping {
             true => step_options(db, &var_type, mark).into_iter().filter(updatable_step).collect(),
             false => Vec::new(),
@@ -470,7 +462,7 @@ fn gen_set_with<'db>(
         (var_name, steps, target_type, op)
     } else {
         let (var_name, var_type) = mutable_vars[rng.random_range(0..mutable_vars.len())].C();
-        let (steps, target_type) = match config.place_steps && (insist || rng.random_bool(0.5)) {
+        let (steps, target_type) = match config.has(Feature::PlaceSteps) && (insist || rng.random_bool(0.5)) {
             true => gen_place_steps(db, rng, var_type, mark),
             false => (Vec::new(), var_type),
         };
@@ -1147,9 +1139,7 @@ pub fn gen_loop<'db>(
 
     // The counter of a counted loop, and the round it breaks after. Not a
     // variable of the context, so nothing in the body writes or takes it.
-    let counter = if config.counted_loop_probability > 0
-        && config.check_probability(rng, config.counted_loop_probability)
-    {
+    let counter = if config.roll(rng, Feature::CountedLoops, config.counted_loop_probability) {
         let name = format!("v{}", *var_counter);
         *var_counter += 1;
         Some((name, rng.random_range(2..=6u32)))
@@ -1401,7 +1391,7 @@ pub fn gen_body_statement<'db>(
     // Left to the table below, behind every roll before it, a `loop` came up
     // in none of twenty worlds. A config that asks for counted loops, which
     // the osr engine needs, reaches for one first.
-    if config.counted_loop_probability > 0
+    if config.has(Feature::CountedLoops)
         && !ctx.at_max_depth(config)
         && config.check_probability(rng, config.loop_probability)
     {
@@ -1429,7 +1419,7 @@ pub fn gen_body_statement<'db>(
         }
     }
 
-    if (config.compound_set || config.place_steps)
+    if (config.has(Feature::CompoundSet) || config.has(Feature::PlaceSteps))
         && config.check_probability(rng, UPDATE_PROBABILITY)
     {
         if let Some(stmt) = gen_set_with(db, rng, config, ctx, indent, true) {
@@ -1437,15 +1427,14 @@ pub fn gen_body_statement<'db>(
         }
     }
 
-    if config.const_param_probability > 0
-        && config.check_probability(rng, config.function_call_probability)
+    if config.roll(rng, Feature::ConstParams, config.function_call_probability)
     {
         if let Some(stmt) = gen_const_call_stmt(db, rng, config, ctx, var_counter, indent) {
             return stmt;
         }
     }
 
-    if config.place_steps && config.check_probability(rng, config.projection_probability) {
+    if config.has(Feature::PlaceSteps) && config.check_probability(rng, config.projection_probability) {
         if let Some(stmt) = gen_index_let(db, rng, config, ctx, var_counter, indent) {
             return stmt;
         }

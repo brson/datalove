@@ -21,7 +21,7 @@ use datalove_datalit::ast::{
     TypeHint, TypeHintAnonTuple, TypeHintList, TypeHintMap, TypeHintOption, TypeHintSet,
 };
 
-use crate::config::WorldGenConfig;
+use crate::config::{Feature, WorldGenConfig};
 use crate::context::GenContext;
 use crate::gen_expr::gen_expr;
 use crate::gen_type::gen_type_hint;
@@ -62,7 +62,7 @@ impl Bound {
             // Every type is ordered, but what is ordered here is a set's
             // element or a map's key, which a recursive type cannot be
             // (T065).
-            Bound::Ord => gen_type_hint(db, rng, &WorldGenConfig { rec_probability: 0, ..config.C() }),
+            Bound::Ord => gen_type_hint(db, rng, &config.C().without(&[Feature::RecTypes])),
             Bound::FixedInt => match rng.random_range(0..10) {
                 0 => TypeHint::U8,
                 1 => TypeHint::I8,

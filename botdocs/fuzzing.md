@@ -50,7 +50,7 @@ input.
 `engines` is the fuzzed form of `just test-worldgen-engines`. It includes
 datalove-datafun's `tests/engines/mod.rs` with `#[path]` and calls its
 `check`, so it holds the engines to the same reference and the same list
-of engines as `engine_tests` does. `WorldGenConfig::engines()` never writes
+of engines as `engine_tests` does. `WorldGenConfig::everything()` never writes
 a world as one fragment, so the AOT backends never apply. They would need a
 C compiler and a process for each input. Each input runs about ten
 analyses, so `engines` is much slower than `worldgen`. The recipe starts it
@@ -359,5 +359,6 @@ do not depend on libFuzzer, so they can move:
   mutation nor worldgen reaches.
 - Move `tests/engines/mod.rs` into a library crate, instead of including it
   by path.
-- Run `worldgen` with `WorldGenConfig`s other than `engines()`.
+- Run `worldgen` with fewer features than `WorldGenConfig::everything()`,
+  such as the formal tests' config.
 - Try ziggy.

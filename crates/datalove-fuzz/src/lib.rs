@@ -91,7 +91,7 @@ fn system() -> Arc<SystemLibrary> {
 ///
 /// Printed by the `world` binary, for `just fuzz-shrink`.
 pub fn world_of(data: &[u8]) -> String {
-    gen_worldfile_with(SeededRng::from_bytes(data), WorldGenConfig::engines())
+    gen_worldfile_with(SeededRng::from_bytes(data), WorldGenConfig::everything())
 }
 
 /// Generate a world with the input as worldgen's choices, and run it on the
@@ -119,7 +119,7 @@ pub fn worldgen(data: &[u8]) {
 /// engine but the AOT backends, each of which must observe what the IR
 /// walker did; every unit of it must compile.
 ///
-/// `WorldGenConfig::engines()` cuts the world into units, never one
+/// `WorldGenConfig::everything()` cuts the world into units, never one
 /// fragment, so the AOT backends, which take only one fragment and build an
 /// executable with a C compiler, never apply: they would cost a process or
 /// two an input.

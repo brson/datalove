@@ -33,7 +33,7 @@ use rmx::prelude::*;
 use rmx::serde_json::{Value, json};
 use bct::random::SeededRng;
 use datalove_formal_tests::{ask_oracle, oracle_path};
-use datalove_worldgen::WorldGenConfig;
+use datalove_worldgen::{Feature, WorldGenConfig};
 use std::collections::{BTreeMap, BTreeSet};
 use datalove_datafun_ast::ast::{ExprArena, ExprFun, Statement};
 use datalove_datafun_tycheck::Type as DfType;
@@ -184,8 +184,11 @@ const CORPUS: &[&str] = &[
     "fun g(ref a: u8, b: u8)\nend fun\ncall g(1, ref true)\ncall g(ref true, ref 1)\n",
 ];
 
+/// What worldgen writes for the model: none of its optional features, which
+/// the model is not known to take. A feature the model takes is added here.
 fn config() -> WorldGenConfig {
-    let mut config = WorldGenConfig::default();
+    let mut config = WorldGenConfig::with_features(&[]);
+    config.script_statements = (1, 5);
     config.module_count = (1, 1);
     config.functions_per_module = (1, 4);
     config.generics_per_module = (0, 3);
@@ -612,7 +615,7 @@ fn world_typing_agrees() {
     let seeds = bct::random::env_seeds("FORMAL_FUN", 0, 300);
     let mut config = config();
     config.module_count = (1, 3);
-    config.qualified_calls = true;
+    config.features.insert(Feature::QualifiedCalls);
     let mut cases: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for world in WORLD_CORPUS {
         cases.push(("corpus".S(), world.iter().map(|(p, t)| (p.S(), t.S())).collect()));

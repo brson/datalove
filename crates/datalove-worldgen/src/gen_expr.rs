@@ -4,14 +4,19 @@ use rmx::prelude::*;
 use bct::random::SeededRng;
 use datalove_datalit::ast::{TypeHint, TypeHintOption, TypeHintResult};
 use datalove_datalit::ast_gen;
-use crate::config::WorldGenConfig;
+use crate::config::{Feature, WorldGenConfig};
 use crate::gen_function::MAX_FUEL;
 use crate::context::{GenContext, FunctionSig, Param, ParamMode, Variable, is_linear_type, types_match};
 use crate::gen_type::{gen_bool_type, gen_u32_type};
 use crate::pretty::{pretty_expr, pretty_type_hint};
 
-/// How deep calls may nest inside each other's arguments. Deep enough that a
-/// seed short of it writes what it wrote without a bound.
+/// How likely an expression is to read a binding where it could, rather than
+/// write a literal: often, so that what a body computes depends on what it was
+/// called with and is not all folded at compile time.
+const VARIABLE_ODDS: f64 = 0.8;
+
+/// How deep calls may nest inside each other's arguments. A function of
+/// enough parameters otherwise makes calls inside calls without end.
 const MAX_CALL_DEPTH: usize = 6;
 
 /// Check if a type supports bare arithmetic operators.
@@ -69,7 +74,7 @@ fn is_signed_fixed_int(type_hint: &TypeHint<'_>) -> bool {
 /// which early-returns `none`. Each is an early return of its own shape, so
 /// which one is available is decided by what the function it sits in returns.
 /// A script's top level is taken to return nothing, so neither is there,
-/// unless [`WorldGenConfig::fallible_script`] has it return `!()`.
+/// unless [`Feature::FallibleScript`] has it return `!()`.
 pub fn early_return_mark(return_type: &Option<TypeHint<'_>>) -> Option<&'static str> {
     overflow_form(return_type)
 }
@@ -104,7 +109,7 @@ pub fn gen_expr<'db>(
 ) -> String {
     // What could stand here, each rolled for on its own.
     let has_matching_vars = !ctx.variables_of_type(db, type_hint.C()).is_empty();
-    let can_use_var = has_matching_vars && rng.random_bool(config.variable_odds());
+    let can_use_var = has_matching_vars && rng.random_bool(VARIABLE_ODDS);
 
     // Clone the matching functions to avoid borrow issues.
     let type_hint_for_filter = type_hint.C();
@@ -121,11 +126,9 @@ pub fn gen_expr<'db>(
         .filter(|f| can_call(db, f, ctx))
         .cloned()
         .collect();
-    // The depth is asked last, after the roll, so that what is drawn, and so
-    // every expression written short of the bound, is what it was without it.
     let can_call_fn = !matching_fns.is_empty()
-        && config.check_probability(rng, config.function_call_probability)
-        && ctx.call_depth < MAX_CALL_DEPTH;
+        && ctx.call_depth < MAX_CALL_DEPTH
+        && config.check_probability(rng, config.function_call_probability);
 
     let can_arith = supports_bare_arithmetic(type_hint.C())
         && config.check_probability(rng, config.arithmetic_probability);
@@ -143,9 +146,8 @@ pub fn gen_expr<'db>(
     };
 
     // And the wrapping and saturating kinds, which cannot fail and so are
-    // open to any body. Rolled for only where they are on, so that a config
-    // without them draws what it did before they were.
-    let wrap_sat = config.wrap_sat_arithmetic
+    // open to any body.
+    let wrap_sat = config.has(Feature::WrapSat)
         && is_fixed_int(&type_hint)
         && config.check_probability(rng, config.arithmetic_probability);
 
@@ -257,9 +259,8 @@ pub fn gen_expr<'db>(
                 return gen_literal(db, rng, type_hint, config);
             }
             let var_name = matching_vars[rng.random_range(0..matching_vars.len())].name.C();
-            // A copy is not a move, but counting it as one is harmless, and
-            // the default config keeps doing so to keep what its seeds make.
-            if is_linear_type(&type_hint) || !config.compute_from_variables {
+            // A copy is not a move.
+            if is_linear_type(&type_hint) {
                 ctx.consume_variable(&var_name);
             }
             var_name
@@ -461,10 +462,8 @@ fn gen_arithmetic_expr<'db>(
     };
     let op = ops[rng.random_range(0..ops.len())];
 
-    // Generate operands - for bigints, may use variables (operators borrow).
-    let variables = is_bigint || config.compute_from_variables;
-    let lhs = gen_arith_operand(db, rng, type_hint.C(), config, ctx, variables);
-    let rhs = gen_arith_operand(db, rng, type_hint.C(), config, ctx, variables);
+    let lhs = gen_arith_operand(db, rng, type_hint.C(), config, ctx);
+    let rhs = gen_arith_operand(db, rng, type_hint.C(), config, ctx);
 
     if is_float || is_bigint {
         // Float and bigint literals need type hints to avoid inference issues.
@@ -550,7 +549,7 @@ pub(crate) fn gen_overflow_operand<'db>(
     ctx: &GenContext<'db>,
 ) -> String {
     let borrowable = ctx.variables_of_type_for_borrow(db, type_hint.C());
-    if !borrowable.is_empty() && rng.random_bool(config.variable_odds()) {
+    if !borrowable.is_empty() && rng.random_bool(VARIABLE_ODDS) {
         return borrowable[rng.random_range(0..borrowable.len())].name.C();
     }
     let type_str = pretty_type_hint(db, type_hint.C());
@@ -566,23 +565,18 @@ enum ArithOperand {
 
 /// Generate an operand for arithmetic expressions.
 ///
-/// Where `allow_variables`, may use an existing variable (operators use ref
-/// semantics). Returns whether the operand is a variable (which already has a
-/// known type).
+/// May use an existing variable, since operators borrow their operands.
 fn gen_arith_operand<'db>(
     db: &'db dyn salsa::Database,
     rng: &mut SeededRng,
     type_hint: TypeHint<'db>,
     config: &WorldGenConfig,
     ctx: &GenContext<'db>,
-    allow_variables: bool,
 ) -> ArithOperand {
-    if allow_variables {
-        let borrowable_vars = ctx.variables_of_type_for_borrow(db, type_hint.C());
-        if !borrowable_vars.is_empty() && rng.random_bool(config.variable_odds()) {
-            let var = borrowable_vars[rng.random_range(0..borrowable_vars.len())];
-            return ArithOperand::Variable(var.name.C());
-        }
+    let borrowable_vars = ctx.variables_of_type_for_borrow(db, type_hint.C());
+    if !borrowable_vars.is_empty() && rng.random_bool(VARIABLE_ODDS) {
+        let var = borrowable_vars[rng.random_range(0..borrowable_vars.len())];
+        return ArithOperand::Variable(var.name.C());
     }
     ArithOperand::Literal(gen_literal(db, rng, type_hint, config))
 }
@@ -598,8 +592,7 @@ fn gen_unary_negation<'db>(
     config: &WorldGenConfig,
     ctx: &GenContext<'db>,
 ) -> String {
-    let variables = matches!(type_hint, TypeHint::Int) || config.compute_from_variables;
-    let operand = gen_arith_operand(db, rng, type_hint.C(), config, ctx, variables);
+    let operand = gen_arith_operand(db, rng, type_hint.C(), config, ctx);
 
     // Literals need type hints for unary negation.
     // Variables already have known types, so no hint needed.
@@ -656,7 +649,7 @@ pub fn gen_literal<'db>(
 }
 
 /// A hex literal of `type_hint`, where it is a type one may be and
-/// `hex_probability` says to write one.
+/// [`Feature::Hex`] and its probability say to write one.
 ///
 /// Half of them small, and half anywhere up to the type's largest, which
 /// decimal literals never reach. An `int` is given a 64-bit value at most.
@@ -674,7 +667,7 @@ fn gen_hex_literal<'db>(
         TypeHint::U64 | TypeHint::Int => u64::MAX,
         _ => return None,
     };
-    if config.hex_probability == 0 || !config.check_probability(rng, config.hex_probability) {
+    if !config.roll(rng, Feature::Hex, config.hex_probability) {
         return None;
     }
     let value = match rng.random_bool(0.5) {
@@ -1030,7 +1023,10 @@ mod tests {
 
     #[salsa::tracked(returns(copy))]
     fn test_gen_expr_literal_u32_inner<'db>(db: &'db dyn salsa::Database) {
-        let config = WorldGenConfig::default();
+        // A literal, which is all an empty scope leaves but arithmetic, and
+        // a hex one, which is written without the hint.
+        let mut config = WorldGenConfig::default().without(&[Feature::WrapSat, Feature::Hex]);
+        config.arithmetic_probability = 0;
         let mut ctx = GenContext::new();
         let mut rng = SeededRng::new(42);
 
@@ -1287,7 +1283,10 @@ mod tests {
 
     #[salsa::tracked(returns(copy))]
     fn test_gen_expr_u32_inner<'db>(db: &'db dyn salsa::Database) {
-        let config = WorldGenConfig::default();
+        // A literal, which is all an empty scope leaves but arithmetic, and
+        // a hex one, which is written without the hint.
+        let mut config = WorldGenConfig::default().without(&[Feature::WrapSat, Feature::Hex]);
+        config.arithmetic_probability = 0;
         let mut ctx = GenContext::new();
         let mut rng = SeededRng::new(42);
 

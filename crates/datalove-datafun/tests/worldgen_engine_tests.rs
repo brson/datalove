@@ -102,12 +102,12 @@ const FAIL: &str = "\x1b[31mFAIL\x1b[0m";
 /// is sent on stdin, a line each, until stdin ends.
 const WORKER: &str = "WORLDGEN_ENGINES_WORKER";
 
-/// The generator's configuration for a seed: [`WorldGenConfig::engines`],
+/// The generator's configuration for a seed: [`WorldGenConfig::everything`],
 /// written as one fragment for one seed in [`ONE_FRAGMENT_EVERY`].
 fn config(seed: u64) -> WorldGenConfig {
     WorldGenConfig {
         one_fragment: SeededRng::derive(seed, "one-fragment").random_range(0..ONE_FRAGMENT_EVERY) == 0,
-        ..WorldGenConfig::engines()
+        ..WorldGenConfig::everything()
     }
 }
 

@@ -303,21 +303,13 @@ fn generate(seed: u64) -> Case {
     generate_from(gen_session_seeded(seed, session_config()), SeededRng::derive(seed, "changes"))
 }
 
-/// What worldgen makes a session with.
+/// What worldgen makes a session with: everything it writes, with more
+/// units, and more of them acting on what earlier ones bound.
 fn session_config() -> WorldGenConfig {
-    let mut config = WorldGenConfig::default();
+    let mut config = WorldGenConfig::everything();
     config.script_statements = (6, 14);
     config.binding_access_probability = 50;
     config.expression_unit_probability = 15;
-    // Units that return early, and so block those reading them, by `!` and
-    // checked arithmetic as well as by a divisor zeroed; and units reading
-    // more of what earlier ones bind.
-    config.fallible_script = true;
-    config.compute_from_variables = true;
-    // Calls qualified by an alias a unit before required, and requires of
-    // the standard library's modules, which decide what is compiled.
-    config.qualified_calls = true;
-    config.std_modules = (1, 3);
     config
 }
 

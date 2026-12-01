@@ -3,7 +3,7 @@
 use rmx::prelude::*;
 use bct::random::SeededRng;
 use bct::lookup::LookupSet;
-use crate::config::WorldGenConfig;
+use crate::config::{Feature, WorldGenConfig};
 use datalove_datalit::ast::TypeHint;
 use crate::context::{GenContext, ModuleInfo, TypeAlias, FunctionSig, Param, ParamMode};
 use crate::gen_type::{gen_type_alias, format_type_alias};
@@ -78,9 +78,8 @@ pub fn gen_module_function_sigs<'db>(
         // Only where every parameter is `in`, which the self-call can always
         // pass; a `ref`, a `mut` or an `out` wants a binding the body may
         // have moved by then.
-        if config.recursion_probability > 0
-            && sig.params.iter().all(|p| p.mode == ParamMode::In)
-            && config.check_probability(rng, config.recursion_probability)
+        if sig.params.iter().all(|p| p.mode == ParamMode::In)
+            && config.roll(rng, Feature::Recursion, config.recursion_probability)
         {
             sig.params.push(Param { name: "fuel".S(), type_hint: TypeHint::Int, mode: ParamMode::In });
         }
@@ -103,7 +102,7 @@ pub fn gen_module_generic_sigs(
     let count = rng.random_range(config.generics_per_module.0..=config.generics_per_module.1);
     // The wrapping and saturating shapes take one slot between them, where
     // they are on, so as not to crowd out the rest.
-    let slots = Shape::all().len() + usize::from(config.wrap_sat_arithmetic);
+    let slots = Shape::all().len() + usize::from(config.has(Feature::WrapSat));
     (0..count)
         .map(|i| GenericSig {
             // Named by module as well as by index. A module may import one of
@@ -112,7 +111,7 @@ pub fn gen_module_generic_sigs(
             name: format!("gen{}_{}", module_index, i),
             shape: match rng.random_range(0..slots) {
                 at if at < Shape::all().len() => Shape::all()[at],
-                _ => Shape::WrapSat(WrapSatForm::pick(rng, config.compound_set)),
+                _ => Shape::WrapSat(WrapSatForm::pick(rng, config.has(Feature::CompoundSet))),
             },
         })
         .collect()
@@ -163,7 +162,7 @@ pub fn gen_module<'db>(
     // are called qualified.
     let std_modules = crate::std_lib::std_modules();
     let mut std_functions = Vec::new();
-    if config.std_modules.1 > 0 && rng.random_bool(0.5) {
+    if config.has(Feature::StdModules) && rng.random_bool(0.5) {
         for module in crate::gen_script::pick_std_modules(rng, &std_modules, 1) {
             lines.push(format!("require module {}", module.path()));
             lines.push(String::new());
@@ -174,7 +173,7 @@ pub fn gen_module<'db>(
     // Build module context.
     let mut ctx = GenContext::new();
     ctx.imported_functions.extend(std_functions);
-    if config.intrinsic_calls {
+    if config.has(Feature::Intrinsics) {
         ctx.imported_functions.extend(crate::std_lib::intrinsic_functions());
     }
     ctx.type_aliases = info.type_aliases.C();
@@ -187,7 +186,7 @@ pub fn gen_module<'db>(
             let import_line = format!("import {}.{}", prior.alias(), func.name);
             if lines.contains(&import_line) {
                 ctx.imported_functions.push(func.C());
-            } else if config.qualified_calls && lines.contains(&format!("require module {}", prior.path())) {
+            } else if config.has(Feature::QualifiedCalls) && lines.contains(&format!("require module {}", prior.path())) {
                 ctx.imported_functions.push(func.qualified(prior.alias()));
             }
         }

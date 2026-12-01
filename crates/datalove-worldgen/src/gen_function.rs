@@ -3,7 +3,7 @@
 use rmx::prelude::*;
 use bct::random::SeededRng;
 use datalove_datalit::ast::{TypeHint, TypeHintOption, TypeHintResult};
-use crate::config::WorldGenConfig;
+use crate::config::{Feature, WorldGenConfig};
 use crate::context::{GenContext, FunctionSig, Param, ParamMode, Variable};
 use crate::gen_type::gen_type_hint;
 use crate::gen_expr::{gen_expr, gen_function_call};
@@ -42,9 +42,7 @@ pub fn gen_function_signature<'db>(
     let param_count = rng.random_range(0..=3);
     let params: Vec<_> = (0..param_count)
         .map(|i| {
-            if config.const_param_probability > 0
-                && config.check_probability(rng, config.const_param_probability)
-            {
+            if config.roll(rng, Feature::ConstParams, config.const_param_probability) {
                 return Param {
                     name: format!("p{}", i),
                     type_hint: crate::gen_const::gen_const_type(db, rng, config),
@@ -114,9 +112,7 @@ pub fn gen_function<'db>(
 
     // Not a function that calls itself, which inlined would never end (F085).
     // Nothing else calls in a cycle.
-    if config.inline_probability > 0
-        && !sig.recurses()
-        && config.check_probability(rng, config.inline_probability)
+    if !sig.recurses() && config.roll(rng, Feature::Inline, config.inline_probability)
     {
         lines.push("  inline".S());
     }
@@ -211,7 +207,7 @@ pub fn gen_function<'db>(
         None => rng.random_bool(0.5),  // Void functions: 50% include bare ret.
     };
 
-    if config.observe_bindings {
+    if config.has(Feature::ObserveBindings) {
         for v in ctx.variables.iter().filter(|v| !ctx.is_consumed(&v.name)) {
             lines.push(format!("  debuglog {}", v.name));
         }

@@ -2250,7 +2250,7 @@ to hardcode 32-bit constants, which under `index-64` made `max_value()` and
 ### Worldgen Coverage
 
 `datalove-worldgen` generates random worldfiles that typecheck.
-`coverage_tests.rs` asks whether those of `WorldGenConfig::engines`, the
+`coverage_tests.rs` asks whether those of `WorldGenConfig::everything`, the
 ones `worldgen_engine_tests` runs on every engine, cover the language, and
 takes its
 checklist from the compiler rather than from a list: every variant of

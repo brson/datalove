@@ -212,10 +212,11 @@ A `fixedint` parameter's operators are new codes of the existing `dyn_binop`
 and `dyn_unop`, `DynOp` 10 through 15 and `DynUnOp` 10 and 11, not new entry
 points.
 
-Worldgen writes the operators under `WorldGenConfig::engines` only, behind a
-`wrap_sat_arithmetic` flag, so that the default config draws what it did. It
-writes no compound assignment of any kind, so the compound forms are covered
-by fixtures alone.
+Worldgen wrote the operators under `WorldGenConfig::engines` only, behind a
+`wrap_sat_arithmetic` flag, so that the default config drew what it did, and
+wrote no compound assignment of any kind. It now writes both, compound
+assignment in every family, as `Feature::WrapSat` and `Feature::CompoundSet`
+of the default config.
 
 A literal under a prefix operator other than bare `-` is not checked against
 the expected type, so `const N: i8 = -|(-128)` is F026, the `-128` being an

@@ -689,7 +689,7 @@ units that compile differently); a rerun unit reporting a later unit's binding
 of a shadowed name; and a unit's export marked given away when the unit had
 bound the name again. Most were found only once worldgen made sessions that
 overwrite, update, take, revive and shadow bindings across units
-(`WorldGenConfig::binding_access_probability`).
+(`Feature::BindingAccess`).
 
 Once worldgen also divided by a divisor a change could set to 0, units
 returned early and blocked others, and the generated sessions found that a

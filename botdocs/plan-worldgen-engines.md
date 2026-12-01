@@ -264,6 +264,19 @@ what "generated is not exercised" in the compiler guide asks for.
    `Engine::use_dispatcher`. And they check seeds in worker processes, and
    bound a shrink, as this suite does.
 
+6. **Done** (December 2026). The configuration was rewritten, and what a
+   seed makes stopped being kept. Every setting above that "draws nothing
+   when off" existed so the default config and the suites built on it kept
+   making the programs they had. Now `WorldGenConfig` is sizes, a set of
+   `Feature`s and the weights of the generator's choices; the default is
+   `WorldGenConfig::everything()`, which was `engines()`, so a new feature
+   reaches every suite. The formal tests list the features their model takes
+   (none yet), and the generative reactive tests take everything.
+   `compute_from_variables` is how the generator always works now. The
+   settings named in the phases above are features of the same names:
+   `Feature::ObserveBindings`, `CallEveryFunction`, `FallibleScript`,
+   `QualifiedCalls`, `Recursion`, `Hex`, `StdModules` and the rest.
+
 ## Open questions
 
 - How many seeds `just test` can afford, every applicable one linking two

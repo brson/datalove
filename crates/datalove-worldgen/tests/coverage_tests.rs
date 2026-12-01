@@ -12,7 +12,7 @@
 //! `TypeHint`. The worldfiles are parsed with the real parser and walked, and
 //! what is never reached has to be named in `NOT_YET_GENERATED` with a reason.
 //!
-//! The worldfiles are those of `WorldGenConfig::engines`, which
+//! The worldfiles are those of `WorldGenConfig::everything`, which
 //! `worldgen_engine_tests` runs on every engine: what is counted here is what
 //! the engines are held to the IR walker on.
 //! Adding a variant to any of those enums makes `kind_names!` fail to compile
@@ -611,7 +611,7 @@ fn walk_statements<'db>(
 /// Walk every section of the worldfiles `seeds` generate.
 fn measure(seeds: &Seeds) -> Coverage {
     let mut cov = Coverage::default();
-    let config = WorldGenConfig::engines();
+    let config = WorldGenConfig::everything();
 
     for seed in seeds.iter() {
         let worldfile = gen_worldfile_seeded(seed, config.C());
