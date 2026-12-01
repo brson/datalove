@@ -2725,6 +2725,7 @@ is expected is a mismatch rather than a conversion, and the same in reverse;
 | `typecheck-std` | Type check the standard library |
 | `worldgen` | Generate a random worldfile |
 | `docs` | Generate HTML documentation from `mandocs/` and `botdocs/` |
+| `loc` | Count lines of datalove code, comments and blanks under a directory |
 
 `script` takes `--jit` to compile hot functions rather than interpreting them,
 with `--jit-threshold` to say how many calls make a function hot,
@@ -2745,7 +2746,11 @@ A *worldfile* (`.world`) is a single text file holding several modules, data
 files, riders and a script as named sections; the tests and `worldgen` use
 them.
 `docs` builds `mandocs/` and `botdocs/` into HTML under `docs/` in the source
-tree.
+tree. `loc` counts every `.dfs`, `.dfm`, `.dli`, `.dlt`, `.world` and `.repl`
+file under a directory, the current one by default, leaving out what git
+ignores. It tells code from comments with the compiler's lexer, and counts a
+worldfile's separator and header lines, and a `.repl` file's `---` lines, as
+comments.
 
 ## Appendix B. Unimplemented Features
 

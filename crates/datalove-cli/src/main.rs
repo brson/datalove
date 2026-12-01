@@ -8,6 +8,7 @@ use datalove::vio::{DynFs, Fs, HostFs};
 
 mod compile;
 mod drops;
+mod loc;
 mod render;
 
 fn main() -> AnyResult<()> {
@@ -54,6 +55,8 @@ enum Command {
     ScriptWorld(ScriptWorldCommand),
     /// Generate a random worldfile.
     Worldgen(WorldgenCommand),
+    /// Count lines of datalove code, comments and blanks under a directory.
+    Loc(LocCommand),
 }
 
 #[derive(clap::Args)]
@@ -184,6 +187,13 @@ struct ScriptWorldCommand {
 }
 
 #[derive(clap::Args)]
+struct LocCommand {
+    /// Directory to count under. Files git ignores are left out.
+    #[arg(default_value = ".")]
+    path: PathBuf,
+}
+
+#[derive(clap::Args)]
 struct WorldgenCommand {
     /// Seed for random generation. If not provided, a random seed is used.
     seed: Option<u64>,
@@ -206,6 +216,7 @@ impl Cli {
             Command::Docs(cmd) => cmd.run(),
             Command::ScriptWorld(cmd) => cmd.run(&*fs),
             Command::Worldgen(cmd) => cmd.run(),
+            Command::Loc(cmd) => cmd.run(),
         }
     }
 }
@@ -927,4 +938,27 @@ fn build_version() -> &'static str {
         env!("CARGO_PKG_VERSION"),
         datalove_buildinfo::BUILD_INFO.describe(),
     )).as_str()
+}
+
+impl LocCommand {
+    fn run(&self) -> AnyResult<()> {
+        let db = bct::Database::default();
+        let mut by_kind: Vec<(loc::Kind, loc::Counts)> =
+            loc::Kind::ALL.iter().map(|&kind| (kind, loc::Counts::default())).collect();
+        for entry in rmx::ignore::WalkBuilder::new(&self.path).build() {
+            let entry = entry?;
+            if !entry.file_type().is_some_and(|t| t.is_file()) {
+                continue;
+            }
+            let Some(kind) = loc::Kind::of_path(entry.path()) else {
+                continue;
+            };
+            let text = std::fs::read_to_string(entry.path())
+                .with_context(|| format!("failed to read {}", entry.path().display()))?;
+            let slot = by_kind.iter_mut().find(|(k, _)| *k == kind).expect("every kind has a row");
+            slot.1 += loc::count_file(&db, kind, &text);
+        }
+        loc::print_table(&by_kind);
+        Ok(())
+    }
 }

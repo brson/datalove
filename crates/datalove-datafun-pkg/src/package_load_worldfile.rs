@@ -714,7 +714,8 @@ fn script_unit_id<'h>(header: &'h str, kind: &str) -> Option<Option<&'h str>> {
     Some(Some(id))
 }
 
-fn is_separator(line: &str) -> bool {
+/// Whether a line is a section separator: ten or more `-` and nothing else.
+pub fn is_separator(line: &str) -> bool {
     let trimmed = line.trim();
     trimmed.starts_with("----------") && trimmed.chars().all(|c| c == '-')
 }

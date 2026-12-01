@@ -350,10 +350,12 @@ check-wasm:
 test-wasm:
     cargo test --release -p datalove-wasm-smoke --test wasm_smoke -- --ignored
 
+# Lines of code: everything tokei knows, then datalove sources, which it does
+# not, counted by `datalove loc`.
 loc:
     tokei
     echo
-    fd -e dlt -e dfs -e dfm -e dls -e dlm -e world -e repl | xargs wc -l | tail -1
+    cargo run -q -p datalove-cli -- loc
 
 doc:
     cargo run -p datalove-cli -- docs
