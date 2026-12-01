@@ -184,10 +184,10 @@ const CORPUS: &[&str] = &[
     "fun g(ref a: u8, b: u8)\nend fun\ncall g(1, ref true)\ncall g(ref true, ref 1)\n",
 ];
 
-/// What worldgen writes for the model: none of its optional features, which
-/// the model is not known to take. A feature the model takes is added here.
+/// What worldgen writes for the model: every feature but intrinsic calls,
+/// which the model does not take (`unsupported: IntrinsicCall`).
 fn config() -> WorldGenConfig {
-    let mut config = WorldGenConfig::with_features(&[]);
+    let mut config = WorldGenConfig::everything().without(&[Feature::Intrinsics]);
     config.script_statements = (1, 5);
     config.module_count = (1, 1);
     config.functions_per_module = (1, 4);
@@ -431,13 +431,16 @@ fn mutate(rng: &mut SeededRng, text: &str) -> String {
             let hint = if rng.random_bool(0.5) { fmt!(": {}", pick(rng, TYPES)) } else { String::new() };
             fmt!("{line}\n{indent}let w{hint} = gen0_{}({})", rng.random_range(0..3), args.join(", "))
         }
-        // A const bound from what is at hand, or a `let` made one.
+        // A const bound from what is at hand, or a `let` of a name made one: a
+        // const binds a name, and one taking a value apart does not parse.
         20 => match rng.random_range(0..3) {
             0 => fmt!("{line}\n{indent}const w = {}", name(rng)),
             1 => fmt!("{line}\n{indent}const w: {} = {}", pick(rng, TYPES), pick(rng, VALUES)),
             _ => match line.trim_start().strip_prefix("let ") {
-                Some(rest) => fmt!("{indent}const {rest}"),
-                None => line,
+                Some(rest) if !rest.starts_with(['(', '{']) && !rest.starts_with("term ") && !rest.starts_with("atom ") => {
+                    fmt!("{indent}const {rest}")
+                }
+                _ => line,
             },
         },
         // A literal at a range's edge, negated.
@@ -449,7 +452,18 @@ fn mutate(rng: &mut SeededRng, text: &str) -> String {
         Some(added) if original.trim_start().starts_with("match ") => fmt!("{added}\n{original}"),
         _ => changed,
     };
-    lines[i] = changed;
+    // Nor may anything come before an `inline`, which is a function's first
+    // statement or a parse error: what is added after the signature goes
+    // after the `inline` instead.
+    let inline_follows = lines.get(i + 1).is_some_and(|next| next.trim() == "inline");
+    match changed.strip_prefix(&fmt!("{original}\n")) {
+        Some(added) if inline_follows => {
+            let added = added.S();
+            lines[i] = original;
+            lines.insert(i + 2, added);
+        }
+        _ => lines[i] = changed,
+    }
     lines.join("\n") + "\n"
 }
 
@@ -633,7 +647,6 @@ fn world_typing_agrees() {
     let seeds = bct::random::env_seeds("FORMAL_FUN", 0, 300);
     let mut config = config();
     config.module_count = (1, 3);
-    config.features.insert(Feature::QualifiedCalls);
     let mut cases: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for world in WORLD_CORPUS {
         cases.push(("corpus".S(), world.iter().map(|(p, t)| (p.S(), t.S())).collect()));

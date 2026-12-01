@@ -270,8 +270,10 @@ what "generated is not exercised" in the compiler guide asks for.
    making the programs they had. Now `WorldGenConfig` is sizes, a set of
    `Feature`s and the weights of the generator's choices; the default is
    `WorldGenConfig::everything()`, which was `engines()`, so a new feature
-   reaches every suite. The formal tests list the features their model takes
-   (none yet), and the generative reactive tests take everything.
+   reaches every suite. The formal tests take every feature but intrinsic
+   calls, which their model does not, and the generative reactive tests
+   every feature but counted loops and recursion, which their edits can
+   make run forever.
    `compute_from_variables` is how the generator always works now. The
    settings named in the phases above are features of the same names:
    `Feature::ObserveBindings`, `CallEveryFunction`, `FallibleScript`,
