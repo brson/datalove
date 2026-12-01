@@ -544,16 +544,16 @@ A unit reruns for one of two reasons.
 It may compute something new,
 because it was modified,
 or because it consumes a value that was just computed anew.
-I'll call that a _recompute_.
+We'll call that a _recompute_.
 
 Or it may compute exactly what it computed last time,
 only to put a binding back the way it was
 for some other unit that will consume it.
-I'll call that a _replay_.
+We'll call that a _replay_.
 A replay runs the same code on the same inputs,
-so the units that read what it provides don't need to rerun.
+so the units that read what it sets don't need to rerun.
 
-A unit that is both is a recompute.
+A unit that is both a recompute and a replay is a recompute.
 
 
 ### Old code and new code
@@ -566,8 +566,9 @@ The new version is what is about to run,
 so it says what the bindings need to hold.
 
 Versions that don't run, because they do not exist,
-can be treated as empty code. This truth table
-shows all combinations of modification types and whether
+or because they do not compile,
+can be treated as empty code.
+This truth table shows all combinations of modification types and whether
 they carry analyzable code in a version.
 Those that don't are considered empty.
 
