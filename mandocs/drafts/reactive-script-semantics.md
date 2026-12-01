@@ -499,33 +499,38 @@ Looking only at the new code reruns unit 4 but not unit 1: `a == 101`, `c == 101
 ## Rerun rules for mutated and moved bindings
 
 A session is a list of units, run in order.
-A unit _provides_ bindings of its own,
-and _accesses_ the bindings of earlier units.
-Every rule below asks two questions about an access:
+Units _access_ named bindings.
+Those accesses read and/or write the binding depending on their kind:
+
+- _provide_ defines the binding via `let` or `var`.
+- _read_ reads the binding without writing it.
+- _update_ reads the binding then writes it.
+- _overwrite_ writes the existing binding without reading.
+- _take_ moves out of a binding, leaving it empty.
+- _revive_ moves into a previously empty binding.
+
+Every rule asks two questions about an access:
 does it need what the binding held,
 and does it leave the binding different for the units after it?
 
 | access    | needs the old value | leaves it different | set/consume | change |
 |-----------|---------------------|---------------------|-------------|--------|
-| provide   | no, doesn't exist   | yes                 | set?        | yes    |
+| provide   | no, doesn't exist   | yes                 | set         | yes    |
 | read      | yes                 | no                  | consume     | no     |
 | update    | yes                 | yes                 | consume     | yes    |
 | overwrite | no                  | yes                 | set         | yes    |
 | take      | yes                 | yes                 | consume     | yes    |
 | revive    | no                  | yes                 | set         | yes    |
 
-todo rephrase
-An access that needs the old value _consumes_ the binding.
-An access that leaves it different _changes_ the binding,
-and a change that doesn't need the old value _sets_ it.
+We say that
+
+- an access that needs the old value _consumes_ it,
+- an access that does not need the old value _sets_ it, and
+- an access that leaves it different _changes_ it.
 
 Every access type except read is a change.
 Every access type is either a consume or set, exclusively.
 
-<!-- A change that might not happen
-because it's conditional,
-or that writes only part of the binding,
-counts as a change. -->
 The _setter_ of a binding, as a unit finds it,
 is the nearest unit before that one that sets it:
 its provider, or an overwrite or revive after that.
