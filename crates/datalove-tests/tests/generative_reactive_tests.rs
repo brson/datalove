@@ -100,14 +100,14 @@ use datalove_datafun_cranelift_jit::{DispatcherConfig, OptimizingDispatcher};
 use datalove_repl::Place;
 use datalove_script_engine::Eval;
 use datalove_script_steps::{Change, Difference, Entry, Ran, Session, Workspace, read_changes, write_changes};
-use datalove_worldgen::{WorldGenConfig, gen_session_seeded};
+use datalove_worldgen::{Feature, WorldGenConfig, gen_session_seeded};
 
 /// The first seed of a default run.
 ///
 /// The floors are not met by every run of [`DEFAULT_COUNT`] seeds, revives
 /// and blocked units being rare, so this is a start that meets them. It
 /// moves when the generator or its random numbers change.
-const DEFAULT_SEED: u64 = 20;
+const DEFAULT_SEED: u64 = 60;
 const DEFAULT_COUNT: u64 = 20;
 
 /// How many changes a session gets after its units are entered.
@@ -305,8 +305,14 @@ fn generate(seed: u64) -> Case {
 
 /// What worldgen makes a session with: everything it writes, with more
 /// units, and more of them acting on what earlier ones bound.
+///
+/// But for counted loops and recursion, which end only by the literals they
+/// were written with: [`perturb`] edits any literal, and a counter stepped by
+/// `+ 0` or fuel spent by `- 0` never ends. They are written for the engines'
+/// sake, the osr engine's loops and deep frames, which the worldgen engines
+/// suite exercises.
 fn session_config() -> WorldGenConfig {
-    let mut config = WorldGenConfig::everything();
+    let mut config = WorldGenConfig::everything().without(&[Feature::CountedLoops, Feature::Recursion]);
     config.script_statements = (6, 14);
     config.binding_access_probability = 50;
     config.expression_unit_probability = 15;

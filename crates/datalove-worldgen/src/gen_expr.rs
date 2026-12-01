@@ -908,20 +908,20 @@ pub fn gen_function_call<'db>(
 /// Note: bool is a local heap type, so no ownership tracking needed.
 fn gen_bool_atom<'db>(
     db: &'db dyn salsa::Database,
-    _rng: &mut SeededRng,
+    rng: &mut SeededRng,
     _config: &WorldGenConfig,
     ctx: &GenContext<'db>,
 ) -> String {
     let bool_type = gen_bool_type(db);
     let bool_vars = ctx.variables_of_type(db, bool_type);
 
-    if !bool_vars.is_empty() && _rng.random_bool(0.3) {
+    if !bool_vars.is_empty() && rng.random_bool(0.3) {
         // Variable reference. Bool is local heap, no consume needed.
-        let var = bool_vars[_rng.random_range(0..bool_vars.len())];
+        let var = bool_vars[rng.random_range(0..bool_vars.len())];
         var.name.C()
     } else {
         // Literal.
-        if _rng.random_bool(0.5) { "true".S() } else { "false".S() }
+        if rng.random_bool(0.5) { "true".S() } else { "false".S() }
     }
 }
 

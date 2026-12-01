@@ -2209,7 +2209,7 @@ give them, so that a drawn run can be repeated.
 | `literal_equiv_tests` | `LITERAL_EQUIV` | 500 from 0 | `test-literal-equiv`, 100000 from 1000000 |
 | `coverage_tests` | `WORLDGEN_COVERAGE` | 300 from 1200, 200 for the floors | `test-worldgen-coverage`, 1000 from 1000000 |
 | `worldgen_engine_tests` | `WORLDGEN_ENGINES` | 40 from 0 | `test-worldgen-engines`, 1000 from 1000000 |
-| `generative_reactive_tests` | `GENERATIVE_REACTIVE` | 20 from 20 | `test-generative-reactive`, 1000 from 1000000 |
+| `generative_reactive_tests` | `GENERATIVE_REACTIVE` | 20 from 60 | `test-generative-reactive`, 1000 from 1000000 |
 | `ownership_fuzz_tests` | `OWNERSHIP_FUZZ` | 2000 from 0 | `test-ownership-fuzz`, 100000 from 1000000 |
 
 Every recipe takes `SEED` and `COUNT`, and `SEED` may be `random`. `just

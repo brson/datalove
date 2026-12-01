@@ -176,6 +176,12 @@ pub struct GenContext<'db> {
     /// Consts in reach, which may be named as often as wanted.
     pub consts: Vec<ConstDef<'db>>,
 
+    /// What the consts this body declares are named with, before their
+    /// number: `C` in a script, and the function's name after it in a
+    /// function, whose numbers start again, so that one never shadows a const
+    /// the function can see.
+    pub const_prefix: String,
+
     /// Imported functions from other modules.
     pub imported_functions: Vec<FunctionSig<'db>>,
 
@@ -196,9 +202,9 @@ pub struct GenContext<'db> {
     /// Name of the current function being generated (to prevent self-recursion).
     pub current_function_name: Option<String>,
 
-    /// Maximum index of local functions that can be called (to prevent mutual recursion).
-    /// When set, only functions with index < this value can be called.
-    /// Functions are named fn0, fn1, fn2, etc.
+    /// How many of `functions`, from the first, may be called: those whose
+    /// bodies are written before this one, which prevents mutual recursion.
+    /// All of them when `None`.
     pub max_callable_function_index: Option<usize>,
 
     /// The generic functions in reach, which a call has to pick concrete
@@ -228,6 +234,7 @@ impl<'db> GenContext<'db> {
             type_aliases: Vec::new(),
             enums: Vec::new(),
             consts: Vec::new(),
+            const_prefix: "C".S(),
             imported_functions: Vec::new(),
             return_type: None,
             loop_depth: 0,
@@ -280,22 +287,15 @@ impl<'db> GenContext<'db> {
         let current_fn = self.current_function_name.as_deref();
         let max_index = self.max_callable_function_index;
 
-        // Filter local functions by index to prevent mutual recursion.
-        // Functions are named fn0, fn1, fn2, etc.
+        // Only those declared before the one being written, where that is
+        // limited, which prevents mutual recursion, and not that one, which
+        // prevents recursion but by fuel.
         let callable_local: Vec<_> = self.functions.iter()
-            .filter(move |f| {
-                // Exclude current function (self-recursion).
-                if current_fn == Some(f.name.as_str()) {
-                    return false;
-                }
-                // If max_callable_function_index is set, only allow functions with lower index.
-                if let Some(max_idx) = max_index {
-                    if let Some(idx) = extract_function_index(&f.name) {
-                        return idx < max_idx;
-                    }
-                }
-                true
+            .enumerate()
+            .filter(move |(at, f)| {
+                current_fn != Some(f.name.as_str()) && max_index.is_none_or(|max| *at < max)
             })
+            .map(|(_, f)| f)
             .collect();
 
         // Collect local function names for the shadowing check. Every local
@@ -330,15 +330,6 @@ impl<'db> GenContext<'db> {
         // Return callable local functions + non-shadowed imports.
         callable_local.into_iter()
             .chain(non_shadowed_imports.into_iter().rev())
-    }
-}
-
-/// Extract the numeric index from a function name like "fn0", "fn1", etc.
-fn extract_function_index(name: &str) -> Option<usize> {
-    if name.starts_with("fn") {
-        name[2..].parse().ok()
-    } else {
-        None
     }
 }
 
@@ -425,13 +416,17 @@ impl<'db> Default for GenContext<'db> {
     }
 }
 
-/// Check if a type is linear (has move semantics).
+/// Whether a type is linear, moved where it is used, rather than copied.
 ///
-/// Copy types: bool, u8-u64, i8-i64, usize, isize, f32, f64
-/// Linear types: int, string, list, map, set, tensor, table, data, error, etc.
+/// As the spec's section 5 has it: the scalars other than `int`, and atoms,
+/// are copy, and a term, option, tuple, struct or enum is copy if everything
+/// in it is. Everything else is linear.
+///
+/// A name is taken to be linear, which is safe however it resolves: the
+/// generator only declines to copy or to project what it takes to be linear.
+/// The names it writes as types are enums and type parameters.
 pub fn is_linear_type(type_hint: &TypeHint<'_>) -> bool {
     match type_hint {
-        // Copy types.
         TypeHint::Bool
         | TypeHint::U8
         | TypeHint::U16
@@ -444,9 +439,13 @@ pub fn is_linear_type(type_hint: &TypeHint<'_>) -> bool {
         | TypeHint::Index
         | TypeHint::Offset
         | TypeHint::F32
-        | TypeHint::F64 => false,
-
-        // Linear types.
+        | TypeHint::F64
+        | TypeHint::Atom(_) => false,
+        TypeHint::Option(o) => is_linear_type(&o.inner_type),
+        TypeHint::AnonTuple(t) => t.fields.iter().any(is_linear_type),
+        TypeHint::AnonStruct(t) => t.fields.iter().any(|f| is_linear_type(&f.type_hint)),
+        TypeHint::Term(t) => is_linear_type(&t.payload),
+        TypeHint::Enum(e) => e.variants.iter().any(|v| v.payload.as_deref().is_some_and(is_linear_type)),
         TypeHint::Int
         | TypeHint::String
         | TypeHint::Data
@@ -456,16 +455,9 @@ pub fn is_linear_type(type_hint: &TypeHint<'_>) -> bool {
         | TypeHint::Set(_)
         | TypeHint::Tensor(_)
         | TypeHint::Table(_)
-        | TypeHint::Option(_)
         | TypeHint::Result(_)
-        | TypeHint::AnonTuple(_)
-        | TypeHint::AnonStruct(_)
-
         | TypeHint::Alias(_)
         | TypeHint::ParseError(_)
-        | TypeHint::Atom(_)
-        | TypeHint::Term(_)
-        | TypeHint::Enum(_)
         // A recursive type recurs inside a collection, so it holds one.
         | TypeHint::Rec(_) => true,
     }
@@ -526,6 +518,31 @@ pub fn types_match<'db>(
         }
         (TypeHint::Tensor(ta), TypeHint::Tensor(tb)) => {
             ta.rank == tb.rank && types_match(db, (*ta.element_type).C(), (*tb.element_type).C())
+        }
+        (TypeHint::Table(ta), TypeHint::Table(tb)) => {
+            ta.columns.len() == tb.columns.len()
+                && ta.columns.iter().zip(tb.columns.iter())
+                    .all(|(ca, cb)| {
+                        ca.name.as_str(db) == cb.name.as_str(db)
+                            && types_match(db, (*ca.type_hint).C(), (*cb.type_hint).C())
+                    })
+        }
+        (TypeHint::Atom(aa), TypeHint::Atom(ab)) => aa.name.as_str(db) == ab.name.as_str(db),
+        (TypeHint::Term(ta), TypeHint::Term(tb)) => {
+            ta.name.as_str(db) == tb.name.as_str(db)
+                && types_match(db, (*ta.payload).C(), (*tb.payload).C())
+        }
+        (TypeHint::Enum(ea), TypeHint::Enum(eb)) => {
+            ea.variants.len() == eb.variants.len()
+                && ea.variants.iter().zip(eb.variants.iter())
+                    .all(|(va, vb)| {
+                        va.name.as_str(db) == vb.name.as_str(db)
+                            && match (&va.payload, &vb.payload) {
+                                (Some(pa), Some(pb)) => types_match(db, (**pa).C(), (**pb).C()),
+                                (None, None) => true,
+                                _ => false,
+                            }
+                    })
         }
         (TypeHint::Alias(na), TypeHint::Alias(nb)) => {
             na.name.as_str(db) == nb.name.as_str(db)

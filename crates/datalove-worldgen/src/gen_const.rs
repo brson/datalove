@@ -23,31 +23,14 @@ use crate::context::ConstDef;
 use crate::gen_type::gen_type_hint;
 use crate::pretty::{pretty_expr, pretty_type_hint};
 
-/// Whether a const may hold this type.
-///
-/// Everything. The spec says a const holds anything a function can compute,
-/// and it does now.
-///
-/// Kept as a function rather than deleted because the next thing added to the
-/// language will want asking.
-pub fn a_const_can_hold(_ty: &TypeHint<'_>) -> bool {
-    true
-}
-
-/// A type a const can hold, asked for until one comes back.
+/// A type for a const, which may be any: the spec says a const holds
+/// anything a function can compute.
 pub fn gen_const_type<'db>(
     db: &'db dyn salsa::Database,
     rng: &mut SeededRng,
     config: &WorldGenConfig,
 ) -> TypeHint<'db> {
-    for _ in 0..8 {
-        let candidate = gen_type_hint(db, rng, config);
-        if a_const_can_hold(&candidate) {
-            return candidate;
-        }
-    }
-    // Gave up asking; a number is always acceptable.
-    TypeHint::U32
+    gen_type_hint(db, rng, config)
 }
 
 /// Choose the consts a module defines.

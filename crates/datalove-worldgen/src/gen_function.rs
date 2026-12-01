@@ -128,6 +128,7 @@ pub fn gen_function<'db>(
     ctx.generic_functions = module_ctx.generic_functions.C();
     // Set current function name to prevent self-recursive calls.
     ctx.current_function_name = Some(sig.name.C());
+    ctx.const_prefix = format!("C{}_", sig.name);
     // And how far down the module the body may call, which is what stops two
     // functions calling each other. The module works this out; the body is
     // where it has to hold, and this context is a fresh one.

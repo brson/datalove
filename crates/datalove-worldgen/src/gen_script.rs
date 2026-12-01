@@ -415,12 +415,11 @@ fn gen_binding_access<'db>(
         10 => {
             // Its body may name the consts so far and call the functions the
             // script declared so far, not a module's, whose import the body
-            // would not bring along. Not the script's own consts, `CN`: the
-            // body numbers its consts from `C0`, which would shadow them.
+            // would not bring along.
             let name = format!("sf{}", ctx.functions.len());
             let sig = gen_function_signature(db, rng, &name, config);
             let mut scope = GenContext::new();
-            scope.consts = ctx.consts.iter().filter(|c| !c.name.starts_with('C')).cloned().collect();
+            scope.consts = ctx.consts.C();
             scope.functions = ctx.functions.C();
             let source = gen_function(db, rng, &sig, config, &scope);
             ctx.functions.push(sig);

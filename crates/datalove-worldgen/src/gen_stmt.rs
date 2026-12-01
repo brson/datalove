@@ -457,7 +457,14 @@ fn gen_set_with<'db>(
             }
         };
         let families = compound_ops(&target_type, mark);
-        let ops = &families[rng.random_range(0..families.len())];
+        // The checked or optional family, last where there is one, is taken
+        // half the time: the function returning its kind that it needs is
+        // rare enough without its being one choice among three as well.
+        let early_return = mark.is_some() && crate::gen_expr::is_fixed_int(&target_type);
+        let ops = match early_return && rng.random_bool(0.5) {
+            true => families.last().X(),
+            false => &families[rng.random_range(0..families.len())],
+        };
         let op = ops[rng.random_range(0..ops.len())].C();
         (var_name, steps, target_type, op)
     } else {
@@ -474,7 +481,11 @@ fn gen_set_with<'db>(
         // borrowed, and may even be the place itself.
         crate::gen_expr::gen_overflow_operand(db, rng, target_type, config, ctx)
     } else if steps.is_empty() {
-        gen_expr(db, rng, target_type, config, ctx)
+        // The value may move the binding, `set x = f(x)`, which the `set`
+        // then gives a value again.
+        let value = gen_expr(db, rng, target_type, config, ctx);
+        ctx.revive_variable(&var_name);
+        value
     } else {
         // What the value moves is gone before the target is reached, so it
         // may not move the binding the target is rooted at. Hidden, as a call
@@ -602,9 +613,8 @@ fn gen_key<'db>(
 ///
 /// Those the binary forms take: bare on floats and `int`, wrapping and
 /// saturating on the fixed integers, and the checked or optional family on
-/// those too where `mark` says the function returns its kind. By family so
-/// that each is as likely as the others: the option-returning functions the
-/// optional family needs are rare enough without its being outnumbered.
+/// those too, last, where `mark` says the function returns its kind. By
+/// family, so that each is as likely as the others whatever its size.
 fn compound_ops(type_hint: &TypeHint<'_>, mark: Option<&'static str>) -> Vec<Vec<String>> {
     let ops = |ops: &[&str]| ops.iter().map(|o| o.S()).collect::<Vec<_>>();
     match type_hint {
@@ -841,7 +851,7 @@ fn gen_const_let<'db>(
     var_counter: &mut usize,
     indent: &str,
 ) -> String {
-    let name = format!("C{}", *var_counter);
+    let name = format!("{}{}", ctx.const_prefix, *var_counter);
     *var_counter += 1;
 
     let type_hint = crate::gen_const::gen_const_type(db, rng, config);
@@ -870,15 +880,6 @@ fn gen_const_call_stmt<'db>(
     let candidates: Vec<FunctionSig<'db>> = ctx
         .callable_functions()
         .filter(|f| f.params.iter().any(|p| p.mode == crate::context::ParamMode::Const))
-        // A const fits a parameter where `types_match` says their types are
-        // one, which it does not know how to for every type, a table's
-        // among them: no const could be declared to fit one of those.
-        .filter(|f| {
-            f.params
-                .iter()
-                .filter(|p| p.mode == crate::context::ParamMode::Const)
-                .all(|p| crate::context::types_match(db, p.type_hint.C(), p.type_hint.C()))
-        })
         .filter(|f| crate::gen_expr::can_bind_arguments(db, f, ctx))
         .cloned()
         .collect();
@@ -896,7 +897,7 @@ fn gen_const_call_stmt<'db>(
         if fits && rng.random_bool(0.5) {
             continue;
         }
-        let name = format!("C{}", *var_counter);
+        let name = format!("{}{}", ctx.const_prefix, *var_counter);
         *var_counter += 1;
         let written = pretty_type_hint(db, param.type_hint.C());
         let value = crate::gen_const::gen_const_value(db, rng, param.type_hint.C(), config);
@@ -1253,12 +1254,7 @@ pub fn gen_for<'db>(
     var_counter: &mut usize,
     indent: &str,
 ) -> Option<String> {
-    let walkable: Vec<usize> = ctx.variables.iter().enumerate()
-        .filter(|(_, v)| !ctx.is_consumed(&v.name))
-        .filter(|(_, v)| matches!(v.type_hint,
-            TypeHint::List(_) | TypeHint::Set(_) | TypeHint::Map(_) | TypeHint::Tensor(_)))
-        .map(|(i, _)| i)
-        .collect();
+    let walkable = walkable_collections(ctx);
     if walkable.is_empty() {
         return Option::None;
     }
@@ -1330,6 +1326,70 @@ pub fn gen_for<'db>(
     Some(result)
 }
 
+/// The bindings in scope a `for` can walk, by their place in scope.
+fn walkable_collections(ctx: &GenContext<'_>) -> Vec<usize> {
+    ctx.variables.iter().enumerate()
+        .filter(|(_, v)| !ctx.is_consumed(&v.name))
+        .filter(|(_, v)| matches!(v.type_hint,
+            TypeHint::List(_) | TypeHint::Set(_) | TypeHint::Map(_) | TypeHint::Tensor(_)))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// One of `choices` by weight, among those offered here.
+///
+/// A kind of statement that cannot be written here is not offered, rather
+/// than offered and then written as a `let`, which made how often each kind
+/// was written depend on how often it could not be.
+fn pick<K: Copy>(rng: &mut SeededRng, choices: &[(u32, bool, K)]) -> K {
+    let offered: Vec<(u32, K)> =
+        choices.iter().filter(|(_, ok, _)| *ok).map(|(w, _, k)| (*w, *k)).collect();
+    let total: u32 = offered.iter().map(|(w, _)| w).sum();
+    let mut at = rng.random_range(0..total);
+    for (weight, kind) in offered {
+        if at < weight {
+            return kind;
+        }
+        at -= weight;
+    }
+    unreachable!("a draw under the total weight lands on a choice")
+}
+
+/// The kinds of statement the tables below pick among.
+#[derive(Clone, Copy)]
+enum Kind {
+    Let,
+    Var,
+    Set,
+    Break,
+    If,
+    Loop,
+    For,
+    DebugLog,
+}
+
+/// Write a statement of `kind`, which was offered because it can be.
+fn gen_kind<'db>(
+    db: &'db dyn salsa::Database,
+    rng: &mut SeededRng,
+    config: &WorldGenConfig,
+    ctx: &mut GenContext<'db>,
+    var_counter: &mut usize,
+    indent: &str,
+    kind: Kind,
+) -> String {
+    match kind {
+        Kind::Let => gen_let(db, rng, config, ctx, var_counter, indent),
+        Kind::Var => gen_var(db, rng, config, ctx, var_counter, indent),
+        Kind::Set => gen_set(db, rng, config, ctx, indent).expect("offered only with a mutable binding"),
+        Kind::Break => format!("{}break", indent),
+        Kind::If => gen_if(db, rng, config, ctx, var_counter, indent, false),
+        Kind::Loop => gen_loop(db, rng, config, ctx, var_counter, indent),
+        Kind::For => gen_for(db, rng, config, ctx, var_counter, indent).expect("offered only with a collection"),
+        Kind::DebugLog => gen_debuglog(db, rng, ctx, indent).expect("offered only with a live binding"),
+    }
+}
+
 /// Generate a simple statement (let, var, set).
 pub(crate) fn gen_simple_statement<'db>(
     db: &'db dyn salsa::Database,
@@ -1339,14 +1399,9 @@ pub(crate) fn gen_simple_statement<'db>(
     var_counter: &mut usize,
     indent: &str,
 ) -> String {
-    let choice = rng.random_range(0..10);
-    match choice {
-        0..=3 => gen_let(db, rng, config, ctx, var_counter, indent),
-        4..=6 => gen_var(db, rng, config, ctx, var_counter, indent),
-        7..=9 => gen_set(db, rng, config, ctx, indent)
-            .unwrap_or_else(|| gen_let(db, rng, config, ctx, var_counter, indent)),
-        _ => gen_let(db, rng, config, ctx, var_counter, indent),
-    }
+    let can_set = !ctx.mutable_variables().is_empty();
+    let kind = pick(rng, &[(4, true, Kind::Let), (3, true, Kind::Var), (3, can_set, Kind::Set)]);
+    gen_kind(db, rng, config, ctx, var_counter, indent, kind)
 }
 
 /// Generate a statement suitable for loop body.
@@ -1361,17 +1416,16 @@ fn gen_loop_body_statement<'db>(
     var_counter: &mut usize,
     indent: &str,
 ) -> String {
-    let choice = rng.random_range(0..14);
-    match choice {
-        0..=4 => gen_let(db, rng, config, ctx, var_counter, indent),
-        5..=8 => gen_var(db, rng, config, ctx, var_counter, indent),
-        9..=11 => gen_set(db, rng, config, ctx, indent)
-            .unwrap_or_else(|| gen_let(db, rng, config, ctx, var_counter, indent)),
-        12 => format!("{}break", indent),
-        // Removed: continue - would make final break unreachable.
-        13 if !ctx.at_max_depth(config) => gen_if(db, rng, config, ctx, var_counter, indent, false),
-        _ => gen_let(db, rng, config, ctx, var_counter, indent),
-    }
+    let can_set = !ctx.mutable_variables().is_empty();
+    let can_if = !ctx.at_max_depth(config);
+    let kind = pick(rng, &[
+        (5, true, Kind::Let),
+        (4, true, Kind::Var),
+        (3, can_set, Kind::Set),
+        (1, true, Kind::Break),
+        (1, can_if, Kind::If),
+    ]);
+    gen_kind(db, rng, config, ctx, var_counter, indent, kind)
 }
 
 /// Generate a function body statement.
@@ -1475,18 +1529,17 @@ pub fn gen_body_statement<'db>(
         }
     }
 
-    let choice = rng.random_range(0..13);
-    match choice {
-        0..=3 => gen_let(db, rng, config, ctx, var_counter, indent),
-        4..=5 => gen_var(db, rng, config, ctx, var_counter, indent),
-        6..=7 => gen_set(db, rng, config, ctx, indent)
-            .unwrap_or_else(|| gen_let(db, rng, config, ctx, var_counter, indent)),
-        8 if can_if => gen_if(db, rng, config, ctx, var_counter, indent, false),
-        9 if can_loop => gen_loop(db, rng, config, ctx, var_counter, indent),
-        12 if can_loop => gen_for(db, rng, config, ctx, var_counter, indent)
-            .unwrap_or_else(|| gen_let(db, rng, config, ctx, var_counter, indent)),
-        10..=11 if can_debuglog => gen_debuglog(db, rng, ctx, indent)
-            .unwrap_or_else(|| gen_let(db, rng, config, ctx, var_counter, indent)),
-        _ => gen_let(db, rng, config, ctx, var_counter, indent),
-    }
+    let can_set = !ctx.mutable_variables().is_empty();
+    let can_for = can_loop && !walkable_collections(ctx).is_empty();
+    let can_debuglog = can_debuglog && ctx.variables.iter().any(|v| !ctx.is_consumed(&v.name));
+    let kind = pick(rng, &[
+        (4, true, Kind::Let),
+        (2, true, Kind::Var),
+        (2, can_set, Kind::Set),
+        (1, can_if, Kind::If),
+        (1, can_loop, Kind::Loop),
+        (1, can_for, Kind::For),
+        (2, can_debuglog, Kind::DebugLog),
+    ]);
+    gen_kind(db, rng, config, ctx, var_counter, indent, kind)
 }
