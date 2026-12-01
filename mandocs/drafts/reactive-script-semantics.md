@@ -599,8 +599,12 @@ Once no more units are scheduled they are rerun in order.
 
 The analysis proceeds in two passes,
 scheduling recomputes then replays.
+The recompute pass is a single forward-only pass.
+The replay pass is bacwards then forwards,
+and repeats until settled.
 
-#### Recompute, going forward
+
+**1. Recompute, going forward**
 
 The modified unit recomputes.
 Then, in order through the units after it,
@@ -612,35 +616,39 @@ A set ends the chain:
 it doesn't consume the binding,
 so a new value before it doesn't reach the units after it.
 
+<!-- todo can we drop the terminology distinction between recompute and replay,
+just leave it implicit to the phased algorithm? -->
 
-#### Replay, backward and forward until settled
 
-**1. Replay, going backward.**
-A rerunning unit finds each binding as the whole session left it,
+**2. Replay, backward and forward until settled**
+
+For each scheduled rerun unit we schedule replays
+to reestablish the correct binding state.
+
+Backward:
+a rerunning unit finds each binding as subsequent units left it,
 not as it stood at the unit's own place.
 The two differ when the unit itself or a later unit
-changed the binding last time.
-So when a rerunning unit consumes a binding,
-in either version,
-and its new version doesn't set the binding,
-and it or a later unit changed the binding last time,
-the binding's setter replays.
+changed the binding in the old version.
+So when
+
+- a rerunning unit consumes a binding in either version,
+- and its new version doesn't set the binding,
+- and it or a later unit changed the binding in the old version,
+- then the binding's previous setter replays.
+
 The old version counts because its changes are still in the binding:
 if the old code updated a binding and the new code leaves it alone,
 the binding has to be rebuilt without that update.
 
-**2. Replay, going forward again.**
-A rerunning unit that sets a binding
+Forward:
+a rerunning unit that sets a binding
 erases every change later units made to it.
 So every later unit that changed the binding replays,
 to make its change again.
 
-A replay is a rerunning unit too,
-so rules 2 and 3 apply to it in turn,
-and repeat until they schedule nothing new.
-Rule 1 never needs to run again,
-because a replay computes nothing new.
-Then every scheduled unit runs, in order.
+The replay rules repeat until they schedule nothing new.
+Then every scheduled unit runs in order.
 
 
 
