@@ -530,6 +530,7 @@ We say that
 
 Every access type except read is a change.
 Every access type is either a consume or set, exclusively.
+Set is a subset of change.
 The _setter_ of a binding, as a unit finds it,
 is the nearest unit before that one that sets it:
 its provider, or an overwrite or revive after that.
@@ -592,18 +593,29 @@ so the session as it would stand between the two never runs.
 
 ### The rules
 
-**1. Recompute, going forward.**
+We perform a fixed point analysis over all units
+to schedule which need to be rerun.
+Once no more units are scheduled they are rerun in order.
+
+The analysis proceeds in two passes,
+scheduling recomputes then replays.
+
+#### Recompute, going forward
+
 The modified unit recomputes.
 Then, in order through the units after it,
 a unit recomputes if it consumes a binding
-and the last unit before it that provided or changed that binding recomputes.
+and the last unit before it that changed that binding recomputes.
 One pass is enough,
 because everything a unit consumes comes from before it.
-An overwrite ends the chain:
+A set ends the chain:
 it doesn't consume the binding,
 so a new value before it doesn't reach the units after it.
 
-**2. Replay, going backward.**
+
+#### Replay, backward and forward until settled
+
+**1. Replay, going backward.**
 A rerunning unit finds each binding as the whole session left it,
 not as it stood at the unit's own place.
 The two differ when the unit itself or a later unit
@@ -617,7 +629,7 @@ The old version counts because its changes are still in the binding:
 if the old code updated a binding and the new code leaves it alone,
 the binding has to be rebuilt without that update.
 
-**3. Replay, going forward again.**
+**2. Replay, going forward again.**
 A rerunning unit that sets a binding
 erases every change later units made to it.
 So every later unit that changed the binding replays,
@@ -629,157 +641,6 @@ and repeat until they schedule nothing new.
 Rule 1 never needs to run again,
 because a replay computes nothing new.
 Then every scheduled unit runs, in order.
-
-### Back to the budget script
-
-Editing `category` in unit 3:
-
-- Rule 1. Unit 6 consumes `category`, so it recomputes.
-  Units 7 and 8 consume `spent`, which unit 6 last changed,
-  so they recompute.
-- Rule 2. Unit 6 consumes `spent`,
-  which unit 6 updated and unit 8 took last time,
-  so its setter, unit 5, replays.
-- Rule 3. Unit 5 sets `spent`,
-  and the units that changed it after are 6 and 8,
-  which already rerun.
-
-Units 3, 5, 6, 7 and 8 rerun.
-Unit 5 is the one the naive rerun missed.
-
-Raising the dining budget in unit 4:
-
-- Rule 1. Unit 7 consumes `budget`, so it recomputes.
-  Unit 8 consumes `over`, which unit 7 provides, so it recomputes.
-- Rule 2. Unit 7 consumes `spent`, which unit 8 took last time,
-  so its setter, unit 5, replays.
-- Rule 3. Unit 5 sets `spent`,
-  so unit 6, which updated it, replays,
-  refilling it with the same totals as before.
-
-Units 4, 5, 6, 7 and 8 rerun.
-Units 5 and 6 only replay,
-and `spent` comes out as it was.
-Without them unit 7 would find `spent` empty,
-because unit 8 took it.
-
-The four experiments come out the same way:
-
-| experiment | rule 1 recomputes | rules 2 and 3 replay | reruns |
-|------------|-------------------|----------------------|--------|
-| forward    | 1, and 3, which reads `a` | nothing changed `a` or `b` | 1, 3 |
-| backward   | 3 | 2, since unit 3 updated `b` | 2, 3 |
-| chained    | 1, and 3, which reads `a` | 2, since unit 3 updated `b` | 1, 2, 3 |
-| access change | 3, and 4, since unit 3 now updates `b` | 1, since the old unit 3 updated `a` | 1, 3, 4 |
-
-In the last one `b` needs no replay:
-nothing changed it at or after unit 3 when the session last ran,
-so it still holds what unit 2 gave it.
-
-These rules leave out a few things the engine handles:
-a unit that shadows a name between a binding's provider and a unit that changed it,
-writes in units that may return early,
-and that a new version's accesses are only known once it compiles.
-The [test suite](../../botdocs/script-reactivity-cases.md) covers them.
-
-
-
-
-
-<!--
-
-A _step_ starts with one _modification_ of one unit,
-the _triggering unit_,
-and ends when the session holds what a fresh run of the current code would.
-Depending on the kind of modification we must
-_retract_ the effects of the old code,
-_apply_ the effects of the new code,
-or both.
-
-| modification | retract              | apply                |
-|--------------|----------------------|----------------------|
-| add          | -                    | yes                  |
-| fix          | -                    | yes                  |
-| delete       | yes                  | -                    |
-| break        | yes                  | -                    |
-| edit         | yes                  | yes                  |
-| rerun        | yes                  | yes                  |
-| data change  | yes                  | yes                  |
-| reorder      | yes, in the old place | yes, in the new place |
-
-A change to the data in a unit is a rerun of that unit,
-except that it now provides different values.
-Its code is the same,
-so it does to earlier bindings what it did before.
-A reorder is a delete and an add of the same unit,
-made in one step,
-so the session as it would stand between the two never runs.
-
-To retract or apply we must _restore_ the bindings
-mentioned in the triggering unit according to its old and new accesses,
-as well as the accesses to those bindings 
-
-
-
-
-
-The rules below say what each half calls for:
-more modifications,
-first back to the units before the triggering unit `T`,
-then forward to the units after `T`, and after each unit that runs again.
-
-**Backward**, to put earlier bindings back as `T` first found them:
-
-- **Retract.**
-  Restore every earlier binding the old code took, overwrote, updated or revived.
-- **Apply.**
-  Restore every earlier binding the new code reads, takes or updates
-  that a unit after `T` took or wrote.
-- **Overwrites.**
-  Don't restore a binding the new code overwrites or revives.
-  `T` won't look at what it held.
-- **Restore.**
-  To restore a binding,
-  rerun its provider,
-  then, in order, the units between it and `T` that took or wrote it.
-  A binding whose provider no longer runs has nothing to restore.
-
-**Forward**, to the units after `T`, and after each unit that runs again:
-
-- **Undone work.**
-  A unit that runs again rebuilds everything it provides and writes,
-  which undoes whatever later units took or wrote of it,
-  so those units rerun.
-- **Changed values.**
-  A later unit reruns if it reads, takes or updates a binding
-  whose value may have changed:
-  one the old or the new code provided or wrote,
-  before anything overwrites it again.
-  A unit rerun to restore a binding finds what it found before,
-  so it changes no values.
-  A unit rerun for a changed value or changed data may change values in turn.
-  An overwrite stops a change only while it writes what it wrote before.
-  If the provider now gives the binding another type,
-  or makes it a `let`,
-  the overwrite compiles to something else,
-  and is an edit or a break of its own.
-- **Changed names.**
-  A later unit breaks when a name it uses is no longer available to it:
-  its provider broke or was deleted,
-  a take of it was added,
-  or a revive of it was removed.
-  It's fixed when the name is available again.
-
-Every rerun, break and fix these rules call for
-is a modification of its own unit,
-and the rules apply to it in turn.
-What new code does to earlier bindings
-is only known once it is compiled,
-so each unit is compiled as it is collected.
-Collect them until nothing new is added,
-then run the collected units in order.
-
--->
 
 
 
@@ -825,6 +686,37 @@ These are also bindings and follow the same analysis,
 simplified since their values can't be mutated or moved.
 On each step the engine just needs to track where these
 are used and apply the same rules as `let` and `var`.
+
+
+
+
+## The budget script, diagrammed in terms of the rules
+
+<!-- reexplain the budget script,
+use stacked-block diagrams that include the terminology
+to explain every step.
+-->
+
+
+
+
+## A live example of the Datalove scripting engine
+
+This is the script from the intro,
+each cell a script unit.
+This is a replay captured from the actual Datalove scripting engine.
+It is presented in a similar style to the actual Datalove interactive CLI
+(the `datalove repl` command).
+
+<!--
+The replay is recorded from
+crates/datalove-doc-fixtures/replays/reactive-transactions.world;
+run `BLESS=1 cargo test -p datalove-doc-fixtures` to record it again.
+-->
+
+<div class="datalove-replay" data-replay="reactive-transactions"></div>
+<script src="../assets/datalove-replay.js"></script>
+<script src="../assets/reactive-transactions.replay.js"></script>
 
 
 
@@ -971,27 +863,6 @@ replay behavior is unsound compared to a fresh run.
 They developed a language and testing methodology.
 I adopted their technique of comparing every step to a fresh run.
 The rules developed here appear to pass all their cases and more.
-
-
-
-
-## A live example of the Datalove scripting engine
-
-This is the script from the intro,
-each cell a script unit.
-This is a replay captured from the actual Datalove scripting engine.
-It is presented in a similar style to the actual Datalove interactive CLI
-(the `datalove repl` command).
-
-<!--
-The replay is recorded from
-crates/datalove-doc-fixtures/replays/reactive-transactions.world;
-run `BLESS=1 cargo test -p datalove-doc-fixtures` to record it again.
--->
-
-<div class="datalove-replay" data-replay="reactive-transactions"></div>
-<script src="../assets/datalove-replay.js"></script>
-<script src="../assets/reactive-transactions.replay.js"></script>
 
 
 
