@@ -157,12 +157,16 @@ What is left:
   `jit_unwind_tests` checks it. Windows unwind information is not
   registered, so there a panic under compiled code still aborts. The macOS
   path, which registers each frame description apart, is untested.
-- **A panic in a rider loaded as a library aborts.** A rider built as a
-  dylib links its own copy of Rust's runtime, and the host's cannot catch
-  that copy's panics (`Rust cannot catch foreign exceptions`), on any engine.
-  A native should not panic on anything a program can pass it, but one with
-  a bug ends the process. Catching at each export, in the code that
-  generates riders' entry points, would turn that into a failure
+- **A panic in a rider loaded as a library aborts.** The interpreters and
+  the JIT load a workspace's riders as one `cdylib` (`rider_build`), and a
+  `cdylib` links its own copy of Rust's std, panic runtime and all. The
+  unwinder (`libgcc_s`) is shared, so the panic travels into the host, but
+  the host's panic runtime knows the exception for another copy's and aborts
+  (`Rust cannot catch foreign exceptions`), on every engine. The sys riders
+  do not have this: `datalove-sys-packages` links them into the host, which
+  calls them by address. A native should not panic on anything a program can
+  pass it, but one with a bug ends the process. Catching at each export, on
+  the rider's side of the boundary, would turn that into a failure
   (`dtlv_rti_fail`).
 - **A panic in AOT code aborts.** Neither AOT backend emits unwind
   information, so a panic in the runtime or a native under compiled code
