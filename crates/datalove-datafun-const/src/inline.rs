@@ -124,6 +124,13 @@ fn inline_block_consts(block: &mut IrBlock, value_to_const: &LookupMap<ValueId, 
     let mut replacements: Vec<(usize, Vec<Instruction>)> = Vec::new();
 
     for (idx, instr) in block.instructions.iter().enumerate() {
+        // A const promoted to a static is folded already, and its value is a
+        // reference to it, which a `Const` in its place would not be. A script
+        // specializes a module's function from the finished function, where
+        // the consts not naming a const parameter are promoted.
+        if matches!(instr, Instruction::StaticRef { .. }) {
+            continue;
+        }
         // Check if this instruction defines a const value.
         if let Some(dest) = instr.dest() {
             if let Some(const_value) = value_to_const.get(&dest) {

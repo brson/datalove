@@ -1,0 +1,78 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "module",
+            name: Some("local/gen/m"),
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    fn f(p0):
+                    block0:
+                        v0 = staticref "test"
+                        v1 = clone *v0
+                        return v1
+                    
+                    fn g(p0, p1):
+                    block0:
+                        v0 = staticref "tuple"
+                        v1 = getfield p0.0
+                        v2 = getfield p0.0
+                        v3 = add.wrap v1, v2
+                        debuglog v3
+                        v4 = clone *v0
+                        return v4
+                """,
+            ),
+            output: "",
+        ),
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = const 1u16
+                        v2 = const (2u16)
+                        v3 = call u0()
+                        debuglog v3
+                        drop v3
+                        v4 = const 3u16
+                        v5 = call u1(v4)
+                        debuglog v5
+                        drop v5
+                        unit_end
+                    
+                    fn f__ct0():
+                    block0:
+                        v0 = staticref "test"
+                        v1 = clone *v0
+                        return v1
+                    
+                    fn g__ct1(p0):
+                    block0:
+                        v0 = staticref "tuple"
+                        v3 = const 4u16
+                        debuglog v3
+                        v4 = clone *v0
+                        return v4
+                """,
+            ),
+            output: "(fragment executed)",
+            debug_output: Some("\"test\"\n4\n\"tuple\"\n"),
+        ),
+    ],
+)

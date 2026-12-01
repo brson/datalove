@@ -1,0 +1,32 @@
+// A script calls a module's function with a const argument, which copies the
+// function for that value into the script unit. The copy is made from the
+// module's function as finished, where a const of its own that names no const
+// parameter, `S`, is already promoted to a static: built once, its value a
+// reference to it. Evaluating the copy's consts wrote a plain `Const` over
+// that `StaticRef`, leaving its type a reference, and the string was built
+// with the wrong type's descriptor. A promoted const is folded already, and
+// is left as it is. Found by worldgen's const parameters, seed 1000700.
+----------
+module local/gen/m
+----------
+fun f(const p: u16): string
+  const S: string = "test"
+  ret S@
+end fun
+
+fun g(const p: (u16,), q: u16): string
+  const S: string = "tuple"
+  const N: u16 = p.0 +% p.0
+  debuglog N
+  ret S@
+end fun
+----------
+scriptunit-fragment
+----------
+require module local/gen/m
+import m.f
+import m.g
+const C: u16 = : u16 / 1
+const T: (u16,) = (: u16 / 2,)
+debuglog f(C)
+debuglog g(T, : u16 / 3)
