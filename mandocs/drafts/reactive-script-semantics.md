@@ -530,7 +530,6 @@ We say that
 
 Every access type except read is a change.
 Every access type is either a consume or set, exclusively.
-
 The _setter_ of a binding, as a unit finds it,
 is the nearest unit before that one that sets it:
 its provider, or an overwrite or revive after that.

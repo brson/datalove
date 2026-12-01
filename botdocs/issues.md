@@ -46,7 +46,6 @@ home here.
   - [A generic's descriptor-table cache holds one binding](#a-generics-descriptor-table-cache-holds-one-binding)
   - [No inlining in Cranelift, and the C backend is built at -O0](#no-inlining-in-cranelift-and-the-c-backend-is-built-at--o0)
   - [The C backend emits code the size of the data](#the-c-backend-emits-code-the-size-of-the-data)
-  - [The C backend calls a runtime function it never declares](#the-c-backend-calls-a-runtime-function-it-never-declares)
   - [A script's data const is copied into the unit that declares it](#a-scripts-data-const-is-copied-into-the-unit-that-declares-it)
   - [The allocator keeps every block it has ever handed out](#the-allocator-keeps-every-block-it-has-ever-handed-out)
 
