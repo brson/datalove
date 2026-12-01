@@ -215,6 +215,22 @@ const VALUES: &[&str] = &["0", "1", "-1", "300", "true", "\"s\"", "1.5", "none",
 const STEPS: &[&str] = &[".0", ".1", ".a", ".zz", "[0]?", "[0]!", "[0]", "[true]?", ".0[0]?", "[0]?.0", "[0]?[0]?", "[0]"];
 const OPS: &[&str] = &["+", "-", "*", "/", "+!", "-!", "*?", "/?", "+%", "*%", "-|", "*|", "==", ".<", "and"];
 
+/// Where in `line` the first ` = ` outside any brackets is.
+fn top_level_assign(line: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    for (at, c) in line.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            '=' if depth == 0 && line[..at].ends_with(' ') && line[at + 1..].starts_with(' ') => {
+                return Some(at - 1);
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// One random change to one line of a script.
 fn mutate(rng: &mut SeededRng, text: &str) -> String {
     let mut lines: Vec<String> = text.lines().map(|l| l.S()).collect();
@@ -264,7 +280,9 @@ fn mutate(rng: &mut SeededRng, text: &str) -> String {
         }
         // What the line binds, sets or returns, replaced by a value. A type
         // alias's `=` is followed by a type, not a value.
-        1 => match line.find(" = ").filter(|_| !is_alias).or_else(|| line.find("ret ").map(|p| p + 1)) {
+        // The binding's `=` is the first outside any brackets: one inside is a
+        // struct literal's or a destructuring pattern's field.
+        1 => match top_level_assign(&line).filter(|_| !is_alias).or_else(|| line.find("ret ").map(|p| p + 1)) {
             Some(p) => fmt!("{} {}", &line[..p + 2].trim_end(), pick(rng, VALUES)),
             None => line,
         },
