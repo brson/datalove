@@ -4,7 +4,13 @@ import string.truncate
 import string.len
 
 var s = "hello world"
-call truncate(mut s, : index / 5)
+let cut = truncate(mut s, : index / 5)
 let len1 = len(ref s)
+// Longer than the string leaves it.
+let kept = truncate(mut s, : index / 9)
 
-let output = (s, len1)
+// Inside the two bytes of the e-acute, which leaves the string as it was.
+var t = "caf\u{e9}"
+let refused = truncate(mut t, : index / 4)
+
+let output = (s, len1, cut, kept, t, refused)

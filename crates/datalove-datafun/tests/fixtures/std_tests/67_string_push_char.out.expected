@@ -1,1 +1,1 @@
-("Hi", 2)
+("Hi", 2, ok (), ok (), er error "not a Unicode scalar value")

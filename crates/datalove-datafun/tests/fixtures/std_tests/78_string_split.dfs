@@ -1,17 +1,19 @@
 require module sys/std/string
+require module sys/std/option
 
 import string.split
 import string.lines
 import string.split_whitespace
 import string.concat
 import string.from_char
+import option.unwrap_or
 
 let a = split(ref "hello world foo", ref " ")
 let b = split(ref "a::b::c", ref "::")
 let c = split(ref "no-delim", ref ",")
 
 // Build a string with actual newlines via from_char(10).
-let nl = from_char(10)
+let nl = unwrap_or(from_char(10), "")
 let multiline = concat(ref concat(ref concat(ref concat(ref "line1", ref nl), ref "line2"), ref nl), ref "line3")
 let d = lines(ref multiline)
 let e = lines(ref "single")

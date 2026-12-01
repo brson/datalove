@@ -236,10 +236,13 @@ end fun
 
 // --- In-place Mutation ---
 
-// Appends a character (codepoint) to the string.
-fun push_char(mut self: string, ch: u32)
-  inline
-  call string_push_char(mut self, ch)
+// Appends a character (codepoint) to the string. Fails if `ch` is not a
+// Unicode scalar value, leaving the string as it was.
+fun push_char(mut self: string, ch: u32): !()
+  if string_push_char(mut self, ch)
+    ret ok ()
+  end if
+  ret er(error "not a Unicode scalar value")
 end fun
 
 // Appends another string.
@@ -254,10 +257,14 @@ fun pop(mut self: string): ?u32
   ret string_pop(mut self)
 end fun
 
-// Truncates the string to the given byte length.
-fun truncate(mut self: string, new_len: index)
-  inline
-  call string_truncate(mut self, new_len)
+// Truncates the string to the given byte length, or leaves it if it is no
+// longer. Fails if the length falls inside a character, leaving the string as
+// it was.
+fun truncate(mut self: string, new_len: index): !()
+  if string_truncate(mut self, new_len)
+    ret ok ()
+  end if
+  ret er(error "not a character boundary")
 end fun
 
 // Clears the string, making it empty.
@@ -266,16 +273,23 @@ fun clear(mut self: string)
   call string_clear(mut self)
 end fun
 
-// Inserts a character at the given byte index.
-fun insert_char(mut self: string, index: index, ch: u32)
-  inline
-  call string_insert_char(mut self, index, ch)
+// Inserts a character at the given byte index. Fails if the index is not
+// where a character starts or the end, or `ch` is not a Unicode scalar value,
+// leaving the string as it was.
+fun insert_char(mut self: string, index: index, ch: u32): !()
+  if string_insert_char(mut self, index, ch)
+    ret ok ()
+  end if
+  ret er(error "not a character boundary, or not a Unicode scalar value")
 end fun
 
-// Inserts a string at the given byte index.
-fun insert_str(mut self: string, index: index, ref other: string)
-  inline
-  call string_insert_str(mut self, index, ref other)
+// Inserts a string at the given byte index. Fails if the index is not where a
+// character starts or the end, leaving the string as it was.
+fun insert_str(mut self: string, index: index, ref other: string): !()
+  if string_insert_str(mut self, index, ref other)
+    ret ok ()
+  end if
+  ret er(error "not a character boundary")
 end fun
 
 // Removes and returns the character at the given byte index.
@@ -292,8 +306,9 @@ fun new(): string
   ret ""
 end fun
 
-// Creates a string from a single character (codepoint).
-fun from_char(ch: u32): string
+// Creates a string from a single character (codepoint), or none if it is not a
+// Unicode scalar value.
+fun from_char(ch: u32): ?string
   inline
   ret string_from_char(ch)
 end fun

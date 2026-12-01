@@ -472,12 +472,16 @@ impl<'a> StringMut<'a> {
 
     /// Shorten the string to `len` bytes, or leave it if it is no longer.
     ///
-    /// Panics if `len` is not on a character boundary.
-    pub fn truncate(&mut self, len: usize) {
-        if len < self.len() {
-            assert!(self.as_str().is_char_boundary(len), "truncate: not a char boundary");
-            self.set_len(len);
+    /// False if `len` falls inside a character, which leaves it as it was.
+    pub fn truncate(&mut self, len: usize) -> bool {
+        if len >= self.len() {
+            return true;
         }
+        if !self.as_str().is_char_boundary(len) {
+            return false;
+        }
+        self.set_len(len);
+        true
     }
 
     /// Remove the last character and return it.
@@ -501,6 +505,11 @@ impl<'a> StringMut<'a> {
         Some(ch)
     }
 
+    /// Whether `idx` is where a character starts, or the end.
+    pub fn is_char_boundary(&self, idx: usize) -> bool {
+        self.as_str().is_char_boundary(idx)
+    }
+
     /// Append `other`, growing the buffer through the runtime if it has to.
     pub fn push_str(&mut self, other: &str) -> RtStatus {
         if other.is_empty() {
@@ -519,10 +528,11 @@ impl<'a> StringMut<'a> {
         }
     }
 
-    /// Insert `other` at byte `idx`, or do nothing if `idx` is not on a
-    /// character boundary.
+    /// Insert `other` at byte `idx`, which is on a character boundary
+    /// ([`StringMut::is_char_boundary`]).
     pub fn insert_str(&mut self, idx: usize, other: &str) -> RtStatus {
-        if other.is_empty() || idx > self.len() || !self.as_str().is_char_boundary(idx) {
+        assert!(self.is_char_boundary(idx), "an insertion at a character boundary");
+        if other.is_empty() {
             return RtStatus::Ok;
         }
         // Appended, then turned into place: the tail after `idx` rotates right

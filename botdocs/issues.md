@@ -157,6 +157,17 @@ What is left:
   `jit_unwind_tests` checks it. Windows unwind information is not
   registered, so there a panic under compiled code still aborts. The macOS
   path, which registers each frame description apart, is untested.
+- **A panic in a rider loaded as a library aborts.** A rider built as a
+  dylib links its own copy of Rust's runtime, and the host's cannot catch
+  that copy's panics (`Rust cannot catch foreign exceptions`), on any engine.
+  A native should not panic on anything a program can pass it, but one with
+  a bug ends the process. Catching at each export, in the code that
+  generates riders' entry points, would turn that into a failure
+  (`dtlv_rti_fail`).
+- **A panic in AOT code aborts.** Neither AOT backend emits unwind
+  information, so a panic in the runtime or a native under compiled code
+  ends in `failed to initiate panic` and SIGABRT, after printing its message,
+  rather than `Error:` and exit 1.
 - **Unchecked native recursion:** the runtime's destroy, clone, compare and
   print recurse as deep as a value nests. Without recursive types that is
   bounded by the type.

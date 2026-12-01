@@ -5,8 +5,10 @@ import string.push_char
 import string.len
 
 var s = new()
-call push_char(mut s, : u32 / 72)
-call push_char(mut s, : u32 / 105)
+let pushed = push_char(mut s, : u32 / 72)
+let pushed2 = push_char(mut s, : u32 / 105)
+// A surrogate is no character, and leaves the string as it was.
+let refused = push_char(mut s, : u32 / 55296)
 let len1 = len(ref s)
 
-let output = (s, len1)
+let output = (s, len1, pushed, pushed2, refused)

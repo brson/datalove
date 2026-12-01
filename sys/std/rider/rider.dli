@@ -53,20 +53,24 @@ native fun string_to_lowercase(ref self: string): string
 native fun string_to_uppercase(ref self: string): string
 
 // Construction.
-native fun string_from_char(ch: u32): string
+native fun string_from_char(ch: u32): ?string
 
 // Replacement.
 native fun string_replacen(ref self: string, ref pattern: string, ref replacement: string, n: index): string
 
 // In-place mutation.
 native fun string_push_str(mut self: string, ref other: string)
-native fun string_push_char(mut self: string, ch: u32)
+// False if `ch` is not a Unicode scalar value, which leaves the string as it was.
+native fun string_push_char(mut self: string, ch: u32): bool
 native fun string_clear(mut self: string)
 native fun string_pop(mut self: string): ?u32
-native fun string_truncate(mut self: string, new_len: index)
+// False if `new_len` falls inside a character, which leaves the string as it was.
+native fun string_truncate(mut self: string, new_len: index): bool
 native fun string_remove(mut self: string, index: index): ?u32
-native fun string_insert_char(mut self: string, index: index, ch: u32)
-native fun string_insert_str(mut self: string, index: index, ref other: string)
+// False if `index` is not where a character starts or the end, or `ch` is not
+// a Unicode scalar value, which leaves the string as it was.
+native fun string_insert_char(mut self: string, index: index, ch: u32): bool
+native fun string_insert_str(mut self: string, index: index, ref other: string): bool
 
 // Character access.
 native fun string_char_at(ref self: string, index: index): ?u32

@@ -1,1 +1,1 @@
-"abcd"
+("abcd", ok (), ok (), er error "not a character boundary", er error "not a character boundary, or not a Unicode scalar value", "é", er error "not a character boundary, or not a Unicode scalar value")

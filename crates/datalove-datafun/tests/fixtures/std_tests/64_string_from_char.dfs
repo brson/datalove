@@ -4,5 +4,8 @@ import string.from_char
 
 let a = from_char(: u32 / 65)
 let b = from_char(: u32 / 48)
+// A surrogate and one past the last codepoint are no characters.
+let c = from_char(: u32 / 55296)
+let d = from_char(: u32 / 1114112)
 
-let output = (a, b)
+let output = (a, b, c, d)

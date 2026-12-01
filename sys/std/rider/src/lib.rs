@@ -471,11 +471,13 @@ pub unsafe extern "C-unwind" fn dlr_std__string_push_char(
     rt: LocalRtHandle,
     self_ptr: &mut rtdt::String, self_td: &rtdt::TyDesc,
     ch_ptr: &u32, _ch_td: &rtdt::TyDesc,
-    _out: rtdt::AnyOut<'_>, _out_td: &rtdt::TyDesc,
+    out: &mut MaybeUninit<u8>, _out_td: &rtdt::TyDesc,
 ) -> u8 {
     let Some(ch) = char::from_u32(*ch_ptr) else {
-        return OK; // Invalid codepoint: no-op.
+        out.write(false as u8);
+        return OK;
     };
+    out.write(true as u8);
     let mut s = unsafe { StringMut::new(rt, self_ptr, self_td) };
     s.push_str(ch.encode_utf8(&mut [0u8; 4])) as u8
 }
@@ -498,10 +500,10 @@ pub unsafe extern "C-unwind" fn dlr_std__string_truncate(
     rt: LocalRtHandle,
     self_ptr: &mut rtdt::String, self_td: &rtdt::TyDesc,
     len_ptr: &rtdt::Index, _len_td: &rtdt::TyDesc,
-    _out: rtdt::AnyOut<'_>, _out_td: &rtdt::TyDesc,
+    out: &mut MaybeUninit<u8>, _out_td: &rtdt::TyDesc,
 ) -> u8 {
     let len = len_ptr.as_usize();
-    unsafe { StringMut::new(rt, self_ptr, self_td) }.truncate(len);
+    out.write(unsafe { StringMut::new(rt, self_ptr, self_td) }.truncate(len) as u8);
     OK
 }
 
@@ -526,13 +528,15 @@ pub unsafe extern "C-unwind" fn dlr_std__string_insert_char(
     self_ptr: &mut rtdt::String, self_td: &rtdt::TyDesc,
     idx_ptr: &rtdt::Index, _idx_td: &rtdt::TyDesc,
     ch_ptr: &u32, _ch_td: &rtdt::TyDesc,
-    _out: rtdt::AnyOut<'_>, _out_td: &rtdt::TyDesc,
+    out: &mut MaybeUninit<u8>, _out_td: &rtdt::TyDesc,
 ) -> u8 {
     let idx = idx_ptr.as_usize();
-    let Some(ch) = char::from_u32(*ch_ptr) else {
-        return OK; // Invalid codepoint: no-op.
-    };
     let mut s = unsafe { StringMut::new(rt, self_ptr, self_td) };
+    let (Some(ch), true) = (char::from_u32(*ch_ptr), s.is_char_boundary(idx)) else {
+        out.write(false as u8);
+        return OK;
+    };
+    out.write(true as u8);
     s.insert_str(idx, ch.encode_utf8(&mut [0u8; 4])) as u8
 }
 
@@ -542,11 +546,16 @@ pub unsafe extern "C-unwind" fn dlr_std__string_insert_str(
     self_ptr: &mut rtdt::String, self_td: &rtdt::TyDesc,
     idx_ptr: &rtdt::Index, _idx_td: &rtdt::TyDesc,
     other_ptr: &rtdt::String, _other_td: &rtdt::TyDesc,
-    _out: rtdt::AnyOut<'_>, _out_td: &rtdt::TyDesc,
+    out: &mut MaybeUninit<u8>, _out_td: &rtdt::TyDesc,
 ) -> u8 {
     let idx = idx_ptr.as_usize();
     let other = other_ptr.as_str();
     let mut s = unsafe { StringMut::new(rt, self_ptr, self_td) };
+    if !s.is_char_boundary(idx) {
+        out.write(false as u8);
+        return OK;
+    }
+    out.write(true as u8);
     s.insert_str(idx, other) as u8
 }
 
@@ -757,19 +766,11 @@ pub unsafe extern "C-unwind" fn dlr_std__string_from_i32(
 pub unsafe extern "C-unwind" fn dlr_std__string_from_char(
     rt: LocalRtHandle,
     ch_ptr: &u32, _ch_td: &rtdt::TyDesc,
-    out: &mut MaybeUninit<rtdt::String>, out_td: &rtdt::TyDesc,
+    out: rtdt::AnyOut<'_>, _out_td: &rtdt::TyDesc,
 ) -> u8 {
-    let codepoint = *ch_ptr;
-    match char::from_u32(codepoint) {
-        Some(ch) => {
-            let mut buf = [0u8; 4];
-            let s = ch.encode_utf8(&mut buf);
-            unsafe { write_string_result(rt, out, out_td, s) }
-        }
-        None => {
-            // Invalid codepoint: return empty string.
-            unsafe { write_string_result(rt, out, out_td, "") }
-        }
+    match char::from_u32(*ch_ptr) {
+        Some(ch) => unsafe { rider_helpers::write_option_some_string(rt, out, ch.encode_utf8(&mut [0u8; 4])) as u8 },
+        None => { unsafe { rider_helpers::write_option_none(out) }; OK },
     }
 }
 

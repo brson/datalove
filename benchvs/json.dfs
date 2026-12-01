@@ -147,7 +147,7 @@ fun expected(ref p: Parser, ref what: string): error
   if p.current == END
     ret error "Unexpected end of input"
   end if
-  var message = string.from_char(69)
+  var message = "E"
   call string.push_str(mut message, ref "xpected ")
   call string.push_str(mut message, ref what)
   ret error message
@@ -303,17 +303,17 @@ fun read_escape(mut p: Parser): !()
   call read(mut p)
   let c = p.current@
   if c == 34 or c == 47 or c == 92
-    call string.push_char(mut p.capture, c)
+    call string.push_char(mut p.capture, c)!
   else if c == 98
-    call string.push_char(mut p.capture, 8)
+    call string.push_char(mut p.capture, 8)!
   else if c == 102
-    call string.push_char(mut p.capture, 12)
+    call string.push_char(mut p.capture, 12)!
   else if c == 110
-    call string.push_char(mut p.capture, 10)
+    call string.push_char(mut p.capture, 10)!
   else if c == 114
-    call string.push_char(mut p.capture, 13)
+    call string.push_char(mut p.capture, 13)!
   else if c == 116
-    call string.push_char(mut p.capture, 9)
+    call string.push_char(mut p.capture, 9)!
   else
     ret er expected(ref p, ref "valid escape sequence")
   end if

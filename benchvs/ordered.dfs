@@ -185,12 +185,12 @@ fun checksum<T>(elems: [T], ref probes: [T]): !u32 where { T is ord, }
 end fun
 
 // Three letters from `a` to `h`, one for each three of the low nine bits.
-fun word(r: u32): string
+fun word(r: u32): !string
   var s = string.new()
-  call string.push_char(mut s, 97 +% u32.bitand(r, 7))
-  call string.push_char(mut s, 97 +% u32.bitand(u32.shift_right_wrapping(r, 3), 7))
-  call string.push_char(mut s, 97 +% u32.bitand(u32.shift_right_wrapping(r, 6), 7))
-  ret s
+  call string.push_char(mut s, 97 +% u32.bitand(r, 7))!
+  call string.push_char(mut s, 97 +% u32.bitand(u32.shift_right_wrapping(r, 3), 7))!
+  call string.push_char(mut s, 97 +% u32.bitand(u32.shift_right_wrapping(r, 6), 7))!
+  ret ok s
 end fun
 
 fun ints(mut seed: u32): [u32]
@@ -217,25 +217,25 @@ fun floats(mut seed: u32): [f64]
   ret xs
 end fun
 
-fun words(mut seed: u32): [string]
+fun words(mut seed: u32): ![string]
   var xs: [string] = []
   var i: u32 = 0
   loop while i .< SIZE
-    call list.push(mut xs, word(next(mut seed)))
+    call list.push(mut xs, word(next(mut seed))!)
     set i +%= 1
   end loop
-  ret xs
+  ret ok xs
 end fun
 
-fun pairs(mut seed: u32): [(string, u32)]
+fun pairs(mut seed: u32): ![(string, u32)]
   var xs: [(string, u32)] = []
   var i: u32 = 0
   loop while i .< SIZE
     let r = next(mut seed)
-    call list.push(mut xs, (word(u32.shift_right_wrapping(r, 2)), u32.bitand(r, 3)))
+    call list.push(mut xs, (word(u32.shift_right_wrapping(r, 2))!, u32.bitand(r, 3)))
     set i +%= 1
   end loop
-  ret xs
+  ret ok xs
 end fun
 
 fun benchmark(mut seed: u32): !u32
@@ -244,10 +244,10 @@ fun benchmark(mut seed: u32): !u32
   set total +%= checksum(ints(mut seed), ref int_probes)!
   let float_probes = floats(mut seed)
   set total +%= checksum(floats(mut seed), ref float_probes)!
-  let word_probes = words(mut seed)
-  set total +%= checksum(words(mut seed), ref word_probes)!
-  let pair_probes = pairs(mut seed)
-  set total +%= checksum(pairs(mut seed), ref pair_probes)!
+  let word_probes = words(mut seed)!
+  set total +%= checksum(words(mut seed)!, ref word_probes)!
+  let pair_probes = pairs(mut seed)!
+  set total +%= checksum(pairs(mut seed)!, ref pair_probes)!
   ret ok total
 end fun
 

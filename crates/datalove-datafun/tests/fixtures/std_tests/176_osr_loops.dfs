@@ -44,7 +44,7 @@ fun repeats(n: u32): ![string]
         var label: string = "x"
         var k: u32 = 0
         loop while k .< i
-            call string.push_char(mut label, 121)
+            call string.push_char(mut label, 121)!
             set k +!= 1
         end loop
         var j: u32 = 0

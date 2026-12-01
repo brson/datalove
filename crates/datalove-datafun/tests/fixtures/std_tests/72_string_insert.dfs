@@ -4,7 +4,12 @@ import string.insert_char
 import string.insert_str
 
 var s = "ad"
-call insert_char(mut s, : index / 1, : u32 / 98)
-call insert_str(mut s, : index / 2, ref "c")
+let b = insert_char(mut s, : index / 1, : u32 / 98)
+let c = insert_str(mut s, : index / 2, ref "c")
+// Past the end, a surrogate, and inside a character are all refused.
+let past = insert_str(mut s, : index / 5, ref "x")
+let surrogate = insert_char(mut s, : index / 0, : u32 / 55296)
+var t = "\u{e9}"
+let inside = insert_char(mut t, : index / 1, : u32 / 120)
 
-let output = s
+let output = (s, b, c, past, surrogate, t, inside)
