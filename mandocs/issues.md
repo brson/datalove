@@ -1,3 +1,8 @@
+## 2026/12/01 collection ooms are runtime aborts
+
+making them checkable would add more syntax
+
+
 ## 2026/10/08 sys/std/int functions take args by val
 
 seems like a lot of them should be ref
