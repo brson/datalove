@@ -127,8 +127,8 @@ fn run_map(ty: &Types, Input { handle, inserts, removes }: Input) {
             std::mem::forget(key);
         }
         for key in &removes {
-            rt::dtlv_rti_btreemap_remove_local(
-                handle, rtdt::AnyMut::from_mut(&mut map), ty.map, rtdt::AnyRef::from_ref(key), ty.string);
+            assert_eq!(rt::dtlv_rti_btreemap_remove_local(
+                handle, rtdt::AnyMut::from_mut(&mut map), ty.map, rtdt::AnyRef::from_ref(key), ty.string), datalove_rt::c::RtStatus::Ok);
         }
         assert_eq!(map.len, rtdt::Index::ZERO);
         rt::dtlv_rti_btreemap_destroy_local(handle, rtdt::AnyOwned::new((&mut map) as *mut _ as *mut u8), ty.map);
@@ -156,9 +156,9 @@ fn run_set(ty: &Types, Input { handle, inserts, removes }: Input) {
             std::mem::forget(key);
         }
         for key in &removes {
-            rt::dtlv_rti_btreeset_remove_local(
+            assert_eq!(rt::dtlv_rti_btreeset_remove_local(
                 handle, rtdt::AnyMut::from_mut(&mut set), ty.set, rtdt::AnyRef::from_ref(key), ty.string,
-                rtdt::AnyOut::new(&mut flag as *mut bool as *mut u8));
+                rtdt::AnyOut::new(&mut flag as *mut bool as *mut u8)), datalove_rt::c::RtStatus::Ok);
         }
         rt::dtlv_rti_btreeset_destroy_local(handle, rtdt::AnyOwned::new((&mut set) as *mut _ as *mut u8), ty.set);
         finish(ty, handle, removes);

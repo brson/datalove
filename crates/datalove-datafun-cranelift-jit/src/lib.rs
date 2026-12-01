@@ -626,8 +626,8 @@ mod tests {
         assert!(matches!(recorded, Recorded::Compiled { .. }), "refused rather than compiled");
 
         // Compiling it built the value, so asking again finds the same one.
-        let first = interp.static_const(&value, &list);
-        let again = interp.static_const(&std::sync::Arc::new((*value).C()), &list);
+        let first = interp.static_const(&value, &list).X();
+        let again = interp.static_const(&std::sync::Arc::new((*value).C()), &list).X();
         assert_eq!(first, again, "equal values share one entry");
     }
 

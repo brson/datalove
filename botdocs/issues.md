@@ -599,16 +599,6 @@ build -- but gets through it. Emitting the data as initialized bytes and
 building from them in a loop would make both proportional to the types rather
 than the values.
 
-### The C backend calls a runtime function it never declares
-
-**Reasoned about, not reproduced as a failure.** C AOT emits a call to
-`dtlv_rti_tensor_hyperplane_clone_local` (`c-aot/src/codegen.rs`, the row of a
-tensor taken by index) but `c-aot/src/lib.rs` writes no `extern` prototype for
-it, as it does for `dtlv_rti_tensor_set_local` and `_init_local`. The C
-compiler takes it as an implicit declaration, which C99 removed and which
-returns `int` where the function returns `RtStatus`. `for` over a tensor no
-longer reaches it, which is why nothing fails; the fix is one more prototype.
-
 ### A script's data const is copied into the unit that declares it
 
 **Reasoned, not measured.**

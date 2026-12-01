@@ -45,13 +45,13 @@ fn test_destroy_int_small() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Int>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned int.
@@ -100,13 +100,13 @@ fn test_destroy_int_large() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Int>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned int.
@@ -154,13 +154,13 @@ fn test_destroy_list_empty() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::List>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned list.
@@ -209,13 +209,13 @@ fn test_destroy_list_primitives() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::List>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned list.
@@ -264,13 +264,13 @@ fn test_destroy_list_strings() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::List>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned list.
@@ -319,13 +319,13 @@ fn test_destroy_list_nested() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::List>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned list.
@@ -375,13 +375,13 @@ fn test_destroy_set_empty() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned value.
@@ -432,13 +432,13 @@ fn test_destroy_set_primitives() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned value.
@@ -489,13 +489,13 @@ fn test_destroy_set_strings() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned value.
@@ -546,13 +546,13 @@ fn test_destroy_set_tuples() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned value.
@@ -604,13 +604,13 @@ fn test_destroy_set_large() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned value.
@@ -660,13 +660,13 @@ fn test_destroy_option_none() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned value.
@@ -706,13 +706,13 @@ fn test_destroy_option_some_string() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned value.
@@ -752,13 +752,13 @@ fn test_destroy_result_ok_string() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned value.
@@ -797,13 +797,13 @@ fn test_destroy_map_empty() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     unsafe {
@@ -849,13 +849,13 @@ fn test_destroy_map_primitives() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     unsafe {
@@ -901,13 +901,13 @@ fn test_destroy_map_strings() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     unsafe {
@@ -953,13 +953,13 @@ fn test_destroy_map_tuples() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     unsafe {
@@ -1005,13 +1005,13 @@ fn test_destroy_map_nested() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     unsafe {
@@ -1066,13 +1066,13 @@ fn test_destroy_map_large() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     unsafe {
@@ -1286,13 +1286,13 @@ fn test_destroy_empty_table() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt2,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned table.
@@ -1341,13 +1341,13 @@ fn test_destroy_table_with_rows() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt2,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify table has data.
@@ -1401,13 +1401,13 @@ fn test_destroy_table_with_strings() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt2,
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Destroy the cloned table (should properly destroy nested strings).

@@ -483,11 +483,23 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
     /// which reports the failure as an error. Code with no interpreter under
     /// it, AOT's, ends the process with the message (`dtlv_rti_fatal`).
     pub(super) fn stop_unless_ok(&mut self, builder: &mut FunctionBuilder, status: cl_ir::Value) -> Result<(), CraneliftError> {
+        let failed = builder.ins().icmp_imm_u(
+            cl_ir::condcodes::IntCC::NotEqual, status, datalove_rt::c::RtStatus::Ok as i64);
+        self.stop_if(builder, failed)
+    }
+
+    /// Stop the program if `ptr`, which a runtime allocation just returned,
+    /// is null: the memory could not be had, which the runtime has said.
+    pub(super) fn stop_if_null(&mut self, builder: &mut FunctionBuilder, ptr: cl_ir::Value) -> Result<(), CraneliftError> {
+        let failed = builder.ins().icmp_imm_u(cl_ir::condcodes::IntCC::Equal, ptr, 0);
+        self.stop_if(builder, failed)
+    }
+
+    /// Stop the program if `failed`, as `stop_unless_ok` says.
+    fn stop_if(&mut self, builder: &mut FunctionBuilder, failed: cl_ir::Value) -> Result<(), CraneliftError> {
         let rt_handle = self.rt_handle_param.ok_or_else(|| {
             CraneliftError::Codegen("a call that can fail requires the runtime handle".into())
         })?;
-        let failed = builder.ins().icmp_imm_u(
-            cl_ir::condcodes::IntCC::NotEqual, status, datalove_rt::c::RtStatus::Ok as i64);
         let stop = builder.create_block();
         let carry_on = builder.create_block();
         builder.ins().brif(failed, stop, &[], carry_on, &[]);

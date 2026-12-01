@@ -37,4 +37,17 @@ impl InterpError {
             datalove_rt::c::RtStatus::Error => Err(InterpError::RuntimeError(unsafe { datalove_rt::c::take_failure(rt) })),
         }
     }
+
+    /// What a runtime allocation gave, or the error saying why it gave
+    /// nothing.
+    ///
+    /// # Safety
+    ///
+    /// `rt` must be the live runtime the allocation was made on.
+    pub(crate) unsafe fn allocated(rt: datalove_rt::c::LocalRtHandle, ptr: *mut u8) -> Result<*mut u8, InterpError> {
+        match ptr.is_null() {
+            true => Err(InterpError::RuntimeError(unsafe { datalove_rt::c::take_failure(rt) })),
+            false => Ok(ptr),
+        }
+    }
 }

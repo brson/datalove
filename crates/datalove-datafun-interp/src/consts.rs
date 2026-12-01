@@ -8,7 +8,7 @@ use datalove_rtdt::{AnyMut, AnyOut, AnyOwned};
 impl IrInterpreter {
     /// The address of the pool's copy of a static const of type `ty`,
     /// building it the first time.
-    pub fn static_const(&mut self, value: &std::sync::Arc<ConstValue>, ty: &IrType) -> *const u8 {
+    pub fn static_const(&mut self, value: &std::sync::Arc<ConstValue>, ty: &IrType) -> Result<*const u8, InterpError> {
         let tydesc = self.tydesc_table.get_or_create(ty);
         self.static_const_with_tydesc(value, tydesc)
     }
@@ -17,10 +17,10 @@ impl IrInterpreter {
         &mut self,
         value: &std::sync::Arc<ConstValue>,
         tydesc: *const rtdt::TyDesc,
-    ) -> *const u8 {
+    ) -> Result<*const u8, InterpError> {
         let identity = std::sync::Arc::as_ptr(value) as usize;
         if let Some(&ptr) = self.static_pool.by_identity.get(&identity) {
-            return ptr;
+            return Ok(ptr);
         }
         let key = (tydesc as usize, datalove_datafun_ir::SharedConst(std::sync::Arc::clone(value)));
         let ptr = match self.static_pool.by_value.get(&key) {
@@ -28,7 +28,7 @@ impl IrInterpreter {
             None => {
                 let mut storage = datalove_rt::rust::AlignedBuffer::for_tydesc(unsafe { &*tydesc });
                 let ptr = storage.as_mut_ptr();
-                self.write_const(value, Destination { ptr, tydesc });
+                self.write_const(value, Destination { ptr, tydesc })?;
                 self.static_pool.entries.push((storage, tydesc));
                 self.static_pool.by_value.insert(key, ptr);
                 ptr
@@ -36,11 +36,11 @@ impl IrInterpreter {
         };
         self.static_pool.held.push(std::sync::Arc::clone(value));
         self.static_pool.by_identity.insert(identity, ptr);
-        ptr
+        Ok(ptr)
     }
 
     #[inline(always)]
-    pub(super) fn write_const(&mut self, value: &ConstValue, dest: Destination) {
+    pub(super) fn write_const(&mut self, value: &ConstValue, dest: Destination) -> Result<(), InterpError> {
         unsafe {
             match value {
                 ConstValue::Unit => {}
@@ -86,7 +86,7 @@ impl IrInterpreter {
                         AnyOut::new(dest.ptr),
                         &*dest.tydesc,
                     );
-                    assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a constant int is one already made");
+                    InterpError::from_status(self.runtime.handle(), status)?;
                 }
                 ConstValue::F32(n) => {
                     *(dest.ptr as *mut f32) = n.0;
@@ -96,13 +96,13 @@ impl IrInterpreter {
                 }
                 ConstValue::String(s) => {
                     let bytes_ptr = if s.is_empty() { std::ptr::null() } else { s.as_ptr() };
-                    datalove_rt::c::dtlv_rti_string_from_bytes(
+                    InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_string_from_bytes(
                         self.runtime.handle(),
                         bytes_ptr,
                         s.len() as rtdt::IndexRepr,
                         AnyOut::new(dest.ptr),
                         &*dest.tydesc,
-                    );
+                    ))?;
                 }
                 ConstValue::OptionNone => {
                     // Option layout: tag at offset 0.
@@ -123,7 +123,7 @@ impl IrInterpreter {
                         ptr: payload_ptr,
                         tydesc: inner_tydesc,
                     };
-                    self.write_const(inner, payload_dest);
+                    self.write_const(inner, payload_dest)?;
                 }
                 ConstValue::Tuple(fields) => {
                     // Tuple layout: fields at computed offsets.
@@ -139,7 +139,7 @@ impl IrInterpreter {
                             ptr: field_ptr,
                             tydesc: field_tydesc,
                         };
-                        self.write_const(field_value, field_dest);
+                        self.write_const(field_value, field_dest)?;
                     }
                 }
                 ConstValue::Struct(fields) => {
@@ -156,7 +156,7 @@ impl IrInterpreter {
                             ptr: field_ptr,
                             tydesc: field_tydesc,
                         };
-                        self.write_const(field_value, field_dest);
+                        self.write_const(field_value, field_dest)?;
                     }
                 }
                 ConstValue::Enum { variant, payload } => {
@@ -173,7 +173,7 @@ impl IrInterpreter {
                                     ptr: dest.ptr,
                                     tydesc: payload_tydesc.as_ptr(),
                                 };
-                                self.write_const(payload_value, payload_dest);
+                                self.write_const(payload_value, payload_dest)?;
                             }
                         }
                         _ => {
@@ -203,7 +203,7 @@ impl IrInterpreter {
                                     ptr: payload_ptr,
                                     tydesc: payload_tydesc.as_ptr(),
                                 };
-                                self.write_const(payload_value, payload_dest);
+                                self.write_const(payload_value, payload_dest)?;
                             }
                         }
                     }
@@ -222,7 +222,7 @@ impl IrInterpreter {
                         ptr: payload_ptr,
                         tydesc: ok_tydesc.as_ptr(),
                     };
-                    self.write_const(inner, payload_dest);
+                    self.write_const(inner, payload_dest)?;
                 }
                 ConstValue::List(elements) => {
                     // Build list from slice of elements.
@@ -242,17 +242,17 @@ impl IrInterpreter {
                             ptr: elements_buffer.as_mut_ptr().add(i * stride),
                             tydesc: element_tydesc,
                         };
-                        self.write_const(element_value, element_dest);
+                        self.write_const(element_value, element_dest)?;
                     }
 
                     // Build list from slice.
-                    datalove_rt::c::dtlv_rti_list_build_from_slice_local(
+                    InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_list_build_from_slice_local(
                         self.runtime.handle(),
                         AnyOut::new(dest.ptr),
                         &*element_tydesc,
                         elements_buffer.as_mut_ptr(),
                         num_elements as rtdt::IndexRepr,
-                    );
+                    ))?;
                 }
                 ConstValue::Tensor { shape, elements } => {
                     // The elements go into one run and the runtime takes them
@@ -270,11 +270,11 @@ impl IrInterpreter {
                             ptr: elements_buffer.as_mut_ptr().add(i * stride),
                             tydesc: element_tydesc,
                         };
-                        self.write_const(element_value, element_dest);
+                        self.write_const(element_value, element_dest)?;
                     }
 
                     let shape_values: Vec<u32> = shape.C();
-                    datalove_rt::c::dtlv_rti_tensor_init_local(
+                    InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_tensor_init_local(
                         self.runtime.handle(),
                         elements_buffer.as_mut_ptr(),
                         elements.len() as rtdt::IndexRepr,
@@ -283,7 +283,7 @@ impl IrInterpreter {
                         shape_values.len() as u32,
                         AnyOut::new(dest.ptr),
                         &*dest.tydesc,
-                    );
+                    ))?;
                 }
                 // Inserted one at a time rather than built in bulk, for the
                 // reason `execute_set_new` gives: a constant's elements need
@@ -296,12 +296,12 @@ impl IrInterpreter {
                     let mut scratch = datalove_rt::rust::AlignedBuffer::for_tydesc(&*element_tydesc);
                     for element_value in elements {
                         let element = Destination { ptr: scratch.as_mut_ptr(), tydesc: element_tydesc };
-                        self.write_const(element_value, element);
+                        self.write_const(element_value, element)?;
                         let mut added = false;
                         let status = datalove_rt::c::dtlv_rti_btreeset_insert_local(
                             rt, AnyMut::new(dest.ptr), &*dest.tydesc, AnyOwned::new(element.ptr), &*element.tydesc,
                             AnyOut::new(&mut added as *mut bool as *mut u8));
-                        assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a constant's elements fit a set");
+                        InterpError::from_status(self.runtime.handle(), status)?;
                     }
                 }
                 ConstValue::Map(entries) => {
@@ -315,11 +315,11 @@ impl IrInterpreter {
                     for (key_value, val_value) in entries {
                         let key = Destination { ptr: key_scratch.as_mut_ptr(), tydesc: key_tydesc };
                         let val = Destination { ptr: value_scratch.as_mut_ptr(), tydesc: value_tydesc };
-                        self.write_const(key_value, key);
-                        self.write_const(val_value, val);
+                        self.write_const(key_value, key)?;
+                        self.write_const(val_value, val)?;
                         let status = datalove_rt::c::dtlv_rti_btreemap_insert_local(
                             rt, AnyMut::new(dest.ptr), &*dest.tydesc, AnyOwned::new(key.ptr), &*key.tydesc, AnyOwned::new(val.ptr), &*val.tydesc);
-                        assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a constant's entries fit a map");
+                        InterpError::from_status(self.runtime.handle(), status)?;
                     }
                 }
                 ConstValue::Table { columns: _, rows } => {
@@ -376,19 +376,19 @@ impl IrInterpreter {
                                 ptr: rows_buffer.as_mut_ptr().add(col_offset),
                                 tydesc: col_tydescs[col_idx],
                             };
-                            self.write_const(col_value, col_dest);
+                            self.write_const(col_value, col_dest)?;
                         }
                     }
 
                     // Build table from rows.
-                    datalove_rt::c::dtlv_rti_table_build_from_rows_local(
+                    InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_table_build_from_rows_local(
                         self.runtime.handle(),
                         AnyOut::new(dest.ptr),
                         &*dest.tydesc,
                         rows_buffer.as_mut_ptr(),
                         &row_tydesc,
                         num_rows as rtdt::IndexRepr,
-                    );
+                    ))?;
                 }
                 ConstValue::ResultErr(inner) => {
                     // Result::Err layout: tag (u8) at offset 0, Error payload at aligned offset.
@@ -407,7 +407,7 @@ impl IrInterpreter {
                         ptr: payload_ptr,
                         tydesc: error_tydesc,
                     };
-                    self.write_const(inner, payload_dest);
+                    self.write_const(inner, payload_dest)?;
                 }
                 ConstValue::Error { payload_type, value: inner } => {
                     // Error is a boxed wrapper around any value.
@@ -429,15 +429,15 @@ impl IrInterpreter {
                         ptr: inner_buffer,
                         tydesc: inner_tydesc,
                     };
-                    self.write_const(inner, inner_dest);
+                    self.write_const(inner, inner_dest)?;
 
                     // Now box the inner value into an Error at the destination.
-                    datalove_rt::c::dtlv_rti_error_from_local(
+                    InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_error_from_local(
                         self.runtime.handle(),
                         AnyOwned::new(inner_buffer),
                         &*inner_tydesc,
                         AnyOut::new(dest.ptr),
-                    );
+                    ))?;
 
                     // Deallocate temp buffer.
                     std::alloc::dealloc(inner_buffer, layout);
@@ -462,20 +462,21 @@ impl IrInterpreter {
                         ptr: inner_buffer,
                         tydesc: inner_tydesc,
                     };
-                    self.write_const(inner, inner_dest);
+                    self.write_const(inner, inner_dest)?;
 
                     // Now box the inner value into a Data at the destination.
-                    datalove_rt::c::dtlv_rti_data_from_local(
+                    InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_data_from_local(
                         self.runtime.handle(),
                         AnyOwned::new(inner_buffer),
                         &*inner_tydesc,
                         AnyOut::new(dest.ptr),
-                    );
+                    ))?;
 
                     // Deallocate temp buffer.
                     std::alloc::dealloc(inner_buffer, layout);
                 }
             }
         }
+        Ok(())
     }
 }

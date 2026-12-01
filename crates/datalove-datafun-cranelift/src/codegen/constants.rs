@@ -147,6 +147,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             let one = builder.ins().iconst(crate::index_types::INDEX_TYPE, 1);
             let call = builder.ins().call(alloc, &[rt_handle, size_val, align_val, one]);
             let addr = builder.inst_results(call)[0];
+            self.stop_if_null(builder, addr)?;
             return Ok(ConstScratch { addr, place: ScratchPlace::Heap { size, align } });
         }
 
@@ -327,7 +328,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         // Call dtlv_rti_int_from_limbs(rt, limbs_ptr, limb_count, negative, result_out, result_tydesc).
         let func_ref = self.module.declare_func_in_func(int_from_limbs_func, builder.func);
-        builder.ins().call(func_ref, &[rt_handle, limbs_ptr, limb_count, negative_val, base, tydesc_ptr]);
+        let call = builder.ins().call(func_ref, &[rt_handle, limbs_ptr, limb_count, negative_val, base, tydesc_ptr]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
 
         // Store base pointer for this value.
         self.values.insert(dest, base);
@@ -371,7 +374,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         // Call dtlv_rti_string_from_bytes(rt, bytes, len, dest, tydesc).
         let from_bytes_ref = self.module.declare_func_in_func(runtime.string_from_bytes, builder.func);
-        builder.ins().call(from_bytes_ref, &[rt_handle, bytes_ptr, len, base, tydesc_ptr]);
+        let call = builder.ins().call(from_bytes_ref, &[rt_handle, bytes_ptr, len, base, tydesc_ptr]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
 
         // Store base pointer for this value.
         self.values.insert(dest, base);
@@ -609,7 +614,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         // Call error_from_local to box the inner value into an Error.
         let error_from_ref = self.module.declare_func_in_func(runtime.error_from, builder.func);
-        builder.ins().call(error_from_ref, &[rt_handle, inner_ptr, inner_tydesc_ptr, base]);
+        let call = builder.ins().call(error_from_ref, &[rt_handle, inner_ptr, inner_tydesc_ptr, base]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
         self.release_const_scratch(builder, scratch)?;
 
         // Store base pointer for this value.
@@ -657,7 +664,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         // Call data_from_local to box the inner value into a Data.
         let data_from_ref = self.module.declare_func_in_func(runtime.data_from, builder.func);
-        builder.ins().call(data_from_ref, &[rt_handle, inner_ptr, inner_tydesc_ptr, base]);
+        let call = builder.ins().call(data_from_ref, &[rt_handle, inner_ptr, inner_tydesc_ptr, base]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
         self.release_const_scratch(builder, scratch)?;
 
         // Store base pointer for this value.
@@ -747,7 +756,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         // Build list from slice.
         let num_elements_val = builder.ins().iconst(crate::index_types::INDEX_TYPE, num_elements as i64);
         let list_build_ref = self.module.declare_func_in_func(runtime.list_build_from_slice, builder.func);
-        builder.ins().call(list_build_ref, &[rt_handle, base, elem_tydesc_ptr, elements_addr, num_elements_val]);
+        let call = builder.ins().call(list_build_ref, &[rt_handle, base, elem_tydesc_ptr, elements_addr, num_elements_val]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
         self.release_const_scratch(builder, scratch)
 
     }
@@ -835,10 +846,12 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             .iconst(crate::index_types::INDEX_TYPE, elements.len() as i64);
         let rank_value = builder.ins().iconst(cl_types::I32, rank as i64);
         let init_ref = self.module.declare_func_in_func(runtime.tensor_init, builder.func);
-        builder.ins().call(init_ref, &[
+        let call = builder.ins().call(init_ref, &[
             rt_handle, elements_addr, count, elem_tydesc_ptr,
             shape_addr, rank_value, base, tensor_tydesc_ptr,
         ]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
         self.release_const_scratch(builder, shape_scratch)?;
         self.release_const_scratch(builder, elements_scratch)
     }
@@ -878,7 +891,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             let elem_addr = elem_scratch.addr;
             self.write_const_value_to_addr(builder, elem_addr, &element_type, element_value)?;
             let bool_ptr = bool_scratch.addr;
-            builder.ins().call(insert_ref, &[rt_handle, base, set_tydesc_ptr, elem_addr, elem_tydesc_ptr, bool_ptr]);
+            let call = builder.ins().call(insert_ref, &[rt_handle, base, set_tydesc_ptr, elem_addr, elem_tydesc_ptr, bool_ptr]);
+            let status = builder.inst_results(call)[0];
+            self.stop_unless_ok(builder, status)?;
         }
         self.release_const_scratch(builder, bool_scratch)?;
         self.release_const_scratch(builder, elem_scratch)
@@ -944,9 +959,11 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             let val_addr = val_scratch.addr;
             self.write_const_value_to_addr(builder, key_addr, &key_type, key_value)?;
             self.write_const_value_to_addr(builder, val_addr, &value_type, val_value)?;
-            builder.ins().call(insert_ref, &[
+            let call = builder.ins().call(insert_ref, &[
                 rt_handle, base, map_tydesc_ptr, key_addr, key_tydesc_ptr, val_addr, val_tydesc_ptr,
             ]);
+            let status = builder.inst_results(call)[0];
+            self.stop_unless_ok(builder, status)?;
         }
         self.release_const_scratch(builder, val_scratch)?;
         self.release_const_scratch(builder, key_scratch)
@@ -1012,7 +1029,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         // Build table from rows.
         let num_rows_val = builder.ins().iconst(crate::index_types::INDEX_TYPE, num_rows as i64);
         let table_build_ref = self.module.declare_func_in_func(runtime.table_build_from_rows, builder.func);
-        builder.ins().call(table_build_ref, &[rt_handle, base, table_tydesc_ptr, rows_addr, row_tydesc_ptr, num_rows_val]);
+        let call = builder.ins().call(table_build_ref, &[rt_handle, base, table_tydesc_ptr, rows_addr, row_tydesc_ptr, num_rows_val]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
         self.release_const_scratch(builder, scratch)
     }
     /// Write a ConstValue to a memory address.
@@ -1128,7 +1147,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 let negative_val = builder.ins().iconst(cl_types::I8, *negative as i64);
 
                 let func_ref = self.module.declare_func_in_func(int_from_limbs_func, builder.func);
-                builder.ins().call(func_ref, &[rt_handle, limbs_ptr, limb_count, negative_val, addr, tydesc_ptr]);
+                let call = builder.ins().call(func_ref, &[rt_handle, limbs_ptr, limb_count, negative_val, addr, tydesc_ptr]);
+                let status = builder.inst_results(call)[0];
+                self.stop_unless_ok(builder, status)?;
             }
             ConstValue::String(s) => {
                 // String needs runtime call.
@@ -1153,7 +1174,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 };
 
                 let from_bytes_ref = self.module.declare_func_in_func(runtime.string_from_bytes, builder.func);
-                builder.ins().call(from_bytes_ref, &[rt_handle, bytes_ptr, len, addr, tydesc_ptr]);
+                let call = builder.ins().call(from_bytes_ref, &[rt_handle, bytes_ptr, len, addr, tydesc_ptr]);
+                let status = builder.inst_results(call)[0];
+                self.stop_unless_ok(builder, status)?;
             }
             ConstValue::OptionNone => {
                 // Write None tag (1) at offset 0.
@@ -1264,7 +1287,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
                 // Call error_from_local to box the inner value into an Error at addr.
                 let error_from_ref = self.module.declare_func_in_func(runtime.error_from, builder.func);
-                builder.ins().call(error_from_ref, &[rt_handle, inner_ptr, inner_tydesc_ptr, addr]);
+                let call = builder.ins().call(error_from_ref, &[rt_handle, inner_ptr, inner_tydesc_ptr, addr]);
+                let status = builder.inst_results(call)[0];
+                self.stop_unless_ok(builder, status)?;
                 self.release_const_scratch(builder, scratch)?;
             }
             ConstValue::Data { payload_type, value: inner } => {
@@ -1291,7 +1316,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
                 // Call data_from_local to box the inner value into a Data at addr.
                 let data_from_ref = self.module.declare_func_in_func(runtime.data_from, builder.func);
-                builder.ins().call(data_from_ref, &[rt_handle, inner_ptr, inner_tydesc_ptr, addr]);
+                let call = builder.ins().call(data_from_ref, &[rt_handle, inner_ptr, inner_tydesc_ptr, addr]);
+                let status = builder.inst_results(call)[0];
+                self.stop_unless_ok(builder, status)?;
                 self.release_const_scratch(builder, scratch)?;
             }
             // An atom is one value of a type that has only that value, so it

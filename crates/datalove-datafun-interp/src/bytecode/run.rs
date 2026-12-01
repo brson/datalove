@@ -391,7 +391,7 @@ impl IrInterpreter {
                         let slot = &bc.statics[slot as usize];
                         let mut ptr = slot.resolved.get();
                         if ptr.is_null() {
-                            ptr = self.static_const_with_tydesc(&slot.value, slot.pointee);
+                            ptr = tri!(self.static_const_with_tydesc(&slot.value, slot.pointee));
                             slot.resolved.set(ptr);
                         }
                         wr(base, dst, ptr);
@@ -713,8 +713,8 @@ impl IrInterpreter {
             match op {
                 Op::ConstString { dst, at, len, desc } => {
                     let bytes = if len == 0 { std::ptr::null() } else { bc.pool.as_ptr().add(at as usize) };
-                    datalove_rt::c::dtlv_rti_string_from_bytes(
-                        self.runtime.handle(), bytes, len as rtdt::IndexRepr, AnyOut::new(dst.at(base)), &*(bc.descs[desc as usize]));
+                    InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_string_from_bytes(
+                        self.runtime.handle(), bytes, len as rtdt::IndexRepr, AnyOut::new(dst.at(base)), &*(bc.descs[desc as usize])))?;
                 }
                 Op::ListElementRefRt { dest, at } => {
                     let [(dst, _), l, (index, _)] = bc.rt[at as usize];
@@ -727,8 +727,8 @@ impl IrInterpreter {
                 Op::CloneRt { at } => {
                     let [d, s, _] = bc.rt[at as usize];
                     let (src, dest) = (rt_value(frame, base, s), rt_dest(frame, base, d));
-                    datalove_rt::c::dtlv_rti_clone_local(
-                        self.runtime.handle(), AnyRef::new(src.ptr), &*src.tydesc, AnyOut::new(dest.ptr), &*dest.tydesc);
+                    InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_clone_local(
+                        self.runtime.handle(), AnyRef::new(src.ptr), &*src.tydesc, AnyOut::new(dest.ptr), &*dest.tydesc))?;
                 }
                 Op::WidenFixedRt { at } => {
                     let [d, s, _] = bc.rt[at as usize];
@@ -736,11 +736,11 @@ impl IrInterpreter {
                 }
                 Op::Widen { dst, src, src_desc } => {
                     let val = crate::value::Value { ptr: src.at(base), tydesc: bc.descs[src_desc as usize] };
-                    self.widen_to_int(&val, &mut *(dst.at(base) as *mut rtdt::Int));
+                    self.widen_to_int(&val, &mut *(dst.at(base) as *mut rtdt::Int))?;
                 }
                 Op::MapGetRt { at, valid } => {
                     let [d, m, k] = bc.rt[at as usize];
-                    let found = self.map_get(&rt_value(frame, base, m), &rt_value(frame, base, k), rt_dest(frame, base, d));
+                    let found = self.map_get(&rt_value(frame, base, m), &rt_value(frame, base, k), rt_dest(frame, base, d))?;
                     wr(base, valid, found);
                 }
                 Op::BinOpRt { op, at } => {
@@ -771,7 +771,7 @@ impl IrInterpreter {
                 }
                 Op::ErrorFromRt { at } => {
                     let [d, s, _] = bc.rt[at as usize];
-                    self.execute_error_from(&rt_value(frame, base, s), rt_dest(frame, base, d));
+                    self.execute_error_from(&rt_value(frame, base, s), rt_dest(frame, base, d))?;
                 }
                 Op::UnwrapOptionRt { at, flag } => {
                     let [d, s, _] = bc.rt[at as usize];

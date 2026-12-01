@@ -188,9 +188,11 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
                 let clone_ref = self.module
                     .declare_func_in_func(s.runtime.clone_local, builder.func);
-                builder.ins().call(clone_ref, &[
+                let call = builder.ins().call(clone_ref, &[
                     s.rt_handle, value_ptr, value_tydesc_ptr, dest_addr, value_tydesc_ptr,
                 ]);
+                let status = builder.inst_results(call)[0];
+                self.stop_unless_ok(builder, status)?;
                 builder.ins().jump(merge_block, &[]);
 
                 // Skip block.

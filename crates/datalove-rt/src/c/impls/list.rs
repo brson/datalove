@@ -2,10 +2,10 @@
 //!
 //! Uses a simple growable array structure with element-based capacity.
 
+use crate::c::impls::rt_local::RtResult;
 use crate::c::impls::rt_local::RtLocal;
 use datalove_rtdt as rtdt;
 use datalove_rtdt::*;
-use crate::c::RtStatus;
 
 // ============================================================================
 // Core List Operations
@@ -34,12 +34,12 @@ pub unsafe fn list_create_from_slice_impl(
     element_tydesc: rtdt::TyDescRef,
     list_value_out: *mut u8,
     list_tydesc: rtdt::TyDescRef,
-) {
+) -> RtResult {
     // Create empty list.
     unsafe { list_create_impl(rt, list_value_out, list_tydesc) };
 
     if slice_len == 0 {
-        return;
+        return Ok(());
     }
 
     let mut list = unsafe { ListMut::new(list_value_out as *mut List, element_tydesc) };
@@ -47,7 +47,7 @@ pub unsafe fn list_create_from_slice_impl(
     let element_align = element_tydesc.align();
 
     // Allocate buffer with exact capacity.
-    let data = unsafe { rt.alloc.alloc(element_size, element_align, slice_len) };
+    let data = unsafe { rt.try_alloc(element_size, element_align, slice_len)? };
 
     list.set_data(data);
     list.set_capacity(slice_len);
@@ -58,11 +58,12 @@ pub unsafe fn list_create_from_slice_impl(
         let dest_ptr = unsafe { data.add((i as usize) * (element_size as usize)) };
 
         unsafe {
-            crate::c::impls::clone::clone_value(rt, src_ptr, element_tydesc.as_ref(), dest_ptr)
+            crate::c::impls::clone::clone_value(rt, src_ptr, element_tydesc.as_ref(), dest_ptr)?
         };
     }
 
     list.set_size(slice_len);
+    Ok(())
 }
 
 /// Build a List by moving elements from a contiguous buffer.
@@ -75,7 +76,7 @@ pub unsafe fn list_build_from_slice_impl(
     element_tydesc: rtdt::TyDescRef,
     elements_ptr: *mut u8,
     num_elements: rtdt::IndexRepr,
-) {
+) -> RtResult {
     let list_ptr = list_out as *mut List;
 
     if num_elements == 0 {
@@ -85,14 +86,14 @@ pub unsafe fn list_build_from_slice_impl(
             (*list_ptr).size = rtdt::Index::ZERO;
             (*list_ptr).capacity = rtdt::Index::ZERO;
         }
-        return;
+        return Ok(());
     }
 
     let element_size = element_tydesc.size();
     let element_align = element_tydesc.align();
 
     // Allocate buffer with exact capacity.
-    let data = unsafe { rt.alloc.alloc(element_size, element_align, num_elements) };
+    let data = unsafe { rt.try_alloc(element_size, element_align, num_elements)? };
 
     // Move (memcpy) all elements from source to list buffer.
     // Source elements are consumed - no destruction needed.
@@ -107,6 +108,7 @@ pub unsafe fn list_build_from_slice_impl(
         (*list_ptr).size = rtdt::Index::new(num_elements);
         (*list_ptr).capacity = rtdt::Index::new(num_elements);
     }
+    Ok(())
 }
 
 /// Destroy a List and free all elements and buffer.
@@ -171,7 +173,7 @@ pub unsafe fn list_get_impl(
     index: rtdt::IndexRepr,
     option_value_out: *mut u8,
     option_tydesc: rtdt::TyDescRef,
-) {
+) -> RtResult {
     let element_ty = list_tydesc.list_element_ty();
     let list = unsafe { ListRef::new(list_value_ref as *const List, element_ty) };
     let option_layout = rtdt::layout::compute_option_layout(option_tydesc);
@@ -180,7 +182,7 @@ pub unsafe fn list_get_impl(
     // Check bounds.
     if index >= list.size() {
         opt.write_none();
-        return;
+        return Ok(());
     }
 
     // Clone element to option payload.
@@ -190,10 +192,11 @@ pub unsafe fn list_get_impl(
             list.element_ptr(index),
             element_ty.as_ref(),
             opt.payload_ptr(),
-        )
+        )?
     };
 
     opt.write_some_tag();
+    Ok(())
 }
 
 /// Set an element at index (replace existing element).
@@ -256,16 +259,13 @@ pub unsafe fn list_push_impl(
     _list_tydesc: rtdt::TyDescRef,
     element_in: *mut u8,
     element_tydesc: rtdt::TyDescRef,
-) -> RtStatus {
+) -> RtResult {
     let list_ptr = list_value_mut as *mut List;
     let mut list = unsafe { ListMut::new(list_ptr, element_tydesc) };
 
     // Grow if needed.
     if list.needs_grow() {
-        let status = unsafe { reserve(rt, list_ptr, element_tydesc, 1) };
-        if status != RtStatus::Ok {
-            return status;
-        }
+        unsafe { reserve(rt, list_ptr, element_tydesc, 1) }?;
     }
 
     // Copy element to end.
@@ -274,7 +274,7 @@ pub unsafe fn list_push_impl(
 
     list.set_size(list.size() + 1);
 
-    RtStatus::Ok
+    Ok(())
 }
 
 /// Pop an element from the end of the list.
@@ -341,7 +341,7 @@ pub unsafe fn list_insert_impl(
     element_in: *mut u8,
     element_tydesc: rtdt::TyDescRef,
     in_bounds_out: *mut bool,
-) -> RtStatus {
+) -> RtResult {
     let list_ptr = list_value_mut as *mut List;
     let mut list = unsafe { ListMut::new(list_ptr, element_tydesc) };
     let size = list.size();
@@ -352,15 +352,12 @@ pub unsafe fn list_insert_impl(
     unsafe { *in_bounds_out = in_bounds };
     if !in_bounds {
         unsafe { crate::c::impls::destroy::any_destroy_local(rt, element_in, element_tydesc.as_ref()) };
-        return RtStatus::Ok;
+        return Ok(());
     }
 
     // Grow if needed.
     if list.needs_grow() {
-        let status = unsafe { reserve(rt, list_ptr, element_tydesc, 1) };
-        if status != RtStatus::Ok {
-            return status;
-        }
+        unsafe { reserve(rt, list_ptr, element_tydesc, 1) }?;
     }
 
     let element_size = element_tydesc.size() as usize;
@@ -383,7 +380,7 @@ pub unsafe fn list_insert_impl(
 
     list.set_size(size + 1);
 
-    RtStatus::Ok
+    Ok(())
 }
 
 /// Remove an element at index, shifting subsequent elements left.
@@ -469,7 +466,7 @@ pub unsafe fn list_reserve_impl(
     list_value_mut: *mut u8,
     list_tydesc: rtdt::TyDescRef,
     additional: rtdt::IndexRepr,
-) -> RtStatus {
+) -> RtResult {
     let element_ty = list_tydesc.list_element_ty();
     unsafe { reserve(rt, list_value_mut as *mut List, element_ty, additional) }
 }
@@ -492,13 +489,10 @@ pub unsafe fn list_fill_impl(
     list_tydesc: rtdt::TyDescRef,
     element_in: *const u8,
     n: rtdt::IndexRepr,
-) -> RtStatus {
+) -> RtResult {
     let element_ty = list_tydesc.list_element_ty();
     let list_ptr = list_value_mut as *mut List;
-    let status = unsafe { reserve(rt, list_ptr, element_ty, n) };
-    if status != RtStatus::Ok {
-        return status;
-    }
+    unsafe { reserve(rt, list_ptr, element_ty, n) }?;
     let mut list = unsafe { ListMut::new(list_ptr, element_ty) };
     let size = element_ty.size() as usize;
     let owns_nothing = element_ty.is_plain()
@@ -523,13 +517,13 @@ pub unsafe fn list_fill_impl(
             }
         }
         list.set_size(list.size() + n);
-        return RtStatus::Ok;
+        return Ok(());
     }
     for _ in 0..n {
-        unsafe { crate::c::impls::clone::clone_value(rt, element_in, element_ty.as_ref(), list.end_ptr()) };
+        unsafe { crate::c::impls::clone::clone_value(rt, element_in, element_ty.as_ref(), list.end_ptr())? };
         list.set_size(list.size() + 1);
     }
-    RtStatus::Ok
+    Ok(())
 }
 
 /// Make room for `additional` more elements.
@@ -548,24 +542,24 @@ unsafe fn reserve(
     list_ptr: *mut List,
     element_ty: rtdt::TyDescRef,
     additional: rtdt::IndexRepr,
-) -> RtStatus {
+) -> RtResult {
     let mut list = unsafe { ListMut::new(list_ptr, element_ty) };
     let Some(required) = list.size().checked_add(additional) else {
-        return rt.fail("a list can hold no more elements than an index can count");
+        return Err(rt.fail("a list can hold no more elements than an index can count"));
     };
     if required <= list.capacity() {
-        return RtStatus::Ok;
+        return Ok(());
     }
     if list.capacity() == 0 {
         let capacity = calculate_new_capacity(0, required);
-        let data = unsafe { rt.alloc.alloc(element_ty.size(), element_ty.align(), capacity) };
+        let data = unsafe { rt.try_alloc(element_ty.size(), element_ty.align(), capacity)? };
         list.set_data(data);
         list.set_capacity(capacity);
-        return RtStatus::Ok;
+        return Ok(());
     }
 
-    unsafe { grow(rt, list_ptr, element_ty, required) };
-    RtStatus::Ok
+    unsafe { grow(rt, list_ptr, element_ty, required)? };
+    Ok(())
 }
 
 /// Grow a list that has a buffer to hold at least `required` elements.
@@ -575,10 +569,11 @@ unsafe fn grow(
     list_ptr: *mut List,
     element_ty: rtdt::TyDescRef,
     required: rtdt::IndexRepr,
-) {
+) -> RtResult {
     let capacity = unsafe { ListMut::new(list_ptr, element_ty) }.capacity();
     let new_capacity = calculate_new_capacity(capacity, required);
-    unsafe { grow_buffer(rt, list_ptr, element_ty, new_capacity) }
+    unsafe { grow_buffer(rt, list_ptr, element_ty, new_capacity)? }
+    Ok(())
 }
 
 /// Shrink capacity to fit current size.
@@ -586,14 +581,14 @@ pub unsafe fn list_shrink_to_fit_impl(
     rt: &mut RtLocal,
     list_value_mut: *mut u8,
     list_tydesc: rtdt::TyDescRef,
-) {
+) -> RtResult {
     let element_ty = list_tydesc.list_element_ty();
     let mut list = unsafe { ListMut::new(list_value_mut as *mut List, element_ty) };
     let size = list.size();
     let capacity = list.capacity();
 
     if size >= capacity {
-        return;
+        return Ok(());
     }
 
     let old_data = list.data_mut();
@@ -607,11 +602,11 @@ pub unsafe fn list_shrink_to_fit_impl(
             list.set_data(std::ptr::null());
             list.set_capacity(0);
         }
-        return;
+        return Ok(());
     }
 
     // Allocate new buffer with exact size.
-    let new_data = unsafe { rt.alloc.alloc(element_size, element_align, size) };
+    let new_data = unsafe { rt.try_alloc(element_size, element_align, size)? };
 
     // Copy elements to new buffer.
     let bytes_to_copy = (size as usize) * (element_size as usize);
@@ -623,6 +618,7 @@ pub unsafe fn list_shrink_to_fit_impl(
     // Update list.
     list.set_data(new_data);
     list.set_capacity(size);
+    Ok(())
 }
 
 // ============================================================================
@@ -637,19 +633,16 @@ pub unsafe fn list_extend_from_slice_impl(
     slice_ptr_ref: *const u8,
     slice_len: rtdt::IndexRepr,
     element_tydesc: rtdt::TyDescRef,
-) -> RtStatus {
+) -> RtResult {
     if slice_len == 0 {
-        return RtStatus::Ok;
+        return Ok(());
     }
 
     let mut list = unsafe { ListMut::new(list_value_mut as *mut List, element_tydesc) };
     let size = list.size();
 
     // Reserve space for all new elements.
-    let status = unsafe { list_reserve_impl(rt, list_value_mut, list_tydesc, slice_len) };
-    if status != RtStatus::Ok {
-        return status;
-    }
+    unsafe { list_reserve_impl(rt, list_value_mut, list_tydesc, slice_len) }?;
 
     let element_size = element_tydesc.size();
 
@@ -659,13 +652,13 @@ pub unsafe fn list_extend_from_slice_impl(
         let dest_ptr = unsafe { list.data_mut().add(((size + i) as usize) * (element_size as usize)) };
 
         unsafe {
-            crate::c::impls::clone::clone_value(rt, src_ptr, element_tydesc.as_ref(), dest_ptr)
+            crate::c::impls::clone::clone_value(rt, src_ptr, element_tydesc.as_ref(), dest_ptr)?
         };
     }
 
     list.set_size(size + slice_len);
 
-    RtStatus::Ok
+    Ok(())
 }
 
 // ============================================================================
@@ -687,7 +680,7 @@ unsafe fn grow_buffer(
     list_ptr: *mut List,
     element_tydesc: rtdt::TyDescRef,
     new_capacity: rtdt::IndexRepr,
-) {
+) -> RtResult {
     let mut list = unsafe { ListMut::new(list_ptr, element_tydesc) };
     let old_capacity = list.capacity();
     let size = list.size();
@@ -698,7 +691,7 @@ unsafe fn grow_buffer(
     let element_align = element_tydesc.align();
 
     // Allocate new buffer.
-    let new_data = unsafe { rt.alloc.alloc(element_size, element_align, new_capacity) };
+    let new_data = unsafe { rt.try_alloc(element_size, element_align, new_capacity)? };
 
     // Copy existing elements to new buffer.
     if !old_data.is_null() && size > 0 {
@@ -714,6 +707,7 @@ unsafe fn grow_buffer(
     // Update list.
     list.set_data(new_data);
     list.set_capacity(new_capacity);
+    Ok(())
 }
 
 /// Destroy elements in a range [start, end).

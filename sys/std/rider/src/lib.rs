@@ -53,9 +53,8 @@ unsafe fn write_string_result(rt: LocalRtHandle, out: &mut MaybeUninit<rtdt::Str
         Err(status) => return status as u8,
     };
     unsafe {
-        datalove_rti::call::dtlv_rti_string_from_bytes(rt, s.as_ptr(), len, rtdt::AnyOut::from_uninit(out), out_td)
-    };
-    OK
+        datalove_rti::call::dtlv_rti_string_from_bytes(rt, s.as_ptr(), len, rtdt::AnyOut::from_uninit(out), out_td) as u8
+    }
 }
 
 // --- Basic properties ---
@@ -944,8 +943,7 @@ pub unsafe extern "C-unwind" fn dlr_std__list_get(
     unsafe {
         datalove_rti::call::dtlv_rti_list_get_local(
             rt, rtdt::AnyRef::from_ref(list_ptr), list_ty.as_ref(), index.0, out, out_ty.as_ref(),
-        );
-        OK
+        ) as u8
     }
 }
 
@@ -1172,8 +1170,7 @@ pub unsafe extern "C-unwind" fn dlr_std__map_get(
         datalove_rti::call::dtlv_rti_btreemap_get_local(
             rt, rtdt::AnyRef::from_ref(map_ptr), map_ty.as_ref(), key_ptr, key_td,
             out, out_ty.as_ref(),
-        );
-        OK
+        ) as u8
     }
 }
 
@@ -1226,8 +1223,7 @@ pub unsafe extern "C-unwind" fn dlr_std__map_remove(
         datalove_rti::call::dtlv_rti_btreemap_remove_local(
             rt, rtdt::AnyMut::from_mut(map_ptr), map_td,
             key_ptr, key_td,
-        );
-        OK
+        ) as u8
     }
 }
 
@@ -1348,8 +1344,7 @@ pub unsafe extern "C-unwind" fn dlr_std__set_remove(
         datalove_rti::call::dtlv_rti_btreeset_remove_local(
             rt, rtdt::AnyMut::from_mut(set_ptr), set_td,
             elem_ptr, elem_td, rtdt::AnyOut::from_uninit(out),
-        );
-        OK
+        ) as u8
     }
 }
 

@@ -172,7 +172,7 @@ impl IrInterpreter {
     /// The caller is responsible for destroying the Int (freeing its limbs) after use.
     ///
     /// Panics if src is not a fixed-width integer type (compiler bug).
-    pub(crate) unsafe fn widen_to_int(&self, src: &Value, int_buf: &mut rtdt::Int) {
+    pub(crate) unsafe fn widen_to_int(&self, src: &Value, int_buf: &mut rtdt::Int) -> Result<(), InterpError> {
         unsafe {
             let type_tag = (*src.tydesc).type_tag;
 
@@ -254,7 +254,7 @@ impl IrInterpreter {
             } else if magnitude <= u32::MAX as u64 {
                 // Fits in one limb.
                 let limb_ptr =
-                    datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt_handle, 4, 4, 1) as *mut u32;
+                    InterpError::allocated(rt_handle, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt_handle, 4, 4, 1))? as *mut u32;
                 *limb_ptr = magnitude as u32;
                 int_buf.data = limb_ptr;
                 int_buf.size_and_sign = if is_negative { -1 } else { 1 };
@@ -262,7 +262,7 @@ impl IrInterpreter {
             } else {
                 // Needs two limbs (for u64/i64 values > u32::MAX).
                 let limb_ptr =
-                    datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt_handle, 4, 4, 2) as *mut u32;
+                    InterpError::allocated(rt_handle, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt_handle, 4, 4, 2))? as *mut u32;
                 // Low limb first (little-endian limb order).
                 *limb_ptr = magnitude as u32;
                 *limb_ptr.add(1) = (magnitude >> 32) as u32;
@@ -271,6 +271,7 @@ impl IrInterpreter {
                 int_buf.capacity = rtdt::Index(2);
             }
         }
+        Ok(())
     }
 
     /// Destroy a temporary Int's limb allocation.
@@ -386,8 +387,8 @@ impl IrInterpreter {
             let mut lhs_int = std::mem::MaybeUninit::<rtdt::Int>::uninit();
             let mut rhs_int = std::mem::MaybeUninit::<rtdt::Int>::uninit();
 
-            self.widen_to_int(lhs, lhs_int.assume_init_mut());
-            self.widen_to_int(rhs, rhs_int.assume_init_mut());
+            self.widen_to_int(lhs, lhs_int.assume_init_mut())?;
+            self.widen_to_int(rhs, rhs_int.assume_init_mut())?;
 
             let lhs_int = lhs_int.assume_init();
             let rhs_int = rhs_int.assume_init();
@@ -571,7 +572,7 @@ impl IrInterpreter {
         op: UnaryOp,
         src: &Value,
         dest: Destination,
-    ) {
+    ) -> Result<(), InterpError> {
         unsafe {
             let tag = (*src.tydesc).type_tag;
 
@@ -587,7 +588,7 @@ impl IrInterpreter {
                 rtdt::TyTag::U32 => Self::execute_unaryop_unsigned::<u32>(op, src, dest),
                 rtdt::TyTag::U64 => Self::execute_unaryop_unsigned::<u64>(op, src, dest),
                 rtdt::TyTag::Index => Self::execute_unaryop_unsigned::<rtdt::IndexRepr>(op, src, dest),
-                rtdt::TyTag::Int => self.execute_unaryop_bigint(op, src, dest),
+                rtdt::TyTag::Int => return self.execute_unaryop_bigint(op, src, dest),
                 rtdt::TyTag::F32 => Self::execute_unaryop_f32(op, src, dest),
                 rtdt::TyTag::F64 => Self::execute_unaryop_f64(op, src, dest),
                 rtdt::TyTag::Bool => Self::execute_unaryop_bool(op, src, dest),
@@ -595,6 +596,7 @@ impl IrInterpreter {
                 _ => unreachable!("unsupported unaryop {:?} for type {:?}", op, tag),
             }
         }
+        Ok(())
     }
 
     /// Signed integer unary operations.
@@ -646,21 +648,22 @@ impl IrInterpreter {
         op: UnaryOp,
         src: &Value,
         dest: Destination,
-    ) {
+    ) -> Result<(), InterpError> {
 
         unsafe {
             match op {
                 UnaryOp::Neg => {
                     let rt_handle = self.runtime.handle();
                     let int_tydesc = self.tydesc_table.get_or_create(&IrType::Int);
-                    datalove_rt::c::dtlv_rti_int_neg(
+                    InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_int_neg(
                         rt_handle, rtdt::AnyRef::new(src.ptr), &*int_tydesc, rtdt::AnyOut::new(dest.ptr), &*int_tydesc,
-                    );
+                    ))?;
                 }
                 // Type checker ensures only Neg reaches here.
                 _ => unreachable!("unsupported Int unaryop {:?}", op),
             }
         }
+        Ok(())
     }
 
     /// F32 unary operations.
@@ -719,7 +722,7 @@ impl IrInterpreter {
         rhs: &Value,
         dest: Destination,
         overflow_dest: Destination,
-    ) {
+    ) -> Result<(), InterpError> {
         unsafe {
             let tag = (*lhs.tydesc).type_tag;
 
@@ -734,11 +737,12 @@ impl IrInterpreter {
                 rtdt::TyTag::U32 => Self::execute_binop_checked_int::<u32>(op, lhs, rhs, dest, overflow_dest),
                 rtdt::TyTag::U64 => Self::execute_binop_checked_int::<u64>(op, lhs, rhs, dest, overflow_dest),
                 rtdt::TyTag::Index => Self::execute_binop_checked_int::<rtdt::IndexRepr>(op, lhs, rhs, dest, overflow_dest),
-                rtdt::TyTag::Int => self.execute_binop_checked_bigint(op, lhs, rhs, dest, overflow_dest),
+                rtdt::TyTag::Int => return self.execute_binop_checked_bigint(op, lhs, rhs, dest, overflow_dest),
                 // Checked ops only apply to the integer types; type checker ensures this.
                 _ => unreachable!("unsupported checked binop {:?} for type {:?}", op, tag),
             }
         }
+        Ok(())
     }
 
     /// Update the value at `place` with `op` and `rhs`, which `set p op= v` runs.
@@ -780,25 +784,26 @@ impl IrInterpreter {
         place: &Value,
         rhs: &Value,
         overflow_dest: Destination,
-    ) {
+    ) -> Result<(), InterpError> {
 
         unsafe {
             if (*place.tydesc).type_tag == rtdt::TyTag::Int {
                 assert_eq!(op, BinOp::Div, "checked {:?} on an int place, which typecheck refuses", op);
-                datalove_rt::c::dtlv_rti_int_div_assign_checked(
+                InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_int_div_assign_checked(
                     self.runtime.handle(), rtdt::AnyMut::new(place.ptr), &*place.tydesc, rtdt::AnyRef::new(rhs.ptr), &*rhs.tydesc,
                     overflow_dest.ptr as *mut bool,
-                );
-                return;
+                ))?;
+                return Ok(());
             }
             let mut scratch = 0u64;
             let scratch_dest = Destination { ptr: &mut scratch as *mut u64 as *mut u8, tydesc: place.tydesc };
-            self.execute_binop_checked(op, place, rhs, scratch_dest, overflow_dest);
+            self.execute_binop_checked(op, place, rhs, scratch_dest, overflow_dest)?;
             if !*(overflow_dest.ptr as *const bool) {
                 let size = (*place.tydesc).size as usize;
                 std::ptr::copy_nonoverlapping(scratch_dest.ptr, place.ptr, size);
             }
         }
+        Ok(())
     }
 
     /// Checked bigint division via the runtime.
@@ -814,7 +819,7 @@ impl IrInterpreter {
         rhs: &Value,
         dest: Destination,
         overflow_dest: Destination,
-    ) {
+    ) -> Result<(), InterpError> {
 
         if op != BinOp::Div {
             unreachable!("checked bigint binop only supports Div, got {:?}", op);
@@ -824,11 +829,12 @@ impl IrInterpreter {
             let rt_handle = self.runtime.handle();
             let int_tydesc = self.tydesc_table.get_or_create(&IrType::Int);
 
-            datalove_rt::c::dtlv_rti_int_div_checked(
+            InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_int_div_checked(
                 rt_handle, rtdt::AnyRef::new(lhs.ptr), &*int_tydesc, rtdt::AnyRef::new(rhs.ptr), &*int_tydesc, rtdt::AnyOut::new(dest.ptr), &*int_tydesc,
                 overflow_dest.ptr as *mut bool,
-            );
+            ))?;
         }
+        Ok(())
     }
 
     /// Checked integer binop implementation using generics.

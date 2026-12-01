@@ -491,7 +491,7 @@ impl JitCompiler {
         compiler.set_external_funcs(external_funcs);
         compiler.set_module_funcs(module_funcs);
         compiler.set_code_cells(code_cells);
-        compiler.set_static_consts(static_consts_of(func, interp));
+        compiler.set_static_consts(static_consts_of(func, interp)?);
         compiler.abandon_on_interpreter_errors();
 
         let is_osr = osr.is_some();
@@ -895,7 +895,10 @@ fn register_libcalls(jit_builder: &mut JITBuilder) {
 /// The address is the interpreter's, and so is the heap behind it, which the
 /// compiled code runs against too. The engine belongs to the interpreter, so
 /// the code cannot outlive the pool.
-fn static_consts_of(func: &IrCodeUnit, interp: &mut IrInterpreter) -> codegen::StaticConsts {
+///
+/// Building one can fail, when its memory cannot be had; the function is not
+/// compiled then, and the interpreter running it meets the same failure.
+fn static_consts_of(func: &IrCodeUnit, interp: &mut IrInterpreter) -> Result<codegen::StaticConsts, JitError> {
     let mut statics = codegen::StaticConsts::default();
     for block in &func.blocks {
         for instr in &block.instructions {
@@ -903,9 +906,9 @@ fn static_consts_of(func: &IrCodeUnit, interp: &mut IrInterpreter) -> codegen::S
             let IrType::Ref(ty) = &func.value_types[dest.0 as usize] else {
                 panic!("a static ref's destination is a reference");
             };
-            let addr = interp.static_const(value, ty);
+            let addr = interp.static_const(value, ty).map_err(|e| jit_err("building a static", e))?;
             statics.insert(codegen::static_const_key(value), codegen::StaticConstLoc::Address(addr as usize));
         }
     }
-    statics
+    Ok(statics)
 }

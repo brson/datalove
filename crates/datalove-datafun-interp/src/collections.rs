@@ -3,6 +3,7 @@
 //! Handles list, set, map, tensor, and table construction.
 //! All runtime calls are infallible.
 
+use crate::InterpError;
 use datalove_datafun_ir::{CursorKind, Operand};
 use datalove_rtdt as rtdt;
 use datalove_rtdt::TyDescRef;
@@ -19,7 +20,7 @@ impl IrInterpreter {
         dest: Destination,
         frame: &Frame,
         frames: &FrameStore,
-    ) {
+    ) -> Result<(), InterpError> {
         let rt_handle = self.runtime.handle();
         let list_ptr = dest.ptr;
         let list_tydesc = dest.tydesc;
@@ -35,7 +36,7 @@ impl IrInterpreter {
         }
 
         if elements.is_empty() {
-            return;
+            return Ok(());
         }
 
         // Reserve capacity for all elements.
@@ -46,7 +47,7 @@ impl IrInterpreter {
                 &*list_tydesc,
                 elements.len() as rtdt::IndexRepr,
             );
-            assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a literal's elements fit a list");
+            InterpError::from_status(self.runtime.handle(), status)?;
         }
 
         // Copy each element into the list's data buffer.
@@ -68,6 +69,7 @@ impl IrInterpreter {
                 (*list).size = rtdt::Index((i + 1) as rtdt::IndexRepr);
             }
         }
+        Ok(())
     }
 
     /// Execute SetNew: create a set from operands.
@@ -77,7 +79,7 @@ impl IrInterpreter {
         dest: Destination,
         frame: &Frame,
         frames: &FrameStore,
-    ) {
+    ) -> Result<(), InterpError> {
         let rt_handle = self.runtime.handle();
 
         // Inserted one at a time rather than sorted and built in bulk.
@@ -97,9 +99,10 @@ impl IrInterpreter {
                 let status = datalove_rt::c::dtlv_rti_btreeset_insert_local(
                     rt_handle, rtdt::AnyMut::new(dest.ptr), &*dest.tydesc, rtdt::AnyOwned::new(elem.ptr), &*elem.tydesc,
                     rtdt::AnyOut::new(&mut added as *mut bool as *mut u8));
-                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a literal's elements fit a set");
+                InterpError::from_status(self.runtime.handle(), status)?;
             }
         }
+        Ok(())
     }
 
     /// Execute MapNew: create a map from key-value pairs.
@@ -109,7 +112,7 @@ impl IrInterpreter {
         dest: Destination,
         frame: &Frame,
         frames: &FrameStore,
-    ) {
+    ) -> Result<(), InterpError> {
         let rt_handle = self.runtime.handle();
 
         // Inserted one at a time rather than sorted and built in bulk; see
@@ -127,9 +130,10 @@ impl IrInterpreter {
                 let status = datalove_rt::c::dtlv_rti_btreemap_insert_local(
                     rt_handle, rtdt::AnyMut::new(dest.ptr), &*dest.tydesc,
                     rtdt::AnyOwned::new(key.ptr), &*key.tydesc, rtdt::AnyOwned::new(val.ptr), &*val.tydesc);
-                assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a literal's entries fit a map");
+                InterpError::from_status(self.runtime.handle(), status)?;
             }
         }
+        Ok(())
     }
 
     /// Execute TensorNew: create a tensor from shape and elements.
@@ -140,7 +144,7 @@ impl IrInterpreter {
         dest: Destination,
         frame: &Frame,
         frames: &FrameStore,
-    ) {
+    ) -> Result<(), InterpError> {
         let rt_handle = self.runtime.handle();
         let tensor_ptr = dest.ptr;
 
@@ -155,11 +159,11 @@ impl IrInterpreter {
         // Allocate tensor data array.
         let data_ptr = if total_elems > 0 {
             let array_ptr = unsafe {
-                datalove_rt::c::dtlv_rti_mem_alloc_local(
+                InterpError::allocated(rt_handle, datalove_rt::c::dtlv_rti_mem_alloc_local(
                     rt_handle,
                     &*element_tydesc,
                     total_elems as rtdt::IndexRepr,
-                )
+                ))?
             };
 
             // Copy each element into the data buffer.
@@ -178,12 +182,12 @@ impl IrInterpreter {
         // Allocate shape array.
         let shape_ptr = if rank > 0 {
             let shape_array = unsafe {
-                datalove_rt::c::dtlv_rti_mem_alloc_raw_local(
+                InterpError::allocated(rt_handle, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(
                     rt_handle,
                     rtdt::INDEX_SIZE,
                     rtdt::INDEX_ALIGN,
                     rank as rtdt::IndexRepr,
-                ) as *mut rtdt::IndexRepr
+                ))? as *mut rtdt::IndexRepr
             };
             for (i, &dim) in shape.iter().enumerate() {
                 unsafe {
@@ -198,12 +202,12 @@ impl IrInterpreter {
         // Allocate and compute strides array.
         let strides_ptr = if rank > 0 {
             let strides_array = unsafe {
-                datalove_rt::c::dtlv_rti_mem_alloc_raw_local(
+                InterpError::allocated(rt_handle, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(
                     rt_handle,
                     rtdt::INDEX_SIZE,
                     rtdt::INDEX_ALIGN,
                     rank as rtdt::IndexRepr,
-                ) as *mut rtdt::IndexRepr
+                ))? as *mut rtdt::IndexRepr
             };
 
             // Compute strides for row-major layout.
@@ -229,6 +233,7 @@ impl IrInterpreter {
             (*tensor).strides = strides_ptr;
             (*tensor).layout = rtdt::TensorLayout::RowMajor;
         }
+        Ok(())
     }
 
     /// Execute TableNew: create a table from row tuples.
@@ -238,7 +243,7 @@ impl IrInterpreter {
         dest: Destination,
         frame: &Frame,
         frames: &FrameStore,
-    ) {
+    ) -> Result<(), InterpError> {
         let rt_handle = self.runtime.handle();
         let table_ptr = dest.ptr;
         let table_tydesc = dest.tydesc;
@@ -261,8 +266,9 @@ impl IrInterpreter {
                     &*row_val.tydesc,
                 )
             };
-            assert_eq!(status, datalove_rt::c::RtStatus::Ok, "a literal's rows fit a table");
+            unsafe { InterpError::from_status(self.runtime.handle(), status)? };
         }
+        Ok(())
     }
 }
 

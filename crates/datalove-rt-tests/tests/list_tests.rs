@@ -539,14 +539,14 @@ fn test_list_get_empty() -> AnyResult<()> {
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_list_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
             &*list_tydesc,
             0,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Check that we got None.
@@ -612,14 +612,14 @@ fn test_list_get_valid() -> AnyResult<()> {
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_list_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
             &*list_tydesc,
             1,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Check that we got Some(10).
@@ -691,14 +691,14 @@ fn test_list_get_out_of_bounds() -> AnyResult<()> {
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_list_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
             &*list_tydesc,
             5,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Check that we got None.
@@ -890,11 +890,11 @@ fn test_list_shrink_to_fit() -> AnyResult<()> {
 
     // Shrink to fit.
     unsafe {
-        datalove_rt::c::dtlv_rti_list_shrink_to_fit_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_list_shrink_to_fit_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
             &*list_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Capacity should now be 3.
@@ -983,14 +983,14 @@ fn test_list_insert_at_start() -> AnyResult<()> {
     for (idx, expected) in [(0, 5), (1, 10), (2, 20), (3, 30)] {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
         unsafe {
-            datalove_rt::c::dtlv_rti_list_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
                 &*list_tydesc,
                 idx,
                 rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let tag = unsafe { *option_buffer.as_ptr() };
@@ -1595,14 +1595,14 @@ fn test_list_get_empty_string() -> AnyResult<()> {
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_list_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
             &*list_tydesc,
             0,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let tag = unsafe { *option_buffer.as_ptr() };
@@ -1666,14 +1666,14 @@ fn test_list_get_valid_string() -> AnyResult<()> {
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_list_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
             &*list_tydesc,
             1,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let tag = unsafe { *option_buffer.as_ptr() };
@@ -1745,14 +1745,14 @@ fn test_list_get_out_of_bounds_string() -> AnyResult<()> {
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_list_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
             rt,
             rtdt::AnyRef::new(list_ptr),
             &*list_tydesc,
             5,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let tag = unsafe { *option_buffer.as_ptr() };
@@ -1881,11 +1881,11 @@ fn test_list_shrink_to_fit_string() -> AnyResult<()> {
     }
 
     unsafe {
-        datalove_rt::c::dtlv_rti_list_shrink_to_fit_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_list_shrink_to_fit_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
             &*list_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     assert_eq!(list.capacity, rtdt::Index(3));
@@ -2120,14 +2120,14 @@ fn test_list_set_valid() -> AnyResult<()> {
     for (idx, expected) in [(0, 10), (1, 999), (2, 30)] {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
         unsafe {
-            datalove_rt::c::dtlv_rti_list_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
                 &*list_tydesc,
                 idx,
                 rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let tag = unsafe { *option_buffer.as_ptr() };
@@ -2314,14 +2314,14 @@ fn test_list_create_from_slice_empty() -> AnyResult<()> {
     // Create from empty slice (use a non-null but empty slice).
     let slice: [u32; 0] = [];
     unsafe {
-        datalove_rt::c::dtlv_rti_list_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_list_create_from_slice_local(
             rt,
             slice.as_ptr() as *const u8,
             0,
             &*element_tydesc,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     assert_eq!(list.size, rtdt::Index::ZERO);
@@ -2358,14 +2358,14 @@ fn test_list_create_from_slice_multiple() -> AnyResult<()> {
 
     let slice: [u32; 5] = [10, 20, 30, 40, 50];
     unsafe {
-        datalove_rt::c::dtlv_rti_list_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_list_create_from_slice_local(
             rt,
             slice.as_ptr() as *const u8,
             5,
             &*element_tydesc,
             rtdt::AnyOut::new(list_ptr),
             &*list_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     assert_eq!(list.size, rtdt::Index(5));
@@ -2377,14 +2377,14 @@ fn test_list_create_from_slice_multiple() -> AnyResult<()> {
     for (idx, expected) in slice.iter().enumerate() {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
         unsafe {
-            datalove_rt::c::dtlv_rti_list_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
                 &*list_tydesc,
                 (idx as u32).into(),
                 rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let tag = unsafe { *option_buffer.as_ptr() };
@@ -2461,14 +2461,14 @@ fn test_list_extend_from_slice_empty_list() -> AnyResult<()> {
     for (idx, expected) in slice.iter().enumerate() {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
         unsafe {
-            datalove_rt::c::dtlv_rti_list_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
                 &*list_tydesc,
                 (idx as u32).into(),
                 rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let value_ptr = unsafe {
@@ -2556,14 +2556,14 @@ fn test_list_extend_from_slice_nonempty_list() -> AnyResult<()> {
     for (idx, exp) in expected.iter().enumerate() {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
         unsafe {
-            datalove_rt::c::dtlv_rti_list_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
                 &*list_tydesc,
                 (idx as u32).into(),
                 rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let value_ptr = unsafe {
@@ -2702,11 +2702,11 @@ fn test_list_shrink_to_fit_empty_with_capacity() -> AnyResult<()> {
 
     // Shrink to fit on empty list should free the buffer.
     unsafe {
-        datalove_rt::c::dtlv_rti_list_shrink_to_fit_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_list_shrink_to_fit_local(
             rt,
             rtdt::AnyMut::new(list_ptr),
             &*list_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     assert_eq!(list.capacity, rtdt::Index::ZERO);
@@ -2791,14 +2791,14 @@ fn test_list_insert_at_end() -> AnyResult<()> {
     for (idx, expected) in [(0, 10), (1, 20), (2, 30)] {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
         unsafe {
-            datalove_rt::c::dtlv_rti_list_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
                 &*list_tydesc,
                 idx,
                 rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let value_ptr = unsafe {
@@ -2963,14 +2963,14 @@ fn test_list_remove_last() -> AnyResult<()> {
     for (idx, expected) in [(0, 10), (1, 20)] {
         let mut opt_buf = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
         unsafe {
-            datalove_rt::c::dtlv_rti_list_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_list_get_local(
                 rt,
                 rtdt::AnyRef::new(list_ptr),
                 &*list_tydesc,
                 idx,
                 rtdt::AnyOut::new(opt_buf.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let val_ptr = unsafe {

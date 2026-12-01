@@ -1,5 +1,6 @@
 //! Deep cloning for runtime values.
 
+use crate::c::impls::rt_local::RtResult;
 use crate::c::impls::rt_local;
 use datalove_rtdt as rtdt;
 
@@ -13,37 +14,39 @@ pub unsafe fn clone_value(
     value_in: *const u8,
     tydesc_in: &rtdt::TyDesc,
     value_out: *mut u8,
-) {
+) -> RtResult {
     assert!(!value_in.is_null());
     assert!(!value_out.is_null());
 
     unsafe {
         let ty = rtdt::TyDescRef::from_ref(tydesc_in);
-        clone_impl(rt, value_in, ty, value_out)
+        clone_impl(rt, value_in, ty, value_out)?
     }
+    Ok(())
 }
 
 /// Clone `count` values of `ty` laid out one after another, from `src` to
 /// `dst`.
 ///
-/// Values that own nothing are copied in one go. Otherwise each is cloned, and
-/// if one fails those already cloned are destroyed, leaving `dst` holding
-/// nothing.
+/// Values that own nothing are copied in one go. Otherwise each is cloned. A
+/// failure leaves those already cloned to the runtime, which discards its
+/// memory whole after one.
 pub(crate) unsafe fn clone_array(
     rt: &mut rt_local::RtLocal,
     src: *const u8,
     dst: *mut u8,
     count: usize,
     ty: rtdt::TyDescRef,
-) {
+) -> RtResult {
     let size = ty.size() as usize;
     if ty.is_plain() {
         unsafe { std::ptr::copy_nonoverlapping(src, dst, count * size) };
-        return;
+        return Ok(());
     }
     for i in 0..count {
-        unsafe { clone_impl(rt, src.add(i * size), ty, dst.add(i * size)) };
+        unsafe { clone_impl(rt, src.add(i * size), ty, dst.add(i * size))? };
     }
+    Ok(())
 }
 
 /// Internal clone implementation.
@@ -52,7 +55,7 @@ unsafe fn clone_impl(
     value_in: *const u8,
     tydesc: rtdt::TyDescRef,
     value_out: *mut u8,
-) {
+) -> RtResult {
     use rtdt::TyTag;
 
     let ty = tydesc;
@@ -85,7 +88,7 @@ unsafe fn clone_impl(
                 // Allocate new limb buffer.
                 let limb_size = std::mem::size_of::<u32>() as u32;
                 let limb_align = std::mem::align_of::<u32>() as u32;
-                let new_data = unsafe { rt.alloc.alloc(limb_size, limb_align, num_limbs.into()) as *mut u32 };
+                let new_data = unsafe { rt.try_alloc(limb_size, limb_align, num_limbs.into())? as *mut u32 };
 
                 // Copy limbs.
                 unsafe {
@@ -110,7 +113,7 @@ unsafe fn clone_impl(
             } else {
                 let bytes = str_in.as_bytes();
                 let size = str_in.size();
-                let new_data = unsafe { rt.alloc.alloc(1, 1, size.0) };
+                let new_data = unsafe { rt.try_alloc(1, 1, size.0)? };
                 unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), new_data, bytes.len()) };
                 // SAFETY: a copy of a string's bytes, filling its buffer.
                 unsafe { rtdt::String::from_raw_parts(new_data, size, size) }
@@ -133,7 +136,7 @@ unsafe fn clone_impl(
                 let field_out = unsafe { value_out.add(field.offset() as usize) };
 
                 unsafe {
-                    clone_impl(rt, field_in, field.tydesc(), field_out)
+                    clone_impl(rt, field_in, field.tydesc(), field_out)?
                 };
             }
         }
@@ -145,7 +148,7 @@ unsafe fn clone_impl(
                 let field_out = unsafe { value_out.add(field.offset() as usize) };
 
                 unsafe {
-                    clone_impl(rt, field_in, field.tydesc(), field_out)
+                    clone_impl(rt, field_in, field.tydesc(), field_out)?
                 };
             }
         }
@@ -153,7 +156,7 @@ unsafe fn clone_impl(
         // Term - clone the payload (same layout).
         TyTag::Term => {
             let (_, payload_ty) = ty.term_info();
-            unsafe { clone_impl(rt, value_in, payload_ty, value_out) }
+            unsafe { clone_impl(rt, value_in, payload_ty, value_out)? }
         }
 
         // Enum - copy discriminant and clone payload if present.
@@ -197,7 +200,7 @@ unsafe fn clone_impl(
             } else {
                 // Allocate new list buffer.
                 let elem_align = elem_ty.align();
-                let new_data = unsafe { rt.alloc.alloc(elem_size, elem_align, list_in.size.0) };
+                let new_data = unsafe { rt.try_alloc(elem_size, elem_align, list_in.size.0)? };
 
                 // Elements that own nothing are copied in one go.
                 if elem_ty.is_plain() {
@@ -213,7 +216,7 @@ unsafe fn clone_impl(
                         let elem_out = unsafe { new_data.add(offset) };
 
                         unsafe {
-                            clone_impl(rt, elem_in, elem_ty, elem_out)
+                            clone_impl(rt, elem_in, elem_ty, elem_out)?
                         };
                     }
                 }
@@ -239,10 +242,8 @@ unsafe fn clone_impl(
                         rt,
                         map_in.root,
                         crate::c::impls::btreemap::MapTy::of(ty),
-                    )
+                    )?
                 };
-
-                assert!(!new_root.is_null(), "new_root is null");
 
                 map_out.root = new_root;
                 map_out.len = map_in.len;
@@ -264,10 +265,8 @@ unsafe fn clone_impl(
                         rt,
                         set_in.root,
                         crate::c::impls::set::SetTy::of(ty),
-                    )
+                    )?
                 };
-
-                assert!(!new_root.is_null(), "new_root is null");
 
                 set_out.root = new_root;
                 set_out.len = set_in.len;
@@ -290,21 +289,21 @@ unsafe fn clone_impl(
                 tensor_out.ptr_base = std::ptr::null_mut();
                 tensor_out.offset_elems = rtdt::Index::ZERO;
                 tensor_out.capacity_elems = rtdt::Index::ZERO;
-                tensor_out.shape = unsafe { copy_index_array(rt, tensor_in.shape, rank) };
-                tensor_out.strides = unsafe { copy_index_array(rt, tensor_in.strides, rank) };
+                tensor_out.shape = unsafe { copy_index_array(rt, tensor_in.shape, rank)? };
+                tensor_out.strides = unsafe { copy_index_array(rt, tensor_in.strides, rank)? };
                 tensor_out.layout = tensor_in.layout;
             } else if tensor_in.capacity_elems == rtdt::Index::ZERO {
                 // View tensor (capacity_elems == 0, ptr_base non-null).
                 // Clone into a new owned contiguous tensor using strided iteration.
                 unsafe {
-                    clone_view_tensor(rt, tensor_in, tensor_out, element_ty, rank, elem_size, elem_align)
+                    clone_view_tensor(rt, tensor_in, tensor_out, element_ty, rank, elem_size, elem_align)?
                 };
             } else {
                 // Owned tensor: clone contiguous data buffer.
 
                 // Allocate new data buffer.
                 let new_data = unsafe {
-                    rt.alloc.alloc(elem_size, elem_align, tensor_in.capacity_elems.0)
+                    rt.try_alloc(elem_size, elem_align, tensor_in.capacity_elems.0)?
                 };
 
                 // Clone each element in the capacity buffer.
@@ -314,12 +313,12 @@ unsafe fn clone_impl(
                     let elem_out = unsafe { new_data.add(offset) };
 
                     unsafe {
-                        clone_impl(rt, elem_in, element_ty, elem_out)
+                        clone_impl(rt, elem_in, element_ty, elem_out)?
                     };
                 }
 
-                let new_shape = unsafe { copy_index_array(rt, tensor_in.shape, rank) };
-                let new_strides = unsafe { copy_index_array(rt, tensor_in.strides, rank) };
+                let new_shape = unsafe { copy_index_array(rt, tensor_in.shape, rank)? };
+                let new_strides = unsafe { copy_index_array(rt, tensor_in.strides, rank)? };
 
                 // Copy metadata.
                 tensor_out.ptr_base = new_data;
@@ -340,14 +339,14 @@ unsafe fn clone_impl(
                 table_out.len = rtdt::Index::ZERO;
                 table_out.capacity = rtdt::Index::ZERO;
                 table_out.data = std::ptr::null();
-                return;
+                return Ok(());
             }
 
             let column_tydescs = crate::c::impls::table::collect_column_tydescs(ty);
             let alloc_size = rtdt::layout::table_data_allocation_size(&column_tydescs, table_in.len.0);
             let alloc_align = rtdt::layout::table_data_alignment(&column_tydescs);
 
-            let new_data = unsafe { rt.alloc.alloc(alloc_size, alloc_align, 1) };
+            let new_data = unsafe { rt.try_alloc(alloc_size, alloc_align, 1)? };
 
             // Clone column by column, row by row.
             for (col, col_info) in ty.table_column_tydescs().enumerate() {
@@ -370,7 +369,7 @@ unsafe fn clone_impl(
                             table_in.len.0,
                         )
                     };
-                    unsafe { clone_impl(rt, src, col_info.tydesc(), dst) };
+                    unsafe { clone_impl(rt, src, col_info.tydesc(), dst)? };
                 }
             }
 
@@ -426,12 +425,13 @@ unsafe fn clone_impl(
             let error_in_ptr = unsafe { value_in.add(payload_offset as usize) };
             let error_out_ptr = unsafe { value_out.add(payload_offset as usize) };
 
-            unsafe { clone_packed(rt, error_in_ptr, error_out_ptr) }
+            unsafe { clone_packed(rt, error_in_ptr, error_out_ptr)? }
         }
 
-        TyTag::Data | TyTag::Error => unsafe { clone_packed(rt, value_in, value_out) },
+        TyTag::Data | TyTag::Error => unsafe { clone_packed(rt, value_in, value_out)? },
         TyTag::Param => panic!("a template is not the type of any value"),
     }
+    Ok(())
 }
 
 /// Clone a `data` or an `error`, which share an encoding: one packed into its
@@ -445,18 +445,19 @@ unsafe fn clone_packed(
     rt: &mut rt_local::RtLocal,
     value_in: *const u8,
     value_out: *mut u8,
-) {
+) -> RtResult {
     let data_in = unsafe { &*(value_in as *const rtdt::Data) };
     let Some((inner_ty, inner_value_in)) = (unsafe { data_in.pointee() }) else {
         unsafe { std::ptr::copy_nonoverlapping(value_in as *const rtdt::Data, value_out as *mut rtdt::Data, 1) };
-        return;
+        return Ok(());
     };
 
-    let inner_value_out = unsafe { rt.alloc.alloc(inner_ty.size(), inner_ty.align(), 1) };
-    unsafe { clone_impl(rt, inner_value_in, inner_ty, inner_value_out) };
+    let inner_value_out = unsafe { rt.try_alloc(inner_ty.size(), inner_ty.align(), 1)? };
+    unsafe { clone_impl(rt, inner_value_in, inner_ty, inner_value_out)? };
     unsafe {
         std::ptr::write(value_out as *mut rtdt::Data, rtdt::Data::from_pointers(inner_ty.as_ptr(), inner_value_out));
     }
+    Ok(())
 }
 
 /// Clones a view tensor into a new owned contiguous tensor.
@@ -472,7 +473,7 @@ unsafe fn clone_view_tensor(
     rank: u32,
     elem_size: u32,
     elem_align: u32,
-) {
+) -> RtResult {
     assert!(!tensor_in.ptr_base.is_null());
     assert!(!tensor_in.shape.is_null());
     assert!(!tensor_in.strides.is_null());
@@ -489,23 +490,23 @@ unsafe fn clone_view_tensor(
         tensor_out.ptr_base = std::ptr::null_mut();
         tensor_out.offset_elems = rtdt::Index::ZERO;
         tensor_out.capacity_elems = rtdt::Index::ZERO;
-        tensor_out.shape = unsafe { copy_index_array(rt, tensor_in.shape, rank) };
-        tensor_out.strides = unsafe { copy_index_array(rt, tensor_in.strides, rank) };
+        tensor_out.shape = unsafe { copy_index_array(rt, tensor_in.shape, rank)? };
+        tensor_out.strides = unsafe { copy_index_array(rt, tensor_in.strides, rank)? };
         tensor_out.layout = tensor_in.layout;
-        return;
+        return Ok(());
     }
 
     // Allocate data buffer.
-    let new_data = unsafe { rt.alloc.alloc(elem_size, elem_align, total_elems) };
+    let new_data = unsafe { rt.try_alloc(elem_size, elem_align, total_elems)? };
 
     // Allocate shape array.
     let new_shape = unsafe {
-        rt.alloc.alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, rank.into())
+        rt.try_alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, rank.into())?
     } as *mut rtdt::Index;
 
     // Allocate strides array.
     let new_strides = unsafe {
-        rt.alloc.alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, rank.into())
+        rt.try_alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, rank.into())?
     } as *mut rtdt::Index;
 
     // Copy shape and compute row-major strides.
@@ -545,7 +546,7 @@ unsafe fn clone_view_tensor(
         let src_ptr = unsafe { tensor_in.ptr_base.add(src_offset as usize * elem_size_usize) };
         let dst_ptr = unsafe { new_data.add(dest_idx as usize * elem_size_usize) };
 
-        unsafe { clone_impl(rt, src_ptr, element_ty, dst_ptr) };
+        unsafe { clone_impl(rt, src_ptr, element_ty, dst_ptr)? };
 
         dest_idx += 1;
 
@@ -572,6 +573,7 @@ unsafe fn clone_view_tensor(
     tensor_out.shape = new_shape;
     tensor_out.strides = new_strides;
     tensor_out.layout = rtdt::TensorLayout::RowMajor;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -659,7 +661,7 @@ mod tests {
                 &value_in as *const _ as *const u8,
                 &tydesc,
                 &mut value_out as *mut _ as *mut u8,
-            )
+            ).expect("the runtime has the memory")
         };
 
         assert_eq!(value_out, 0);
@@ -679,7 +681,7 @@ mod tests {
                     &value as *const _ as *const u8,
                     &tydesc,
                     &mut value_out as *mut _ as *mut u8,
-                )
+                ).expect("the runtime has the memory")
             };
 
             prop_assert_eq!(value_out, value);
@@ -698,7 +700,7 @@ mod tests {
                     &value as *const _ as *const u8,
                     &tydesc,
                     &mut value_out as *mut _ as *mut u8,
-                )
+                ).expect("the runtime has the memory")
             };
 
             if value.is_nan() {
@@ -722,7 +724,7 @@ mod tests {
                     &value_in as *const _ as *const u8,
                     &tydesc,
                     &mut value_out as *mut _ as *mut u8,
-                )
+                ).expect("the runtime has the memory")
             };
 
             prop_assert_eq!(value_out, value_in);
@@ -752,7 +754,7 @@ mod tests {
                 &value_in as *const _ as *const u8,
                 &tydesc,
                 &mut value_out as *mut _ as *mut u8,
-            )
+            ).expect("the runtime has the memory")
         };
 
         assert!(value_out.data.is_null());
@@ -801,7 +803,7 @@ mod tests {
                     &value_in as *const _ as *const u8,
                     &tydesc,
                     &mut value_out as *mut _ as *mut u8,
-                )
+                ).expect("the runtime has the memory")
             };
 
             prop_assert_eq!(value_out.size_and_sign, value_in.size_and_sign);
@@ -848,7 +850,7 @@ mod tests {
                 &value_in as *const _ as *const u8,
                 &tydesc,
                 value_out.as_mut_ptr() as *mut u8,
-            )
+            ).expect("the runtime has the memory")
         };
 
         let value_out = unsafe { value_out.assume_init() };
@@ -889,7 +891,7 @@ mod tests {
                     &value_in as *const _ as *const u8,
                     &tydesc,
                     &mut value_out as *mut _ as *mut u8,
-                )
+                ).expect("the runtime has the memory")
             };
 
             prop_assert_eq!(value_out.size(), value_in.size());
@@ -969,7 +971,7 @@ mod tests {
                 &value_in as *const _ as *const u8,
                 &tuple_tydesc,
                 &mut value_out as *mut _ as *mut u8,
-            )
+            ).expect("the runtime has the memory")
         };
 
         assert_eq!(value_out.a, 42);
@@ -1014,7 +1016,7 @@ mod tests {
                 &value_in as *const _ as *const u8,
                 &list_tydesc,
                 &mut value_out as *mut _ as *mut u8,
-            )
+            ).expect("the runtime has the memory")
         };
 
         assert!(value_out.data.is_null());
@@ -1074,7 +1076,7 @@ mod tests {
                     &value_in as *const _ as *const u8,
                     &list_tydesc,
                     &mut value_out as *mut _ as *mut u8,
-                )
+                ).expect("the runtime has the memory")
             };
 
             prop_assert_eq!(value_out.size, value_in.size);
@@ -1150,7 +1152,7 @@ mod tests {
                 &value_in as *const _ as *const u8,
                 &option_tydesc,
                 &mut value_out as *mut _ as *mut u8,
-            )
+            ).expect("the runtime has the memory")
         };
 
         assert_eq!(value_out.tag, rtdt::OptionTag::None);
@@ -1202,7 +1204,7 @@ mod tests {
                     &value_in as *const _ as *const u8,
                     &option_tydesc,
                     &mut value_out as *mut _ as *mut u8,
-                )
+                ).expect("the runtime has the memory")
             };
 
             prop_assert_eq!(value_out.tag, rtdt::OptionTag::Some);
@@ -1244,7 +1246,7 @@ mod tests {
                 &value_in as *const _ as *const u8,
                 &map_tydesc,
                 &mut value_out as *mut _ as *mut u8,
-            )
+            ).expect("the runtime has the memory")
         };
 
         assert!(value_out.root.is_null());
@@ -1285,7 +1287,7 @@ mod tests {
                 &value_in as *const _ as *const u8,
                 &set_tydesc,
                 &mut value_out as *mut _ as *mut u8,
-            )
+            ).expect("the runtime has the memory")
         };
 
         assert!(value_out.root.is_null());
@@ -1302,11 +1304,11 @@ unsafe fn copy_index_array(
     rt_ref: &mut rt_local::RtLocal,
     src: *const rtdt::Index,
     rank: u32,
-) -> *const rtdt::Index {
+) -> RtResult<*const rtdt::Index> {
     assert!(!src.is_null(), "a tensor keeps its shape and strides, empty or not");
     unsafe {
-        let dst = rt_ref.alloc.alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, rank.into()) as *mut rtdt::Index;
+        let dst = rt_ref.try_alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, rank.into())? as *mut rtdt::Index;
         std::ptr::copy_nonoverlapping(src, dst, rank as usize);
-        dst as *const rtdt::Index
+        Ok(dst as *const rtdt::Index)
     }
 }

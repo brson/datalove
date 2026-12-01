@@ -189,9 +189,11 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
                     let clone_ref = self.module
                         .declare_func_in_func(runtime.clone_local, builder.func);
-                    builder.ins().call(clone_ref, &[
+                    let call = builder.ins().call(clone_ref, &[
                         rt_handle, elem_addr, tydesc_ptr, dest_addr, tydesc_ptr,
                     ]);
+                    let status = builder.inst_results(call)[0];
+                    self.stop_unless_ok(builder, status)?;
                     builder.ins().jump(merge_block, &[]);
 
                     builder.switch_to_block(skip_block);
@@ -219,13 +221,15 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             let tydesc_ptr = self.tydesc_value(builder, &tensor_ty)?;
 
             let hp_ref = self.module.declare_func_in_func(runtime.tensor_hyperplane_clone, builder.func);
-            builder.ins().call(hp_ref, &[
+            let call = builder.ins().call(hp_ref, &[
                 rt_handle,
                 tensor_ptr,
                 tydesc_ptr,
                 idx,
                 dest_addr,
             ]);
+            let status = builder.inst_results(call)[0];
+            self.stop_unless_ok(builder, status)?;
             builder.ins().jump(merge_block, &[]);
 
             builder.switch_to_block(skip_block);

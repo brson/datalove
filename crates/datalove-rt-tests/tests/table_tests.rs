@@ -519,13 +519,13 @@ fn test_table_clone() {
     let cloned_ptr = &mut cloned as *mut rtdt::Table as *mut u8;
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt,
             rtdt::AnyRef::new(table_ptr as *const u8),
             &*table_tydesc,
             rtdt::AnyOut::new(cloned_ptr),
             &*table_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify clone has same data.

@@ -147,13 +147,15 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 let tydesc_ptr = self.tydesc_value(builder, &elem_ty)?;
 
                 let clone_ref = self.module.declare_func_in_func(runtime.clone_local, builder.func);
-                builder.ins().call(clone_ref, &[
+                let call = builder.ins().call(clone_ref, &[
                     rt_handle,
                     elem_addr,
                     tydesc_ptr,
                     dest_addr,
                     tydesc_ptr,
                 ]);
+                let status = builder.inst_results(call)[0];
+                self.stop_unless_ok(builder, status)?;
                 builder.ins().jump(merge_block, &[]);
 
                 // Skip block: dest is undefined per IR semantics.

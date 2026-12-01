@@ -1,10 +1,12 @@
 //! A native that fails ends the program on every engine, saying why if it
 //! said.
 //!
-//! Two programs fail. `local/calc`'s `refuse` returns `RtStatus::Error` and
+//! Three programs fail. `local/calc`'s `refuse` returns `RtStatus::Error` and
 //! gives no reason. The std rider's `list.reserve`, asked for more room than
 //! an index counts on a list already holding one, passes on the failure of
-//! the runtime call it makes, which says why (`RtLocal::fail`).
+//! the runtime call it makes, which says why (`RtLocal::fail`). And the same
+//! asked for more memory than the process may have, under `ulimit -v`, is out
+//! of memory, which the runtime says too.
 //!
 //! Before a native's status was read, every engine went on and read a result
 //! it never wrote. Now the interpreters report the failure as an error, the
@@ -25,6 +27,8 @@ struct Failing {
     script: PathBuf,
     printed: &'static str,
     after: &'static str,
+    /// The address space the program may have, in KiB, if limited.
+    limit_kib: Option<u32>,
 }
 
 /// `local/calc`'s `refuse`, which gives no reason.
@@ -33,6 +37,7 @@ fn refuses() -> Failing {
         script: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/workspace/09_local_rider_fails.dfs"),
         printed: "42\nError: a native function failed, giving no reason\n",
         after: "45",
+        limit_kib: None,
     }
 }
 
@@ -54,13 +59,44 @@ debuglog grow(: index / 2)
         script,
         printed: "1\nError: a list can hold no more elements than an index can count\n",
         after: "\n1\n",
+        limit_kib: None,
+    }
+}
+
+/// `list.reserve` of 8 GB with the address space held to 4 GB.
+fn runs_out(dir: &Path) -> Failing {
+    let script = dir.join("runs_out.dfs");
+    std::fs::write(&script, "\
+require module sys/std/list
+fun grow(n: index): index
+  var l: [u64] = [1]
+  call list.reserve(mut l, n)
+  ret list.len(ref l)
+end fun
+debuglog grow(: index / 1)
+debuglog grow(: index / 1000000000)
+debuglog grow(: index / 2)
+").expect("the script is written");
+    Failing {
+        script,
+        printed: "1\nError: out of memory\n",
+        after: "\n1\n",
+        limit_kib: Some(4_000_000),
     }
 }
 
 /// Run the binary with `args` before the program and `env` set, from the
 /// repository so that `sys/std` is found, and check it failed as it should.
 fn check(what: &str, failing: &Failing, args: &[&str], env: &[(&str, &str)]) {
-    let output = Command::new(env!("CARGO_BIN_EXE_datalove"))
+    let mut command = match failing.limit_kib {
+        None => Command::new(env!("CARGO_BIN_EXE_datalove")),
+        Some(kib) => {
+            let mut command = Command::new("sh");
+            command.arg("-c").arg(format!("ulimit -v {kib} && exec \"$0\" \"$@\"")).arg(env!("CARGO_BIN_EXE_datalove"));
+            command
+        }
+    };
+    let output = command
         .args(args)
         .arg(&failing.script)
         .envs(env.iter().copied())
@@ -73,11 +109,12 @@ fn check(what: &str, failing: &Failing, args: &[&str], env: &[(&str, &str)]) {
     assert!(!printed.contains(failing.after), "{what}: went on after the failure:\n{printed}");
 }
 
-/// Both programs, on the engines `run` runs them on.
+/// Each program, on the engines `run` runs them on.
 fn each(run: impl Fn(&str, &Failing)) {
     let dir = rmx::tempfile::tempdir().expect("a temporary directory");
     run("refuse", &refuses());
     run("reserve", &reserves(dir.path()));
+    run("out of memory", &runs_out(dir.path()));
 }
 
 #[test]

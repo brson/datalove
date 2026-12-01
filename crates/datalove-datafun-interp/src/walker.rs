@@ -191,7 +191,12 @@ impl IrInterpreter {
         match instr {
             Instruction::Const { dest, value } => {
                 let dest_slot = frame.value_dest(*dest);
-                self.write_const(value, dest_slot);
+                // A constant that owns something is allocated, which can fail:
+                // `execute_instruction`'s, which can return the error.
+                if !unsafe { rtdt::TyDescRef::from_ptr(dest_slot.tydesc) }.is_plain() {
+                    return false;
+                }
+                self.write_const(value, dest_slot).expect("a plain constant allocates nothing");
                 frame.mark_value_live(*dest);
             }
             Instruction::Copy { dest, src } => {
@@ -222,9 +227,13 @@ impl IrInterpreter {
                 frame.mark_value_live(*dest);
             }
             Instruction::UnaryOp { dest, op, operand } => {
-                let src_val = self.read_operand(operand, frame, frames);
                 let dest_slot = frame.value_dest(*dest);
-                self.execute_unaryop(*op, &src_val, dest_slot);
+                // As `BinOp`.
+                if unsafe { (*dest_slot.tydesc).type_tag } == rtdt::TyTag::Int {
+                    return false;
+                }
+                let src_val = self.read_operand(operand, frame, frames);
+                self.execute_unaryop(*op, &src_val, dest_slot).expect("only arithmetic on an `int` fails");
                 frame.mark_value_live(*dest);
             }
             Instruction::SlotStoreCopy { dest, value } => {
@@ -257,8 +266,13 @@ impl IrInterpreter {
                 let lhs_val = self.read_operand(lhs, frame, frames);
                 let rhs_val = self.read_operand(rhs, frame, frames);
                 let dest_slot = frame.value_dest(*dest);
+                // As `BinOp`.
+                if unsafe { (*dest_slot.tydesc).type_tag } == rtdt::TyTag::Int {
+                    return false;
+                }
                 let overflow_slot = frame.value_dest(*overflow);
-                self.execute_binop_checked(*op, &lhs_val, &rhs_val, dest_slot, overflow_slot);
+                self.execute_binop_checked(*op, &lhs_val, &rhs_val, dest_slot, overflow_slot)
+                    .expect("only arithmetic on an `int` fails");
                 frame.mark_value_live(*dest);
                 frame.mark_value_live(*overflow);
             }
@@ -375,9 +389,14 @@ impl IrInterpreter {
             }
             Instruction::OpAssignChecked { overflow, place, op, rhs } => {
                 let place_val = self.read_operand(place, frame, frames);
+                // As `OpAssign`.
+                if unsafe { (*place_val.tydesc).type_tag } == rtdt::TyTag::Int {
+                    return false;
+                }
                 let rhs_val = self.read_operand(rhs, frame, frames);
                 let overflow_slot = frame.value_dest(*overflow);
-                self.execute_op_assign_checked(*op, &place_val, &rhs_val, overflow_slot);
+                self.execute_op_assign_checked(*op, &place_val, &rhs_val, overflow_slot)
+                    .expect("only arithmetic on an `int` fails");
                 frame.mark_value_live(*overflow);
             }
             Instruction::RefStore { dest, value } => {
@@ -492,20 +511,7 @@ impl IrInterpreter {
                 frame.mark_value_live(*dest);
                 Self::mark_source_dropped_local(inner, frame);
             }
-            Instruction::ErrorFrom { dest, inner } => {
-                let inner_val = self.read_operand(inner, frame, frames);
-                let dest_slot = frame.value_dest(*dest);
-                self.execute_error_from(&inner_val, dest_slot);
-                frame.mark_value_live(*dest);
-                Self::mark_source_dropped_local(inner, frame);
-            }
-            Instruction::DataFrom { dest, inner } => {
-                let inner_val = self.read_operand(inner, frame, frames);
-                let dest_slot = frame.value_dest(*dest);
-                self.execute_data_from(&inner_val, dest_slot);
-                frame.mark_value_live(*dest);
-                Self::mark_source_dropped_local(inner, frame);
-            }
+
             Instruction::Drop { operand } => {
                 // Precise drop: ownership analysis guarantees value exists.
                 frame.debug_assert_held(operand);
@@ -582,18 +588,6 @@ impl IrInterpreter {
                 frame.check_referent(*dest, element_tydesc);
                 frame.mark_value_live(*dest);
             }
-            Instruction::Widen { dest, src } => {
-                // Widen a fixed-width integer to Int.
-                let src_val = self.read_operand(src, frame, frames);
-                let dest_slot = frame.value_dest(*dest);
-                // Cast dest to Int buffer and call widen_to_int.
-                unsafe {
-                    let int_buf = &mut *(dest_slot.ptr as *mut datalove_rtdt::Int);
-                    self.widen_to_int(&src_val, int_buf);
-                }
-                frame.mark_value_live(*dest);
-                // Source is borrowed (read), not consumed.
-            }
             Instruction::WidenFixed { dest, src } => {
                 // Widen a fixed-width integer to a larger fixed-width integer.
                 let src_val = self.read_operand(src, frame, frames);
@@ -605,18 +599,14 @@ impl IrInterpreter {
                 // Source is borrowed (read), not consumed.
             }
             Instruction::Clone { dest, src } => {
-                // Clone a linear value (deep copy for @ operator).
-                let src_val = self.read_operand(src, frame, frames);
+                // A clone of a value that owns something allocates, which can
+                // fail: `execute_instruction`'s, which can return the error.
                 let dest_slot = frame.value_dest(*dest);
-                unsafe {
-                    datalove_rt::c::dtlv_rti_clone_local(
-                        self.runtime.handle(),
-                        AnyRef::new(src_val.ptr),
-                        &*src_val.tydesc,
-                        AnyOut::new(dest_slot.ptr),
-                        &*dest_slot.tydesc,
-                    );
+                if !unsafe { rtdt::TyDescRef::from_ptr(dest_slot.tydesc) }.is_plain() {
+                    return false;
                 }
+                let src_val = self.read_operand(src, frame, frames);
+                unsafe { std::ptr::copy_nonoverlapping(src_val.ptr, dest_slot.ptr, (*dest_slot.tydesc).size as usize) };
                 frame.mark_value_live(*dest);
                 // Source is borrowed (read), not consumed.
             }
@@ -756,18 +746,14 @@ impl IrInterpreter {
             | Instruction::ListBoundsCheck { .. }
             | Instruction::ListElementRef { .. }
             | Instruction::WidenFixed { .. }
-            | Instruction::Widen { .. }
             | Instruction::Drop { .. }
             | Instruction::DropTracked { .. }
-            | Instruction::Clone { .. }
             | Instruction::GetField { .. }
             | Instruction::EnumDiscriminant { .. }
             | Instruction::EnumPayload { .. }
             | Instruction::EnumVariant { .. }
             | Instruction::WrapErr { .. }
             | Instruction::WrapNone { .. }
-            | Instruction::ErrorFrom { .. }
-            | Instruction::DataFrom { .. }
             | Instruction::SlotStoreCopyTracked { .. }
             | Instruction::SlotStoreMoveTracked { .. }
             | Instruction::SlotLoadMoveTracked { .. }
@@ -776,7 +762,6 @@ impl IrInterpreter {
             | Instruction::Unpack { .. }
             | Instruction::UnaryOpChecked { .. }
             | Instruction::RefStore { .. }
-            | Instruction::OpAssignChecked { .. }
             | Instruction::DropViaRef { .. }
             | Instruction::CursorBegin { .. }
             | Instruction::CursorDone { .. }
@@ -786,6 +771,73 @@ impl IrInterpreter {
             | Instruction::CursorAdvance { .. }
             | Instruction::Nop => {
                 unreachable!("{:?} is executed by execute_warm", instr)
+            }
+            // What `execute_hot` and `execute_warm` leave here because it can
+            // fail, allocating: a constant or a clone that owns something, an
+            // error or a `data` boxed, and arithmetic on an `int`.
+            Instruction::Const { dest, value } => {
+                let dest_slot = frame.value_dest(*dest);
+                self.write_const(value, dest_slot)?;
+                frame.mark_value_live(*dest);
+            }
+            Instruction::UnaryOp { dest, op, operand } => {
+                let src_val = self.read_operand(operand, frame, frames);
+                let dest_slot = frame.value_dest(*dest);
+                self.execute_unaryop(*op, &src_val, dest_slot)?;
+                frame.mark_value_live(*dest);
+            }
+            Instruction::BinOpChecked { dest, overflow, op, lhs, rhs } => {
+                let lhs_val = self.read_operand(lhs, frame, frames);
+                let rhs_val = self.read_operand(rhs, frame, frames);
+                let dest_slot = frame.value_dest(*dest);
+                let overflow_slot = frame.value_dest(*overflow);
+                self.execute_binop_checked(*op, &lhs_val, &rhs_val, dest_slot, overflow_slot)?;
+                frame.mark_value_live(*dest);
+                frame.mark_value_live(*overflow);
+            }
+            Instruction::OpAssignChecked { overflow, place, op, rhs } => {
+                let place_val = self.read_operand(place, frame, frames);
+                let rhs_val = self.read_operand(rhs, frame, frames);
+                let overflow_slot = frame.value_dest(*overflow);
+                self.execute_op_assign_checked(*op, &place_val, &rhs_val, overflow_slot)?;
+                frame.mark_value_live(*overflow);
+            }
+            Instruction::Widen { dest, src } => {
+                // Widen a fixed-width integer to Int, which allocates its limbs.
+                let src_val = self.read_operand(src, frame, frames);
+                let dest_slot = frame.value_dest(*dest);
+                // Cast dest to Int buffer and call widen_to_int.
+                unsafe {
+                    let int_buf = &mut *(dest_slot.ptr as *mut datalove_rtdt::Int);
+                    self.widen_to_int(&src_val, int_buf)?;
+                }
+                frame.mark_value_live(*dest);
+                // Source is borrowed (read), not consumed.
+            }
+            Instruction::ErrorFrom { dest, inner } => {
+                let inner_val = self.read_operand(inner, frame, frames);
+                let dest_slot = frame.value_dest(*dest);
+                self.execute_error_from(&inner_val, dest_slot)?;
+                frame.mark_value_live(*dest);
+                Self::mark_source_dropped_local(inner, frame);
+            }
+            Instruction::DataFrom { dest, inner } => {
+                let inner_val = self.read_operand(inner, frame, frames);
+                let dest_slot = frame.value_dest(*dest);
+                self.execute_data_from(&inner_val, dest_slot)?;
+                frame.mark_value_live(*dest);
+                Self::mark_source_dropped_local(inner, frame);
+            }
+            Instruction::Clone { dest, src } => {
+                let src_val = self.read_operand(src, frame, frames);
+                let dest_slot = frame.value_dest(*dest);
+                let rt = self.runtime.handle();
+                unsafe {
+                    let status = datalove_rt::c::dtlv_rti_clone_local(
+                        rt, AnyRef::new(src_val.ptr), &*src_val.tydesc, AnyOut::new(dest_slot.ptr), &*dest_slot.tydesc);
+                    InterpError::from_status(rt, status)?;
+                }
+                frame.mark_value_live(*dest);
             }
             // Arithmetic on an `int`, which `execute_hot` and `execute_warm`
             // leave here because it can fail.
@@ -801,10 +853,9 @@ impl IrInterpreter {
                 let rhs_val = self.read_operand(rhs, frame, frames);
                 self.execute_op_assign(*op, &place_val, &rhs_val)?;
             }
-            Instruction::Const { .. } | Instruction::Copy { .. } | Instruction::Move { .. }
-            | Instruction::UnaryOp { .. }
+            Instruction::Copy { .. } | Instruction::Move { .. }
             | Instruction::SlotStoreCopy { .. } | Instruction::SlotLoadCopy { .. }
-            | Instruction::BinOpChecked { .. } | Instruction::Intrinsic { .. }
+            | Instruction::Intrinsic { .. }
             | Instruction::WrapSome { .. } | Instruction::UnwrapOption { .. }
             | Instruction::WrapOk { .. } | Instruction::UnwrapResult { .. } => {
                 unreachable!("{:?} is executed by execute_hot", instr)
@@ -812,7 +863,7 @@ impl IrInterpreter {
             Instruction::StaticRef { dest, value } => {
                 let dest_slot = frame.value_dest(*dest);
                 let pointee = frame.layout().value_referents[dest.0 as usize];
-                let ptr = self.static_const_with_tydesc(value, pointee);
+                let ptr = self.static_const_with_tydesc(value, pointee)?;
                 unsafe { *(dest_slot.ptr as *mut *const u8) = ptr; }
                 frame.check_referent(*dest, pointee);
                 frame.mark_value_live(*dest);
@@ -881,7 +932,7 @@ impl IrInterpreter {
             }
             Instruction::ListNew { dest, elements } => {
                 let dest_slot = frame.value_dest(*dest);
-                self.execute_list_new(elements, dest_slot, frame, frames);
+                self.execute_list_new(elements, dest_slot, frame, frames)?;
                 frame.mark_value_live(*dest);
                 // Mark source elements as moved (linear semantics - consumes elements).
                 for elem in elements {
@@ -890,7 +941,7 @@ impl IrInterpreter {
             }
             Instruction::SetNew { dest, elements } => {
                 let dest_slot = frame.value_dest(*dest);
-                self.execute_set_new(elements, dest_slot, frame, frames);
+                self.execute_set_new(elements, dest_slot, frame, frames)?;
                 frame.mark_value_live(*dest);
                 // Mark source elements as moved (linear semantics - consumes elements).
                 for elem in elements {
@@ -899,7 +950,7 @@ impl IrInterpreter {
             }
             Instruction::MapNew { dest, entries } => {
                 let dest_slot = frame.value_dest(*dest);
-                self.execute_map_new(entries, dest_slot, frame, frames);
+                self.execute_map_new(entries, dest_slot, frame, frames)?;
                 frame.mark_value_live(*dest);
                 // Mark source entries as moved (linear semantics - consumes entries).
                 for (key, val) in entries {
@@ -909,7 +960,7 @@ impl IrInterpreter {
             }
             Instruction::TensorNew { dest, shape, elements } => {
                 let dest_slot = frame.value_dest(*dest);
-                self.execute_tensor_new(shape, elements, dest_slot, frame, frames);
+                self.execute_tensor_new(shape, elements, dest_slot, frame, frames)?;
                 frame.mark_value_live(*dest);
                 // Mark source elements as moved (linear semantics - consumes elements).
                 for elem in elements {
@@ -918,7 +969,7 @@ impl IrInterpreter {
             }
             Instruction::TableNew { dest, rows } => {
                 let dest_slot = frame.value_dest(*dest);
-                self.execute_table_new(rows, dest_slot, frame, frames);
+                self.execute_table_new(rows, dest_slot, frame, frames)?;
                 frame.mark_value_live(*dest);
                 // Mark source rows as moved (linear semantics - consumes rows).
                 for row in rows {
@@ -962,13 +1013,13 @@ impl IrInterpreter {
                     let element_ptr =
                         unsafe { list_struct.data.add(idx as usize * element_size) };
                     unsafe {
-                        datalove_rt::c::dtlv_rti_clone_local(
+                        InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_clone_local(
                             rt_handle,
                             AnyRef::new(element_ptr),
                             &*element_tydesc,
                             AnyOut::new(dest_slot.ptr),
                             &*element_tydesc,
-                        )
+                        ))?
                     };
                     frame.mark_value_live(*dest);
                 }
@@ -995,7 +1046,7 @@ impl IrInterpreter {
             Instruction::MapGet { dest, is_valid, map, key } => {
                 let map_val = self.read_operand(map, frame, frames);
                 let key_val = self.read_operand(key, frame, frames);
-                let found = self.map_get(&map_val, &key_val, frame.value_dest(*dest));
+                let found = self.map_get(&map_val, &key_val, frame.value_dest(*dest))?;
                 let is_valid_dest = frame.value_dest(*is_valid);
                 unsafe { *(is_valid_dest.ptr as *mut bool) = found; }
                 frame.mark_value_live(*is_valid);
@@ -1154,26 +1205,26 @@ impl IrInterpreter {
                         let dest_slot = frame.value_dest(*dest);
                         let rt_handle = self.runtime.handle();
                         unsafe {
-                            datalove_rt::c::dtlv_rti_clone_local(
+                            InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_clone_local(
                                 rt_handle,
                                 AnyRef::new(element_ptr),
                                 &*element_tydesc,
                                 AnyOut::new(dest_slot.ptr),
                                 &*dest_slot.tydesc,
-                            )
+                            ))?
                         };
                     } else {
                         // Rank > 1: hyperplane clone via runtime.
                         let dest_slot = frame.value_dest(*dest);
                         let rt_handle = self.runtime.handle();
                         unsafe {
-                            datalove_rt::c::dtlv_rti_tensor_hyperplane_clone_local(
+                            InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_tensor_hyperplane_clone_local(
                                 rt_handle,
                                 AnyRef::new(tensor_val.ptr),
                                 &*tensor_tydesc,
                                 idx,
                                 AnyOut::new(dest_slot.ptr),
-                            )
+                            ))?
                         };
                     }
                     frame.mark_value_live(*dest);
@@ -1469,7 +1520,7 @@ impl IrInterpreter {
 
     /// Look a key up in a map and clone what it finds into `dest`, saying
     /// whether there was anything.
-    pub(crate) fn map_get(&mut self, map_val: &Value, key_val: &Value, dest: Destination) -> bool {
+    pub(crate) fn map_get(&mut self, map_val: &Value, key_val: &Value, dest: Destination) -> Result<bool, InterpError> {
         let (map_tydesc, _, value_tydesc) = unsafe { map_tydesc_info(map_val) };
 
         let mut value_ptr: *mut u8 = std::ptr::null_mut();
@@ -1480,13 +1531,15 @@ impl IrInterpreter {
             )
         };
         if value_ptr.is_null() {
-            return false;
+            return Ok(false);
         }
 
         unsafe {
-            datalove_rt::c::dtlv_rti_clone_local(rt_handle, AnyRef::new(value_ptr), &*value_tydesc, AnyOut::new(dest.ptr), &*dest.tydesc)
-        };
-        true
+            let status = datalove_rt::c::dtlv_rti_clone_local(
+                rt_handle, AnyRef::new(value_ptr), &*value_tydesc, AnyOut::new(dest.ptr), &*dest.tydesc);
+            InterpError::from_status(rt_handle, status)?;
+        }
+        Ok(true)
     }
 
     /// Move a value into a field, whatever the field held having been

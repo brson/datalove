@@ -1348,7 +1348,7 @@ fn test_btreemap_get_empty() -> AnyResult<()> {
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
             rt,
             rtdt::AnyRef::new(map_ptr),
             &*map_tydesc,
@@ -1356,7 +1356,7 @@ fn test_btreemap_get_empty() -> AnyResult<()> {
             &*key_tydesc,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Check that we got None.
@@ -1422,7 +1422,7 @@ fn test_btreemap_get_existing_key() -> AnyResult<()> {
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
             rt,
             rtdt::AnyRef::new(map_ptr),
             &*map_tydesc,
@@ -1430,7 +1430,7 @@ fn test_btreemap_get_existing_key() -> AnyResult<()> {
             &*key_tydesc,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Check that we got Some.
@@ -1506,7 +1506,7 @@ fn test_btreemap_get_nonexistent_key() -> AnyResult<()> {
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
             rt,
             rtdt::AnyRef::new(map_ptr),
             &*map_tydesc,
@@ -1514,7 +1514,7 @@ fn test_btreemap_get_nonexistent_key() -> AnyResult<()> {
             &*key_tydesc,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Check that we got None.
@@ -1585,7 +1585,7 @@ fn test_btreemap_get_multiple() -> AnyResult<()> {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
                 rt,
                 rtdt::AnyRef::new(map_ptr),
                 &*map_tydesc,
@@ -1593,7 +1593,7 @@ fn test_btreemap_get_multiple() -> AnyResult<()> {
                 &*key_tydesc,
                 rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let tag = unsafe { *option_buffer.as_ptr() };
@@ -1665,7 +1665,7 @@ fn test_btreemap_get_after_update() -> AnyResult<()> {
     // Get and verify initial value.
     let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
             rt,
             rtdt::AnyRef::new(map_ptr),
             &*map_tydesc,
@@ -1673,7 +1673,7 @@ fn test_btreemap_get_after_update() -> AnyResult<()> {
             &*key_tydesc,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let tag = unsafe { *option_buffer.as_ptr() };
@@ -1703,7 +1703,7 @@ fn test_btreemap_get_after_update() -> AnyResult<()> {
     // Get and verify updated value.
     let mut option_buffer2 = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
             rt,
             rtdt::AnyRef::new(map_ptr),
             &*map_tydesc,
@@ -1711,7 +1711,7 @@ fn test_btreemap_get_after_update() -> AnyResult<()> {
             &*key_tydesc,
             rtdt::AnyOut::new(option_buffer2.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let tag2 = unsafe { *option_buffer2.as_ptr() };
@@ -1787,7 +1787,7 @@ fn test_btreemap_get_with_splits() -> AnyResult<()> {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
                 rt,
                 rtdt::AnyRef::new(map_ptr),
                 &*map_tydesc,
@@ -1795,7 +1795,7 @@ fn test_btreemap_get_with_splits() -> AnyResult<()> {
                 &*key_tydesc,
                 rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let tag = unsafe { *option_buffer.as_ptr() };
@@ -1814,7 +1814,7 @@ fn test_btreemap_get_with_splits() -> AnyResult<()> {
         let mut option_buffer = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
                 rt,
                 rtdt::AnyRef::new(map_ptr),
                 &*map_tydesc,
@@ -1822,7 +1822,7 @@ fn test_btreemap_get_with_splits() -> AnyResult<()> {
                 &*key_tydesc,
                 rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let tag = unsafe { *option_buffer.as_ptr() };
@@ -1870,13 +1870,13 @@ fn test_btreemap_remove_empty() -> AnyResult<()> {
     // Try to remove a key from empty map.
     let key = 42u32;
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_remove_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
             rt,
             rtdt::AnyMut::new(map_ptr),
             &*map_tydesc,
             rtdt::AnyRef::from_ref(&key),
             &*key_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(map.len, rtdt::Index::ZERO);
 
@@ -1936,13 +1936,13 @@ fn test_btreemap_remove_single() -> AnyResult<()> {
 
     // Remove the key.
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_remove_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
             rt,
             rtdt::AnyMut::new(map_ptr),
             &*map_tydesc,
             rtdt::AnyRef::from_ref(&key),
             &*key_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(map.len, rtdt::Index::ZERO);
 
@@ -2005,13 +2005,13 @@ fn test_btreemap_remove_nonexistent() -> AnyResult<()> {
     // Try to remove a key that doesn't exist.
     let key = 99u32;
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_remove_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
             rt,
             rtdt::AnyMut::new(map_ptr),
             &*map_tydesc,
             rtdt::AnyRef::from_ref(&key),
             &*key_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(map.len, rtdt::Index(5)); // Len should not change.
 
@@ -2075,13 +2075,13 @@ fn test_btreemap_remove_multiple() -> AnyResult<()> {
     for i in (0u32..10).step_by(2) {
         let key = i;
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
                 rt,
                 rtdt::AnyMut::new(map_ptr),
                 &*map_tydesc,
                 rtdt::AnyRef::from_ref(&key),
                 &*key_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
     }
     assert_eq!(map.len, rtdt::Index(5));
@@ -2146,13 +2146,13 @@ fn test_btreemap_remove_all() -> AnyResult<()> {
     for i in 0u32..10 {
         let key = i;
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
                 rt,
                 rtdt::AnyMut::new(map_ptr),
                 &*map_tydesc,
                 rtdt::AnyRef::from_ref(&key),
                 &*key_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
     }
     assert_eq!(map.len, rtdt::Index::ZERO);
@@ -2218,13 +2218,13 @@ fn test_btreemap_remove_with_splits() -> AnyResult<()> {
     for i in (0u32..50).step_by(2) {
         let key = i;
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
                 rt,
                 rtdt::AnyMut::new(map_ptr),
                 &*map_tydesc,
                 rtdt::AnyRef::from_ref(&key),
                 &*key_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
     }
     assert_eq!(map.len, rtdt::Index(25));
@@ -2293,13 +2293,13 @@ fn test_btreemap_remove_with_rebalancing() -> AnyResult<()> {
     for i in (0u32..100).step_by(3) {
         let key = i;
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
                 rt,
                 rtdt::AnyMut::new(map_ptr),
                 &*map_tydesc,
                 rtdt::AnyRef::from_ref(&key),
                 &*key_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
     }
 
@@ -2318,7 +2318,7 @@ fn test_btreemap_remove_with_rebalancing() -> AnyResult<()> {
             let mut option_result = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
             unsafe {
-                datalove_rt::c::dtlv_rti_btreemap_get_local(
+                assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
                     rt,
                     rtdt::AnyRef::new(map_ptr as *const u8),
                     &*map_tydesc,
@@ -2326,7 +2326,7 @@ fn test_btreemap_remove_with_rebalancing() -> AnyResult<()> {
                     &*key_tydesc,
                     rtdt::AnyOut::new(option_result.as_mut_ptr()),
                     &*option_tydesc,
-                )
+                ), datalove_rt::c::RtStatus::Ok)
             };
 
             // Check that the option tag is Some.
@@ -2345,13 +2345,13 @@ fn test_btreemap_remove_with_rebalancing() -> AnyResult<()> {
     for i in (1u32..100).step_by(3) {
         let key = i;
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
                 rt,
                 rtdt::AnyMut::new(map_ptr),
                 &*map_tydesc,
                 rtdt::AnyRef::from_ref(&key),
                 &*key_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
     }
 
@@ -2421,13 +2421,13 @@ fn test_btreemap_remove_internal_rebalancing() -> AnyResult<()> {
     for i in 200u32..300 {
         let key = i;
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
                 rt,
                 rtdt::AnyMut::new(map_ptr),
                 &*map_tydesc,
                 rtdt::AnyRef::from_ref(&key),
                 &*key_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
     }
     assert_eq!(map.len, rtdt::Index(400));
@@ -2441,7 +2441,7 @@ fn test_btreemap_remove_internal_rebalancing() -> AnyResult<()> {
         let mut option_result = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
                 rt,
                 rtdt::AnyRef::new(map_ptr as *const u8),
                 &*map_tydesc,
@@ -2449,7 +2449,7 @@ fn test_btreemap_remove_internal_rebalancing() -> AnyResult<()> {
                 &*key_tydesc,
                 rtdt::AnyOut::new(option_result.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(unsafe { *option_result.as_ptr() }, rtdt::OptionTag::Some as u8);
     }
@@ -2459,7 +2459,7 @@ fn test_btreemap_remove_internal_rebalancing() -> AnyResult<()> {
         let mut option_result = datalove_rt::rust::AlignedBuffer::new(option_layout.size as usize);
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
                 rt,
                 rtdt::AnyRef::new(map_ptr as *const u8),
                 &*map_tydesc,
@@ -2467,7 +2467,7 @@ fn test_btreemap_remove_internal_rebalancing() -> AnyResult<()> {
                 &*key_tydesc,
                 rtdt::AnyOut::new(option_result.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(unsafe { *option_result.as_ptr() }, rtdt::OptionTag::Some as u8);
     }
@@ -2545,13 +2545,13 @@ fn test_btreemap_remove_string() -> AnyResult<()> {
         };
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
                 rt,
                 rtdt::AnyMut::new(map_ptr),
                 &*map_tydesc,
                 rtdt::AnyRef::from_ref(&key),
                 &*key_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         // Clean up the temporary key.
@@ -2638,13 +2638,13 @@ fn test_btreemap_remove_string_with_rebalancing() -> AnyResult<()> {
         };
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
                 rt,
                 rtdt::AnyMut::new(map_ptr),
                 &*map_tydesc,
                 rtdt::AnyRef::from_ref(&key),
                 &*key_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         // Clean up the temporary key.
@@ -2727,14 +2727,14 @@ fn test_btreemap_clone_from_slice_empty() -> AnyResult<()> {
 
     // Create map from empty slice.
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_clone_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_clone_from_slice_local(
             rt,
             ptr::null(),
             0,
             &*tuple_tydesc,
             rtdt::AnyOut::new(map_ptr),
             &*map_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(map.len, rtdt::Index::ZERO);
     assert!(map.root.is_null());
@@ -2779,14 +2779,14 @@ fn test_btreemap_clone_from_slice_single() -> AnyResult<()> {
     ];
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_clone_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_clone_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
             &*tuple_tydesc,
             rtdt::AnyOut::new(map_ptr),
             &*map_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(map.len, rtdt::Index(1));
 
@@ -2797,7 +2797,7 @@ fn test_btreemap_clone_from_slice_single() -> AnyResult<()> {
 
     let key = rtdt::U32(42);
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
             rt,
             rtdt::AnyRef::new(map_ptr),
             &*map_tydesc,
@@ -2805,7 +2805,7 @@ fn test_btreemap_clone_from_slice_single() -> AnyResult<()> {
             &*key_tydesc,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let tag = unsafe { *option_buffer.as_ptr() };
@@ -2860,14 +2860,14 @@ fn test_btreemap_clone_from_slice_multiple() -> AnyResult<()> {
     ];
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_clone_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_clone_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
             &*tuple_tydesc,
             rtdt::AnyOut::new(map_ptr),
             &*map_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(map.len, rtdt::Index(5));
 
@@ -2880,7 +2880,7 @@ fn test_btreemap_clone_from_slice_multiple() -> AnyResult<()> {
 
         let key = rtdt::U32(*k);
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
                 rt,
                 rtdt::AnyRef::new(map_ptr),
                 &*map_tydesc,
@@ -2888,7 +2888,7 @@ fn test_btreemap_clone_from_slice_multiple() -> AnyResult<()> {
                 &*key_tydesc,
                 rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let tag = unsafe { *option_buffer.as_ptr() };
@@ -2943,14 +2943,14 @@ fn test_btreemap_clone_from_slice_with_duplicates() -> AnyResult<()> {
     ];
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_clone_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_clone_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
             &*tuple_tydesc,
             rtdt::AnyOut::new(map_ptr),
             &*map_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(map.len, rtdt::Index(2), "Map should have 2 unique keys");
 
@@ -2961,7 +2961,7 @@ fn test_btreemap_clone_from_slice_with_duplicates() -> AnyResult<()> {
 
     let key = rtdt::U32(10);
     unsafe {
-        datalove_rt::c::dtlv_rti_btreemap_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreemap_get_local(
             rt,
             rtdt::AnyRef::new(map_ptr),
             &*map_tydesc,
@@ -2969,7 +2969,7 @@ fn test_btreemap_clone_from_slice_with_duplicates() -> AnyResult<()> {
             &*key_tydesc,
             rtdt::AnyOut::new(option_buffer.as_mut_ptr()),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let tag = unsafe { *option_buffer.as_ptr() };
@@ -3042,10 +3042,10 @@ fn test_btreemap_built_map_finds_every_key() -> AnyResult<()> {
         let mut keys: Vec<u32> = (0..n).collect();
         let mut values: Vec<u32> = (0..n).map(|k| k * 10).collect();
         unsafe {
-            datalove_rt::c::dtlv_rti_btreemap_build_from_sorted_slices_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreemap_build_from_sorted_slices_local(
                 rt, rtdt::AnyOut::new(map_ptr), &*key_td, &*value_td,
                 keys.as_mut_ptr() as *mut u8, values.as_mut_ptr() as *mut u8, n.into(),
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let contains = |k: u32| unsafe {
@@ -3062,9 +3062,9 @@ fn test_btreemap_built_map_finds_every_key() -> AnyResult<()> {
         }
         for k in shuffled(n, n as u64) {
             unsafe {
-                datalove_rt::c::dtlv_rti_btreemap_remove_local(
+                assert_eq!(datalove_rt::c::dtlv_rti_btreemap_remove_local(
                     rt, rtdt::AnyMut::new(map_ptr), &*map_td, rtdt::AnyRef::from_ref(&k), &*key_td,
-                )
+                ), datalove_rt::c::RtStatus::Ok)
             };
             present.remove(&k);
             assert_eq!(map.len, rtdt::Index(present.len() as rtdt::IndexRepr));

@@ -2,11 +2,11 @@
 //!
 //! Uses a B+tree structure with fixed-capacity nodes aligned to allocator size classes.
 
+use crate::c::impls::rt_local::RtResult;
 use rmx::prelude::*;
 use crate::c::impls::rt_local::RtLocal;
 use datalove_rtdt as rtdt;
 use datalove_rtdt::*;
-use crate::c::RtStatus;
 use crate::rust::AlignedBuffer;
 
 // B-tree constants.
@@ -116,15 +116,12 @@ unsafe fn child_index(keys: *const u8, len: usize, key: *const u8, ty: MapTy) ->
 unsafe fn alloc_internal_node(
     rt: &mut RtLocal,
     ty: MapTy,
-) -> *mut MapNode {
+) -> RtResult<*mut MapNode> {
     unsafe {
         let layout = *ty.internal;
 
         // Allocate the node.
-        let ptr = rt.alloc.alloc(layout.size, layout.align, 1);
-        if ptr.is_null() {
-            return std::ptr::null_mut();
-        }
+        let ptr = rt.try_alloc(layout.size, layout.align, 1)?;
 
         let node = ptr as *mut MapNode;
 
@@ -132,7 +129,7 @@ unsafe fn alloc_internal_node(
         write_node_tag(node, MapNodeTag::Internal);
         write_node_len(node, 0);
 
-        node
+        Ok(node)
     }
 }
 
@@ -140,15 +137,12 @@ unsafe fn alloc_internal_node(
 unsafe fn alloc_leaf_node(
     rt: &mut RtLocal,
     ty: MapTy,
-) -> *mut MapNode {
+) -> RtResult<*mut MapNode> {
     unsafe {
         let layout = *ty.leaf;
 
         // Allocate the node.
-        let ptr = rt.alloc.alloc(layout.size, layout.align, 1);
-        if ptr.is_null() {
-            return std::ptr::null_mut();
-        }
+        let ptr = rt.try_alloc(layout.size, layout.align, 1)?;
 
         let node = ptr as *mut MapNode;
 
@@ -160,7 +154,7 @@ unsafe fn alloc_leaf_node(
         let next_ptr = leaf_next_ptr_mut(node, ty);
         *next_ptr = std::ptr::null_mut();
 
-        node
+        Ok(node)
     }
 }
 
@@ -536,10 +530,10 @@ unsafe fn split_leaf(
     key: *const u8,
     value: *const u8,
     ty: MapTy,
-) -> SplitInfo {
+) -> RtResult<SplitInfo> {
     unsafe {
         // Allocate a new sibling leaf.
-        let new_leaf = alloc_leaf_node(rt, ty);
+        let new_leaf = alloc_leaf_node(rt, ty)?;
 
         let capacity = rtdt::MAP_NODE_CAPACITY;
         let split_point = (capacity / 2) as usize;
@@ -581,7 +575,7 @@ unsafe fn split_leaf(
             new_keys_ptr,
             ty.key.as_ref(),
             separator_key_buf.as_mut_ptr(),
-        );
+        )?;
 
         // Determine which leaf should receive the new key.
         let cmp_result = ty.ord.cmp(key, separator_key_buf.as_ptr());
@@ -599,11 +593,11 @@ unsafe fn split_leaf(
         };
         assert_ne!(insert_result, LeafInsertResult::NeedsSplit, "half a leaf has room for one more");
 
-        SplitInfo {
+        Ok(SplitInfo {
             separator_key_buf,
             new_node: new_leaf,
             insert_result,
-        }
+        })
     }
 }
 
@@ -612,21 +606,22 @@ unsafe fn split_leaf(
 /// The key is moved in: whichever node it lands in owns it, this one or, if
 /// this one was full and had to split, one of the halves.
 ///
-/// Returns Ok if successful, Err(SplitInfo) if the node was full and had to split.
+/// Gives the split if the node was full and had to split, and none if the
+/// key fit.
 unsafe fn insert_into_internal(
     rt: &mut RtLocal,
     node: *mut MapNode,
     separator_key: &[u8],
     right_child: *mut MapNode,
     ty: MapTy,
-) -> core::result::Result<(), SplitInfo> {
+) -> RtResult<core::option::Option<SplitInfo>> {
     unsafe {
         let len = read_node_len(node);
         let capacity = rtdt::MAP_NODE_CAPACITY;
 
         if len >= capacity {
             // Node is full, need to split.
-            return Err(split_internal_node(rt, node, separator_key, right_child, ty));
+            return Ok(core::option::Option::Some(split_internal_node(rt, node, separator_key, right_child, ty)?));
         }
 
         let keys_ptr = internal_keys_ptr(node, ty);
@@ -676,7 +671,7 @@ unsafe fn insert_into_internal(
         *children_ptr.add(insert_pos + 1) = right_child;
 
         write_node_len(node, len + 1);
-        Ok(())
+        Ok(core::option::Option::None)
     }
 }
 
@@ -687,11 +682,10 @@ unsafe fn split_internal_node(
     pending_key: &[u8],
     pending_child: *mut MapNode,
     ty: MapTy,
-) -> SplitInfo {
+) -> RtResult<SplitInfo> {
     unsafe {
         // Allocate a new sibling internal node.
-        let new_node = alloc_internal_node(rt, ty);
-        assert!(!new_node.is_null(), "Failed to allocate internal node");
+        let new_node = alloc_internal_node(rt, ty)?;
 
         let capacity = rtdt::MAP_NODE_CAPACITY;
         let split_point = (capacity / 2) as usize;
@@ -737,22 +731,22 @@ unsafe fn split_internal_node(
 
         let insert_result = match cmp_result {
             crate::c::RtOrdering::Less => {
-                insert_into_internal(rt, node, pending_key, pending_child, ty)
+                insert_into_internal(rt, node, pending_key, pending_child, ty)?
             }
             _ => {
-                insert_into_internal(rt, new_node, pending_key, pending_child, ty)
+                insert_into_internal(rt, new_node, pending_key, pending_child, ty)?
             }
         };
 
         // After split, there should be room - if not, something is very wrong.
-        assert!(insert_result.is_ok(), "Split didn't make room for insertion");
+        assert!(insert_result.is_none(), "Split didn't make room for insertion");
 
-        SplitInfo {
+        Ok(SplitInfo {
             separator_key_buf,
             new_node,
             // Internal node splits always represent new separator insertions.
             insert_result: LeafInsertResult::Inserted,
-        }
+        })
     }
 }
 
@@ -773,7 +767,7 @@ pub unsafe fn btreemap_add_impl(
     amount_in: *mut u8,
     amount_tydesc: rtdt::TyDescRef,
     fit_out: *mut bool,
-) -> RtStatus {
+) -> RtResult {
     unsafe {
         let ty = MapTy::of(btreemap_tydesc);
         let value_ty = btreemap_tydesc.map_value_ty();
@@ -793,14 +787,14 @@ pub unsafe fn btreemap_add_impl(
             if let Ok(i) = search_keys(leaf_keys_ptr(leaf, ty), len, key_ref, ty) {
                 let value = leaf_values_ptr(leaf, ty).add(i * value_ty.size() as usize);
                 *fit_out = add_fixed_in_place(value_ty.type_tag(), value, amount_ptr);
-                return RtStatus::Ok;
+                return Ok(());
             }
         }
 
         // A new key: its clone goes in with the amount, which zero plus it is.
         let mut key = AlignedBuffer::for_tydesc(ty.key.as_ref());
         let key_ptr = key.as_mut_ptr();
-        super::clone::clone_value(rt, key_ref, key_tydesc.as_ref(), key_ptr);
+        super::clone::clone_value(rt, key_ref, key_tydesc.as_ref(), key_ptr)?;
         *fit_out = true;
         btreemap_insert_impl(
             rt,
@@ -861,7 +855,7 @@ pub unsafe fn btreemap_insert_impl(
     _key_tydesc: rtdt::TyDescRef,
     value_in: *mut u8,
     _value_tydesc: rtdt::TyDescRef,
-) -> RtStatus {
+) -> RtResult {
     unsafe {
         let ty = MapTy::of(btreemap_tydesc);
         assert!(!(btreemap_value_mut.is_null() || key_in.is_null() || value_in.is_null()), "an argument is null");
@@ -877,14 +871,14 @@ pub unsafe fn btreemap_insert_impl(
         // A map as long as an index counts takes nothing more, even an
         // update: whether the key is new isn't known until it's in.
         if (*map_ptr).len.0 == rtdt::IndexRepr::MAX {
-            return rt.fail("a map can hold no more entries than an index can count");
+            return Err(rt.fail("a map can hold no more entries than an index can count"));
         }
 
         let root = (*map_ptr).root as *mut MapNode;
 
         // If map is empty, create the first leaf.
         if root.is_null() {
-            let leaf = alloc_leaf_node(rt, ty);
+            let leaf = alloc_leaf_node(rt, ty)?;
 
             // Insert the key-value pair into the empty leaf.
             let keys_ptr = leaf_keys_ptr(leaf, ty);
@@ -900,7 +894,7 @@ pub unsafe fn btreemap_insert_impl(
             (*map_ptr).root = leaf as *const MapNode;
             (*map_ptr).len = rtdt::Index::ONE;
 
-            return RtStatus::Ok;
+            return Ok(());
         }
 
         // Find the leaf where the key should be inserted, keeping track of the path.
@@ -919,16 +913,16 @@ pub unsafe fn btreemap_insert_impl(
         match result {
             LeafInsertResult::Updated => {
                 // Key already existed, value was updated, len unchanged.
-                RtStatus::Ok
+                Ok(())
             }
             LeafInsertResult::Inserted => {
                 // Key was inserted, increment len.
                 (*map_ptr).len += rtdt::Index::ONE;
-                RtStatus::Ok
+                Ok(())
             }
             LeafInsertResult::NeedsSplit => {
                 // Leaf is full, need to split and propagate up.
-                let split_info = split_leaf(rt, leaf, key_ptr, val_ptr, ty);
+                let split_info = split_leaf(rt, leaf, key_ptr, val_ptr, ty)?;
                 let was_inserted = split_info.insert_result == LeafInsertResult::Inserted;
 
                 // Propagate split up the tree.
@@ -939,12 +933,12 @@ pub unsafe fn btreemap_insert_impl(
                     split_info,
                     &path,
                     ty,
-                );
+                )?;
 
                 if was_inserted {
                     (*map_ptr).len += rtdt::Index::ONE;
                 }
-                RtStatus::Ok
+                Ok(())
             }
         }
     }
@@ -989,12 +983,12 @@ unsafe fn propagate_split_up(
     mut split_info: SplitInfo,
     path: &[*mut MapNode],
     ty: MapTy,
-) {
+) -> RtResult {
     unsafe {
         // If there's no parent, child must be the root.
         if path.is_empty() {
             // Create new internal root.
-            let new_root = alloc_internal_node(rt, ty);
+            let new_root = alloc_internal_node(rt, ty)?;
 
             let root_keys_ptr = internal_keys_ptr(new_root, ty);
             let root_children_ptr = internal_child_ptrs_ptr(new_root, ty);
@@ -1009,7 +1003,7 @@ unsafe fn propagate_split_up(
 
             write_node_len(new_root, 1);
             *root_ptr = new_root;
-            return;
+            return Ok(());
         }
 
         // Walk up the path, inserting separators into parents.
@@ -1020,11 +1014,11 @@ unsafe fn propagate_split_up(
                 split_info.separator_key_buf.as_slice(),
                 split_info.new_node,
                 ty,
-            ) {
+            )? {
                 // The separator moved into the parent, or into one of its
                 // halves if it split, and the split goes on up.
-                Ok(()) => return,
-                Err(new_split_info) => {
+                core::option::Option::None => return Ok(()),
+                core::option::Option::Some(new_split_info) => {
                     child = parent;
                     split_info = new_split_info;
                 }
@@ -1032,7 +1026,7 @@ unsafe fn propagate_split_up(
         }
 
         // If we get here, the root split.
-        let new_root = alloc_internal_node(rt, ty);
+        let new_root = alloc_internal_node(rt, ty)?;
 
         let root_keys_ptr = internal_keys_ptr(new_root, ty);
         let root_children_ptr = internal_child_ptrs_ptr(new_root, ty);
@@ -1047,6 +1041,7 @@ unsafe fn propagate_split_up(
         write_node_len(new_root, 1);
         *root_ptr = new_root;
     }
+    Ok(())
 }
 
 pub unsafe fn btreemap_get_impl(
@@ -1057,7 +1052,7 @@ pub unsafe fn btreemap_get_impl(
     key_tydesc: rtdt::TyDescRef,
     option_value_out: *mut u8,
     option_tydesc: rtdt::TyDescRef,
-) {
+) -> RtResult {
     unsafe {
         let ty = MapTy::of(btreemap_tydesc);
         assert!(!(btreemap_value_ref.is_null() || key_ref.is_null() || option_value_out.is_null()), "an argument is null");
@@ -1078,7 +1073,7 @@ pub unsafe fn btreemap_get_impl(
         // checked at every comparison; a key of another type is in no map.
         if root.is_null() || !super::cmp::eq_tydesc(key_tydesc, ty.key) {
             *option_tag_ptr = rtdt::OptionTag::None as u8;
-            return;
+            return Ok(());
         }
 
         // Find the leaf node where the key would be.
@@ -1098,16 +1093,17 @@ pub unsafe fn btreemap_get_impl(
                 value_slot,
                 map_value_ty.as_ref(),
                 option_payload_ptr,
-            );
+            )?;
 
             // Set option tag to Some.
             *option_tag_ptr = rtdt::OptionTag::Some as u8;
-            return;
+            return Ok(());
         }
 
         // Key not found, return None.
         *option_tag_ptr = rtdt::OptionTag::None as u8;
     }
+    Ok(())
 }
 
 /// What `btreemap_collect_impl` takes out of each entry.
@@ -1130,7 +1126,7 @@ pub unsafe fn btreemap_collect_impl(
     part: MapPart,
     list_value_mut: *mut u8,
     list_tydesc: rtdt::TyDescRef,
-) -> RtStatus {
+) -> RtResult {
     unsafe {
         let ty = MapTy::of(btreemap_tydesc);
         let key_ty = btreemap_tydesc.map_key_ty();
@@ -1140,14 +1136,11 @@ pub unsafe fn btreemap_collect_impl(
 
         // The list may hold elements already, and with the map's be longer
         // than an index counts.
-        let status = crate::c::impls::list::list_reserve_impl(
-            rt, list_value_mut, list_tydesc, (*map_ptr).len.0);
-        if status != RtStatus::Ok {
-            return status;
-        }
+        crate::c::impls::list::list_reserve_impl(
+            rt, list_value_mut, list_tydesc, (*map_ptr).len.0)?;
         let root = (*map_ptr).root as *mut MapNode;
         if root.is_null() {
-            return RtStatus::Ok;
+            return Ok(());
         }
 
         let clone = crate::c::impls::clone::clone_value;
@@ -1160,22 +1153,22 @@ pub unsafe fn btreemap_collect_impl(
                 let value = values.add(i * value_ty.size() as usize);
                 let slot = crate::c::impls::list::list_end_slot(list_value_mut, element_ty);
                 match part {
-                    MapPart::Keys => clone(rt, key, key_ty.as_ref(), slot),
-                    MapPart::Values => clone(rt, value, value_ty.as_ref(), slot),
+                    MapPart::Keys => clone(rt, key, key_ty.as_ref(), slot)?,
+                    MapPart::Values => clone(rt, value, value_ty.as_ref(), slot)?,
                     MapPart::Entries => {
                         let pair = element_ty.tuple_info();
                         let (Some(first), Some(second)) = (pair.field(0), pair.field(1)) else {
                             panic!("a map's entries are pairs");
                         };
-                        clone(rt, key, key_ty.as_ref(), slot.add(first.offset() as usize));
-                        clone(rt, value, value_ty.as_ref(), slot.add(second.offset() as usize));
+                        clone(rt, key, key_ty.as_ref(), slot.add(first.offset() as usize))?;
+                        clone(rt, value, value_ty.as_ref(), slot.add(second.offset() as usize))?;
                     }
                 }
                 crate::c::impls::list::list_count_last(list_value_mut, element_ty);
             }
             node = *leaf_next_ptr_mut(node, ty);
         }
-        RtStatus::Ok
+        Ok(())
     }
 }
 
@@ -1390,7 +1383,7 @@ unsafe fn borrow_from_left_leaf(
     left: *mut MapNode,
     node: *mut MapNode,
     ty: MapTy,
-) {
+) -> RtResult {
     unsafe {
         let left_len = read_node_len(left);
         let node_len = read_node_len(node);
@@ -1441,8 +1434,9 @@ unsafe fn borrow_from_left_leaf(
         crate::c::impls::destroy::any_destroy_local(rt, parent_key, ty.key.as_ref());
 
         // Clone new separator (first key of node).
-        crate::c::impls::clone::clone_value(rt, node_keys_ptr, ty.key.as_ref(), parent_key);
+        crate::c::impls::clone::clone_value(rt, node_keys_ptr, ty.key.as_ref(), parent_key)?;
     }
+    Ok(())
 }
 
 /// Borrow a key from the left sibling (internal node).
@@ -1555,7 +1549,7 @@ unsafe fn borrow_from_right_leaf(
     node: *mut MapNode,
     right: *mut MapNode,
     ty: MapTy,
-) {
+) -> RtResult {
     unsafe {
         let node_len = read_node_len(node);
         let right_len = read_node_len(right);
@@ -1605,8 +1599,9 @@ unsafe fn borrow_from_right_leaf(
         crate::c::impls::destroy::any_destroy_local(rt, parent_key, ty.key.as_ref());
 
         // Clone new separator (first key of right).
-        crate::c::impls::clone::clone_value(rt, right_keys_ptr, ty.key.as_ref(), parent_key);
+        crate::c::impls::clone::clone_value(rt, right_keys_ptr, ty.key.as_ref(), parent_key)?;
     }
+    Ok(())
 }
 
 /// Merge node with its left sibling (internal node).
@@ -1749,7 +1744,7 @@ unsafe fn fix_underflow(
     parent: *mut MapNode,
     child_idx: usize,
     ty: MapTy,
-) -> RemoveResult {
+) -> RtResult<RemoveResult> {
     unsafe {
         let parent_len = read_node_len(parent);
         let children_ptr = internal_child_ptrs_ptr(parent, ty);
@@ -1771,7 +1766,7 @@ unsafe fn fix_underflow(
                             left,
                             child,
                             ty,
-                        );
+                        )?;
                     }
                     MapNodeTag::Internal => {
                         borrow_from_left_internal(
@@ -1784,7 +1779,7 @@ unsafe fn fix_underflow(
                         );
                     }
                 }
-                return RemoveResult::Removed;
+                return Ok(RemoveResult::Removed);
             }
         }
 
@@ -1803,7 +1798,7 @@ unsafe fn fix_underflow(
                             child,
                             right,
                             ty,
-                        );
+                        )?;
                     }
                     MapNodeTag::Internal => {
                         borrow_from_right_internal(
@@ -1816,7 +1811,7 @@ unsafe fn fix_underflow(
                         );
                     }
                 }
-                return RemoveResult::Removed;
+                return Ok(RemoveResult::Removed);
             }
         }
 
@@ -1854,9 +1849,9 @@ unsafe fn fix_underflow(
         // Check if parent underflows.
         let new_parent_len = read_node_len(parent);
         if new_parent_len < MIN_KEYS {
-            RemoveResult::Underflow
+            Ok(RemoveResult::Underflow)
         } else {
-            RemoveResult::Removed
+            Ok(RemoveResult::Removed)
         }
     }
 }
@@ -1867,11 +1862,11 @@ unsafe fn remove_recursive(
     node: *mut MapNode,
     key: *const u8,
     ty: MapTy,
-) -> RemoveResult {
+) -> RtResult<RemoveResult> {
     unsafe {
         let tag = read_node_tag(node);
         match tag {
-            MapNodeTag::Leaf => leaf_remove(rt, node, key, ty),
+            MapNodeTag::Leaf => Ok(leaf_remove(rt, node, key, ty)),
             MapNodeTag::Internal => {
                 let len = read_node_len(node);
                 let keys_ptr = internal_keys_ptr(node, ty);
@@ -1898,13 +1893,13 @@ unsafe fn remove_recursive(
                 }
 
                 let child = *children_ptr.add(child_idx);
-                let result = remove_recursive(rt, child, key, ty);
+                let result = remove_recursive(rt, child, key, ty)?;
 
                 match result {
                     RemoveResult::Underflow => {
                         fix_underflow(rt, node, child_idx, ty)
                     }
-                    other => other,
+                    other => Ok(other),
                 }
             }
         }
@@ -1918,7 +1913,7 @@ pub unsafe fn btreemap_remove_impl(
     btreemap_tydesc: rtdt::TyDescRef,
     key_ref: *const u8,
     _key_tydesc: rtdt::TyDescRef,
-) {
+) -> RtResult {
     unsafe {
         let ty = MapTy::of(btreemap_tydesc);
         assert!(!(btreemap_value_mut.is_null() || key_ref.is_null()), "an argument is null");
@@ -1929,10 +1924,10 @@ pub unsafe fn btreemap_remove_impl(
 
         // If map is empty, nothing to remove.
         if root.is_null() {
-            return;
+            return Ok(());
         }
 
-        let result = remove_recursive(rt, root, key_ref, ty);
+        let result = remove_recursive(rt, root, key_ref, ty)?;
 
         match result {
             RemoveResult::NotFound => {
@@ -1968,18 +1963,22 @@ pub unsafe fn btreemap_remove_impl(
             }
         }
     }
+    Ok(())
 }
 
 /// Recursively clone a map subtree, collecting leaf nodes in order.
+///
+/// A failure leaves what was cloned so far to the runtime, which discards its
+/// memory whole.
 unsafe fn clone_tree_recursive(
     rt: &mut RtLocal,
     node: *const MapNode,
     ty: MapTy,
     leaves: &mut Vec<*mut MapNode>,
-) -> *mut MapNode {
+) -> RtResult<*mut MapNode> {
     unsafe {
         if node.is_null() {
-            return std::ptr::null_mut();
+            return Ok(std::ptr::null_mut());
         }
 
         let tag = read_node_tag(node);
@@ -1987,10 +1986,7 @@ unsafe fn clone_tree_recursive(
         match tag {
             MapNodeTag::Internal => {
                 // Allocate a new internal node.
-                let new_node = alloc_internal_node(rt, ty);
-                if new_node.is_null() {
-                    return std::ptr::null_mut();
-                }
+                let new_node = alloc_internal_node(rt, ty)?;
 
                 let len = read_node_len(node);
                 write_node_len(new_node, len);
@@ -1999,43 +1995,21 @@ unsafe fn clone_tree_recursive(
                 let new_keys_ptr = internal_keys_ptr(new_node, ty);
 
                 // Clone all keys.
-                crate::c::impls::clone::clone_array(rt, keys_ptr, new_keys_ptr, len as usize, ty.key);
+                crate::c::impls::clone::clone_array(rt, keys_ptr, new_keys_ptr, len as usize, ty.key)?;
 
                 // Recursively clone all children.
                 let children_ptr = internal_child_ptrs_ptr(node as *mut MapNode, ty);
                 let new_children_ptr = internal_child_ptrs_ptr(new_node, ty);
-
-                // Initialize all child pointers to null for safe cleanup.
-                for i in 0..=(len as usize) {
-                    *new_children_ptr.add(i) = std::ptr::null_mut();
-                }
-
                 for i in 0..=(len as usize) {
                     let child = *children_ptr.add(i);
-                    let new_child = clone_tree_recursive(rt, child, ty, leaves);
-                    // Store the cloned child pointer immediately so error handling can access it.
-                    *new_children_ptr.add(i) = new_child;
-                    if new_child.is_null() && !child.is_null() {
-                        // Destroy all keys.
-                        crate::c::impls::destroy::destroy_array(rt, new_keys_ptr, len as usize, ty.key);
-                        // Destroy already-cloned children (including current one which is null).
-                        for j in 0..=i {
-                            let cloned_child = *new_children_ptr.add(j);
-                            destroy_tree_recursive(rt, cloned_child, ty);
-                        }
-                        free_node(rt, new_node, ty);
-                        return std::ptr::null_mut();
-                    }
+                    *new_children_ptr.add(i) = clone_tree_recursive(rt, child, ty, leaves)?;
                 }
 
-                new_node
+                Ok(new_node)
             }
             MapNodeTag::Leaf => {
                 // Allocate a new leaf node.
-                let new_leaf = alloc_leaf_node(rt, ty);
-                if new_leaf.is_null() {
-                    return std::ptr::null_mut();
-                }
+                let new_leaf = alloc_leaf_node(rt, ty)?;
 
                 let len = read_node_len(node);
                 write_node_len(new_leaf, len);
@@ -2045,18 +2019,13 @@ unsafe fn clone_tree_recursive(
                 let new_keys_ptr = leaf_keys_ptr(new_leaf, ty);
                 let new_values_ptr = leaf_values_ptr(new_leaf, ty);
 
-
-                // Clone all keys first.
-                crate::c::impls::clone::clone_array(rt, keys_ptr, new_keys_ptr, len as usize, ty.key);
-
-                // Clone all values; a failure destroys the values cloned
-                // before it, and the keys go here.
-                crate::c::impls::clone::clone_array(rt, values_ptr, new_values_ptr, len as usize, ty.value);
+                crate::c::impls::clone::clone_array(rt, keys_ptr, new_keys_ptr, len as usize, ty.key)?;
+                crate::c::impls::clone::clone_array(rt, values_ptr, new_values_ptr, len as usize, ty.value)?;
 
                 // Collect this leaf in order (left-to-right traversal).
                 leaves.push(new_leaf);
 
-                new_leaf
+                Ok(new_leaf)
             }
         }
     }
@@ -2067,10 +2036,10 @@ pub unsafe fn btreemap_clone_tree(
     rt: &mut RtLocal,
     root: *const MapNode,
     ty: MapTy,
-) -> *mut MapNode {
+) -> RtResult<*mut MapNode> {
     unsafe {
         let mut leaves = Vec::new();
-        let new_root = clone_tree_recursive(rt, root, ty, &mut leaves);
+        let new_root = clone_tree_recursive(rt, root, ty, &mut leaves)?;
 
         // Link leaf nodes via next_leaf pointers.
         if !leaves.is_empty() {
@@ -2082,7 +2051,7 @@ pub unsafe fn btreemap_clone_tree(
             }
         }
 
-        new_root
+        Ok(new_root)
     }
 }
 
@@ -2099,7 +2068,7 @@ pub unsafe fn btreemap_build_from_sorted_slices(
     keys_ptr: *mut u8,
     values_ptr: *mut u8,
     num_entries: rtdt::IndexRepr,
-) {
+) -> RtResult {
     unsafe {
         assert!(!map_out.is_null(), "map_out is null");
 
@@ -2116,7 +2085,7 @@ pub unsafe fn btreemap_build_from_sorted_slices(
         if num_entries == 0 || keys_ptr.is_null() || values_ptr.is_null() {
             (*map_out).root = std::ptr::null();
             (*map_out).len = rtdt::Index::ZERO;
-            return;
+            return Ok(());
         }
 
         let key_size = ty.key.size() as usize;
@@ -2135,7 +2104,7 @@ pub unsafe fn btreemap_build_from_sorted_slices(
             let leaf_entries = entries_per_leaf.min(num_entries_usize - entry_idx);
 
             // Allocate leaf node.
-            let leaf_node = rt.alloc.alloc(leaf_layout.size, leaf_layout.align, 1);
+            let leaf_node = rt.try_alloc(leaf_layout.size, leaf_layout.align, 1)?;
 
             // Initialize node header.
             *leaf_node = MapNodeTag::Leaf as u8;
@@ -2172,7 +2141,7 @@ pub unsafe fn btreemap_build_from_sorted_slices(
         if leaves.len() == 1 {
             (*map_out).root = leaves[0] as *const MapNode;
             (*map_out).len = rtdt::Index(num_entries);
-            return;
+            return Ok(());
         }
 
         // Step 2: Build internal levels bottom-up.
@@ -2184,7 +2153,7 @@ pub unsafe fn btreemap_build_from_sorted_slices(
             if num_nodes == 1 {
                 (*map_out).root = current_level[0] as *const MapNode;
                 (*map_out).len = rtdt::Index(num_entries);
-                return;
+                return Ok(());
             }
 
             // Build next level of internal nodes.
@@ -2199,7 +2168,7 @@ pub unsafe fn btreemap_build_from_sorted_slices(
                 let num_children = children_per_parent.min(num_nodes - child_idx);
 
                 // Allocate internal node.
-                let internal_node = rt.alloc.alloc(internal_layout.size, internal_layout.align, 1);
+                let internal_node = rt.try_alloc(internal_layout.size, internal_layout.align, 1)?;
 
                 // Initialize node header: tag = Internal, len = num_children - 1 (number of keys).
                 *internal_node = MapNodeTag::Internal as u8;
@@ -2229,7 +2198,7 @@ pub unsafe fn btreemap_build_from_sorted_slices(
                         first_key_src,
                         ty.key.as_ref(),
                         key_dest,
-                    );
+                    )?;
                 }
 
                 parents.push(internal_node as *mut MapNode);
@@ -2251,7 +2220,7 @@ pub unsafe fn btreemap_clone_from_slice_impl(
     slice_element_tydesc: &TyDesc,
     btreemap_value_out: *mut u8,
     btreemap_tydesc: rtdt::TyDescRef,
-) {
+) -> RtResult {
     unsafe {
         assert!(!btreemap_value_out.is_null(), "btreemap_value_out is null");
 
@@ -2260,7 +2229,7 @@ pub unsafe fn btreemap_clone_from_slice_impl(
 
         // If the slice is empty, we're done.
         if slice_ptr_len == 0 || slice_ptr_ref.is_null() {
-            return;
+            return Ok(());
         }
 
         // Get map key and value type descriptors.
@@ -2294,17 +2263,17 @@ pub unsafe fn btreemap_clone_from_slice_impl(
                 key_ptr,
                 key_field.tydesc().as_ref(),
                 key_buf.as_mut_ptr(),
-            );
+            )?;
 
             crate::c::impls::clone::clone_value(
                 rt,
                 value_ptr,
                 value_field.tydesc().as_ref(),
                 value_buf.as_mut_ptr(),
-            );
+            )?;
 
             // Insert the cloned key-value pair into the map.
-            let status = btreemap_insert_impl(
+            btreemap_insert_impl(
                 rt,
                 btreemap_value_out,
                 btreemap_tydesc,
@@ -2312,16 +2281,13 @@ pub unsafe fn btreemap_clone_from_slice_impl(
                 map_key_ty,
                 value_buf.as_mut_ptr(),
                 map_value_ty,
-            );
+            )?;
 
             // Note: btreemap_insert_impl takes ownership of key and value (by-move semantics),
             // so we don't need to destroy them here. The Vec will be dropped automatically.
-
-            // A slice holds no more entries than an index counts, so neither
-            // does the map made of them.
-            assert_eq!(status, RtStatus::Ok, "a slice's entries fit a map");
         }
     }
+    Ok(())
 }
 
 /// Starts a walk over a map at its least key; an empty map's walk is done

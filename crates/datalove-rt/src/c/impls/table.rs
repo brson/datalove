@@ -4,7 +4,7 @@
 //! then all values for column 1, etc. This layout is cache-friendly
 //! for column-oriented operations.
 
-use crate::c::RtStatus;
+use crate::c::impls::rt_local::RtResult;
 use crate::c::impls::rt_local;
 use datalove_rtdt as rtdt;
 
@@ -118,7 +118,7 @@ pub unsafe fn table_push_row_impl(
     tydesc: rtdt::TyDescRef,
     row_ref: *const u8,
     row_tydesc: rtdt::TyDescRef,
-) -> RtStatus {
+) -> RtResult {
     unsafe {
         let table = &mut *(table_mut as *mut rtdt::Table);
         let column_tydescs = collect_column_tydescs(tydesc);
@@ -133,10 +133,10 @@ pub unsafe fn table_push_row_impl(
         if table.len >= table.capacity {
             // A table as long as an index counts takes no more rows.
             if table.capacity.0 == rtdt::IndexRepr::MAX {
-                return rt.fail("a table can hold no more rows than an index can count");
+                return Err(rt.fail("a table can hold no more rows than an index can count"));
             }
             let new_capacity = table.capacity.0.saturating_mul(2).max(4);
-            table_grow(rt, table, &column_tydescs, new_capacity);
+            table_grow(rt, table, &column_tydescs, new_capacity)?;
         }
 
         // Move each tuple field into the corresponding column position.
@@ -154,7 +154,7 @@ pub unsafe fn table_push_row_impl(
         }
 
         table.len += rtdt::Index::ONE;
-        RtStatus::Ok
+        Ok(())
     }
 }
 
@@ -164,18 +164,18 @@ unsafe fn table_grow(
     table: &mut rtdt::Table,
     column_tydescs: &[&rtdt::TyDesc],
     new_capacity: rtdt::IndexRepr,
-) {
+) -> RtResult {
     unsafe {
         if column_tydescs.is_empty() {
             // Zero-column table needs no allocation.
             table.capacity = rtdt::Index(new_capacity);
-            return;
+            return Ok(());
         }
 
         let new_alloc_size = rtdt::layout::table_data_allocation_size(column_tydescs, new_capacity);
         let alloc_align = rtdt::layout::table_data_alignment(column_tydescs);
 
-        let new_data = rt.alloc.alloc(new_alloc_size, alloc_align, 1);
+        let new_data = rt.try_alloc(new_alloc_size, alloc_align, 1)?;
 
         // Copy existing data column by column if there was old data.
         if !table.data.is_null() {
@@ -201,6 +201,7 @@ unsafe fn table_grow(
         table.data = new_data;
         table.capacity = rtdt::Index(new_capacity);
     }
+    Ok(())
 }
 
 /// Get a pointer to an element at (row, col).
@@ -329,7 +330,7 @@ pub unsafe fn table_build_from_rows_impl(
     rows_ptr: *mut u8,
     row_tydesc: rtdt::TyDescRef,
     num_rows: rtdt::IndexRepr,
-) {
+) -> RtResult {
     unsafe {
         let table = &mut *(table_out as *mut rtdt::Table);
         let column_tydescs = collect_column_tydescs(table_tydesc);
@@ -345,7 +346,7 @@ pub unsafe fn table_build_from_rows_impl(
             table.len = rtdt::Index::ZERO;
             table.capacity = rtdt::Index::ZERO;
             table.data = std::ptr::null();
-            return;
+            return Ok(());
         }
 
         // Allocate table buffer with exact capacity.
@@ -360,7 +361,7 @@ pub unsafe fn table_build_from_rows_impl(
         // missing on the way through a clone or a print. A list of the same
         // zero-sized element has always allocated.
         let data = {
-            let ptr = rt.alloc.alloc(alloc_size, alloc_align, 1);
+            let ptr = rt.try_alloc(alloc_size, alloc_align, 1)?;
             ptr
         };
 
@@ -384,6 +385,7 @@ pub unsafe fn table_build_from_rows_impl(
 
         table.len = rtdt::Index::new(num_rows);
     }
+    Ok(())
 }
 
 #[cfg(test)]

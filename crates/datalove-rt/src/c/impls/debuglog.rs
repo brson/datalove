@@ -1,8 +1,8 @@
 //! Debug log implementation.
 
+use crate::c::impls::rt_local::RtResult;
 use rmx::prelude::*;
 use datalove_rtdt as rtdt;
-use crate::c::RtStatus;
 use crate::c::impls::rt_local::{RtLocal, DebugOutputMode};
 
 /// Create a TyDesc for String type.
@@ -25,13 +25,13 @@ pub unsafe fn debuglog_local(
     rt: &mut RtLocal,
     value_ref: *const u8,
     value_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) -> RtResult {
     unsafe {
         let mode = rt.debug_output_mode;
 
         // Check mode, return early if Disabled.
         if mode == DebugOutputMode::Disabled {
-            return RtStatus::Ok;
+            return Ok(());
         }
 
         // Create a TyDesc for String on the stack.
@@ -45,19 +45,14 @@ pub unsafe fn debuglog_local(
         // String is already initialized as empty, no need to call string_create_local.
 
         // Pretty-print the value into the temp string.
-        let status = crate::c::impls::pretty::pretty_print_local(
+        crate::c::impls::pretty::pretty_print_local(
             rt,
             value_ref,
             value_tydesc,
             string_ptr,
             string_tydesc,
-        );
+        )?;
 
-        if status != RtStatus::Ok {
-            // Clean up on error.
-            crate::c::impls::string::string_destroy_local(rt, string_ptr, string_tydesc);
-            return status;
-        }
 
         // Extract the UTF-8 bytes, read through `string_ptr`: reading
         // `temp_string` itself would end the pointer's write access, which
@@ -81,7 +76,7 @@ pub unsafe fn debuglog_local(
         // Destroy the temp string.
         crate::c::impls::string::string_destroy_local(rt, string_ptr, string_tydesc);
 
-        RtStatus::Ok
+        Ok(())
     }
 }
 

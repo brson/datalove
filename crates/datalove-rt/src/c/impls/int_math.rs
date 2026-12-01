@@ -1,8 +1,8 @@
 //! Bigint arithmetic operations for the Datalove runtime.
 
+use crate::c::impls::rt_local::RtResult;
 use datalove_rtdt as rtdt;
 use crate::c::impls::rt_local::RtLocal;
-use crate::c::RtStatus;
 
 /// The most limbs an `Int` holds, its size being a signed 32-bit count.
 const MAX_LIMBS: usize = i32::MAX as usize;
@@ -14,11 +14,11 @@ const TOO_LARGE: &str = "an int too large to hold";
 ///
 /// The zero is so that a caller that goes on to drop the result has a well
 /// formed `Int` to drop.
-fn too_large(rt: &mut RtLocal, result: &mut rtdt::Int) -> RtStatus {
+fn too_large(rt: &mut RtLocal, result: &mut rtdt::Int) -> RtResult {
     result.data = std::ptr::null();
     result.size_and_sign = 0;
     result.capacity = rtdt::Index::ZERO;
-    rt.fail(TOO_LARGE)
+    Err(rt.fail(TOO_LARGE))
 }
 
 // ============================================================================
@@ -430,10 +430,10 @@ unsafe fn magnitude_in_runtime(
     rt: &mut RtLocal,
     capacity: usize,
     write: impl FnOnce(&mut [u32]) -> usize,
-) -> (*const u32, usize, usize) {
-    let ptr = unsafe { rt.alloc.alloc(4, 4, (capacity as u32).into()) as *mut u32 };
+) -> RtResult<(*const u32, usize, usize)> {
+    let ptr = unsafe { rt.try_alloc(4, 4, (capacity as u32).into())? as *mut u32 };
     let len = write(unsafe { std::slice::from_raw_parts_mut(ptr, capacity) });
-    (ptr as *const u32, len, capacity)
+    Ok((ptr as *const u32, len, capacity))
 }
 
 /// Add magnitudes: result = a + b (ignoring signs).
@@ -441,7 +441,7 @@ unsafe fn add_magnitude(
     rt: &mut RtLocal,
     a_limbs: &[u32],
     b_limbs: &[u32],
-) -> (*const u32, usize, usize) {
+) -> RtResult<(*const u32, usize, usize)> {
     let capacity = sum_capacity(a_limbs.len(), b_limbs.len());
     unsafe { magnitude_in_runtime(rt, capacity, |out| add_magnitude_into(out, a_limbs, b_limbs)) }
 }
@@ -451,7 +451,7 @@ unsafe fn sub_magnitude(
     rt: &mut RtLocal,
     a_limbs: &[u32],
     b_limbs: &[u32],
-) -> (*const u32, usize, usize) {
+) -> RtResult<(*const u32, usize, usize)> {
     unsafe { magnitude_in_runtime(rt, a_limbs.len(), |out| sub_magnitude_into(out, a_limbs, b_limbs)) }
 }
 
@@ -461,9 +461,9 @@ unsafe fn div_magnitude(
     rt: &mut RtLocal,
     dividend_limbs: &[u32],
     divisor_limbs: &[u32],
-) -> (*const u32, usize, usize) {
+) -> RtResult<(*const u32, usize, usize)> {
     match quotient_capacity(dividend_limbs, divisor_limbs) {
-        None => (std::ptr::null(), 0, 0),
+        None => Ok((std::ptr::null(), 0, 0)),
         Some(capacity) => unsafe {
             let mut scratch = vec![0; division_scratch_len(dividend_limbs.len(), divisor_limbs.len())];
             magnitude_in_runtime(rt, capacity, |out| div_magnitude_into(out, &mut scratch, dividend_limbs, divisor_limbs))
@@ -477,7 +477,7 @@ pub(crate) unsafe fn int_add_impl(
     a_in: *const u8,
     b_in: *const u8,
     result_out: *mut u8,
-) -> RtStatus {
+) -> RtResult {
     unsafe {
         let a = &*(a_in as *const rtdt::Int);
         let b = &*(b_in as *const rtdt::Int);
@@ -504,21 +504,21 @@ pub(crate) unsafe fn int_add_impl(
                 result.capacity = rtdt::Index::ZERO;
             } else {
                 let b_limbs = std::slice::from_raw_parts(b.data, b_abs_size);
-                let (ptr, len, capacity) = add_magnitude(rt, b_limbs, &[]);
+                let (ptr, len, capacity) = add_magnitude(rt, b_limbs, &[])?;
                 result.data = ptr;
                 result.size_and_sign = if b_is_neg { -(len as i32) } else { len as i32 };
                 result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
             }
-            return RtStatus::Ok;
+            return Ok(());
         }
         if b_abs_size == 0 {
             // b is zero, return a.
             let a_limbs = std::slice::from_raw_parts(a.data, a_abs_size);
-            let (ptr, len, capacity) = add_magnitude(rt, a_limbs, &[]);
+            let (ptr, len, capacity) = add_magnitude(rt, a_limbs, &[])?;
             result.data = ptr;
             result.size_and_sign = if a_is_neg { -(len as i32) } else { len as i32 };
             result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
-            return RtStatus::Ok;
+            return Ok(());
         }
 
         let a_limbs = std::slice::from_raw_parts(a.data, a_abs_size);
@@ -526,7 +526,7 @@ pub(crate) unsafe fn int_add_impl(
 
         if a_is_neg == b_is_neg {
             // Same sign: add magnitudes.
-            let (ptr, len, capacity) = add_magnitude(rt, a_limbs, b_limbs);
+            let (ptr, len, capacity) = add_magnitude(rt, a_limbs, b_limbs)?;
             result.data = ptr;
             result.size_and_sign = if a_is_neg { -(len as i32) } else { len as i32 };
             result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
@@ -540,20 +540,20 @@ pub(crate) unsafe fn int_add_impl(
                 result.capacity = rtdt::Index::ZERO;
             } else if cmp > 0 {
                 // |a| > |b|: result has sign of a.
-                let (ptr, len, capacity) = sub_magnitude(rt, a_limbs, b_limbs);
+                let (ptr, len, capacity) = sub_magnitude(rt, a_limbs, b_limbs)?;
                 result.data = ptr;
                 result.size_and_sign = if a_is_neg { -(len as i32) } else { len as i32 };
                 result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
             } else {
                 // |a| < |b|: result has sign of b.
-                let (ptr, len, capacity) = sub_magnitude(rt, b_limbs, a_limbs);
+                let (ptr, len, capacity) = sub_magnitude(rt, b_limbs, a_limbs)?;
                 result.data = ptr;
                 result.size_and_sign = if b_is_neg { -(len as i32) } else { len as i32 };
                 result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
             }
         }
 
-        RtStatus::Ok
+        Ok(())
     }
 }
 
@@ -563,7 +563,7 @@ pub(crate) unsafe fn int_sub_impl(
     a_in: *const u8,
     b_in: *const u8,
     result_out: *mut u8,
-) -> RtStatus {
+) -> RtResult {
     unsafe {
         let b = &*(b_in as *const rtdt::Int);
         let b_size = b.size_and_sign;
@@ -593,7 +593,7 @@ pub(crate) unsafe fn int_mul_impl(
     a_in: *const u8,
     b_in: *const u8,
     result_out: *mut u8,
-) -> RtStatus {
+) -> RtResult {
     unsafe {
         let a = &*(a_in as *const rtdt::Int);
         let b = &*(b_in as *const rtdt::Int);
@@ -615,7 +615,7 @@ pub(crate) unsafe fn int_mul_impl(
             result.data = std::ptr::null();
             result.size_and_sign = 0;
             result.capacity = rtdt::Index::ZERO;
-            return RtStatus::Ok;
+            return Ok(());
         }
 
         let a_limbs = std::slice::from_raw_parts(a.data, a_abs_size);
@@ -624,7 +624,7 @@ pub(crate) unsafe fn int_mul_impl(
         // Grade-school multiplication: the product has up to a_len + b_len
         // limbs.
         let (result_ptr, result_len, capacity) =
-            magnitude_in_runtime(rt, a_abs_size + b_abs_size, |out| mul_magnitude_into(out, a_limbs, b_limbs));
+            magnitude_in_runtime(rt, a_abs_size + b_abs_size, |out| mul_magnitude_into(out, a_limbs, b_limbs))?;
 
         // Result sign: negative if exactly one operand is negative.
         let result_is_neg = a_is_neg != b_is_neg;
@@ -637,7 +637,7 @@ pub(crate) unsafe fn int_mul_impl(
         };
         result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
 
-        RtStatus::Ok
+        Ok(())
     }
 }
 
@@ -653,7 +653,7 @@ pub(crate) unsafe fn int_mul_impl(
 ///
 /// `a` and `b` do not overlap, and so neither do their buffers: `set a += a`
 /// is lowered to an addition and a store.
-pub(crate) unsafe fn int_add_assign_impl(rt: &mut RtLocal, a_mut: *mut u8, b_in: *const u8) -> RtStatus {
+pub(crate) unsafe fn int_add_assign_impl(rt: &mut RtLocal, a_mut: *mut u8, b_in: *const u8) -> RtResult {
     unsafe {
         let b = &*(b_in as *const rtdt::Int);
         add_assign_signed(rt, &mut *(a_mut as *mut rtdt::Int), int_limbs(b), b.size_and_sign < 0)
@@ -661,7 +661,7 @@ pub(crate) unsafe fn int_add_assign_impl(rt: &mut RtLocal, a_mut: *mut u8, b_in:
 }
 
 /// Subtract `b` from `a`: a = a - b, in `a`'s own buffer where it has room.
-pub(crate) unsafe fn int_sub_assign_impl(rt: &mut RtLocal, a_mut: *mut u8, b_in: *const u8) -> RtStatus {
+pub(crate) unsafe fn int_sub_assign_impl(rt: &mut RtLocal, a_mut: *mut u8, b_in: *const u8) -> RtResult {
     unsafe {
         let b = &*(b_in as *const rtdt::Int);
         add_assign_signed(rt, &mut *(a_mut as *mut rtdt::Int), int_limbs(b), b.size_and_sign > 0)
@@ -683,11 +683,11 @@ unsafe fn int_limbs(int: &rtdt::Int) -> &[u32] {
 ///
 /// `a`'s limbs go through a raw pointer, since past its size its buffer is
 /// spare capacity that may never have been written.
-unsafe fn add_assign_signed(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u32], b_neg: bool) -> RtStatus {
+unsafe fn add_assign_signed(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u32], b_neg: bool) -> RtResult {
     let a_len = a.size_and_sign.unsigned_abs() as usize;
     let b_len = b_limbs.len();
     if b_len == 0 {
-        return RtStatus::Ok;
+        return Ok(());
     }
     // A zero holds no buffer to work in.
     if a_len == 0 {
@@ -703,14 +703,14 @@ unsafe fn add_assign_signed(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u32]
         // The magnitudes add, keeping the sign.
         let max_len = a_len.max(b_len);
         if max_len >= MAX_LIMBS {
-            return rt.fail(TOO_LARGE);
+            return Err(rt.fail(TOO_LARGE));
         }
         if max_len + 1 > capacity {
             return unsafe { add_assign_elsewhere(rt, a, b_limbs, b_neg) };
         }
         let len = add_assign_magnitude(buf, a_len, b_limbs);
         a.size_and_sign = if a_neg { -(len as i32) } else { len as i32 };
-        return RtStatus::Ok;
+        return Ok(());
     }
 
     // The magnitudes subtract, the smaller from the larger, whose sign the
@@ -718,7 +718,7 @@ unsafe fn add_assign_signed(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u32]
     let order = compare_magnitude(&buf[..a_len], b_limbs);
     if order == 0 {
         unsafe { set_zero(rt, a) };
-        return RtStatus::Ok;
+        return Ok(());
     }
     if order < 0 && b_len > capacity {
         return unsafe { add_assign_elsewhere(rt, a, b_limbs, b_neg) };
@@ -726,11 +726,11 @@ unsafe fn add_assign_signed(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u32]
     let len = sub_assign_magnitude(buf, a_len, b_limbs, order > 0);
     let negative = if order > 0 { a_neg } else { b_neg };
     a.size_and_sign = if negative { -(len as i32) } else { len as i32 };
-    RtStatus::Ok
+    Ok(())
 }
 
 /// Add into `a` through a new buffer, for a sum that doesn't fit `a`'s.
-unsafe fn add_assign_elsewhere(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u32], b_neg: bool) -> RtStatus {
+unsafe fn add_assign_elsewhere(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u32], b_neg: bool) -> RtResult {
     let b_len = b_limbs.len() as i32;
     let b = rtdt::Int {
         data: b_limbs.as_ptr(),
@@ -739,34 +739,28 @@ unsafe fn add_assign_elsewhere(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u
     };
     unsafe {
         let mut sum = std::mem::MaybeUninit::<rtdt::Int>::uninit();
-        let status = int_add_impl(
+        int_add_impl(
             rt,
             a as *const rtdt::Int as *const u8,
             &b as *const rtdt::Int as *const u8,
             sum.as_mut_ptr() as *mut u8,
-        );
-        if status != RtStatus::Ok {
-            return status;
-        }
+        )?;
         replace(rt, a, sum.assume_init());
     }
-    RtStatus::Ok
+    Ok(())
 }
 
 /// Multiply `a` by `b`: a = a * b.
 ///
 /// A product is built apart from its operands, which it reads to the end, so
 /// this replaces `a`'s buffer rather than reusing it.
-pub(crate) unsafe fn int_mul_assign_impl(rt: &mut RtLocal, a_mut: *mut u8, b_in: *const u8) -> RtStatus {
+pub(crate) unsafe fn int_mul_assign_impl(rt: &mut RtLocal, a_mut: *mut u8, b_in: *const u8) -> RtResult {
     unsafe {
         let mut product = std::mem::MaybeUninit::<rtdt::Int>::uninit();
-        let status = int_mul_impl(rt, a_mut, b_in, product.as_mut_ptr() as *mut u8);
-        if status != RtStatus::Ok {
-            return status;
-        }
+        int_mul_impl(rt, a_mut, b_in, product.as_mut_ptr() as *mut u8)?;
         replace(rt, &mut *(a_mut as *mut rtdt::Int), product.assume_init());
     }
-    RtStatus::Ok
+    Ok(())
 }
 
 /// Divide `a` by `b`: a = a / b, leaving `a` as it was if `b` is zero.
@@ -777,15 +771,16 @@ pub(crate) unsafe fn int_div_assign_checked_impl(
     a_mut: *mut u8,
     b_in: *const u8,
     overflow_out: *mut bool,
-) {
+) -> RtResult {
     unsafe {
         let mut quotient = std::mem::MaybeUninit::<rtdt::Int>::uninit();
-        int_div_checked_impl(rt, a_mut, b_in, quotient.as_mut_ptr() as *mut u8, overflow_out);
+        int_div_checked_impl(rt, a_mut, b_in, quotient.as_mut_ptr() as *mut u8, overflow_out)?;
         // A zero divisor's quotient is a zero, holding nothing to free.
         if !*overflow_out {
             replace(rt, &mut *(a_mut as *mut rtdt::Int), quotient.assume_init());
         }
     }
+    Ok(())
 }
 
 /// Free `a`'s buffer and give it `value` instead.
@@ -811,7 +806,7 @@ pub(crate) unsafe fn int_neg_impl(
     rt: &mut RtLocal,
     a_in: *const u8,
     result_out: *mut u8,
-) {
+) -> RtResult {
     unsafe {
         let a = &*(a_in as *const rtdt::Int);
         let result = &mut *(result_out as *mut rtdt::Int);
@@ -824,11 +819,11 @@ pub(crate) unsafe fn int_neg_impl(
             result.data = std::ptr::null();
             result.size_and_sign = 0;
             result.capacity = rtdt::Index::ZERO;
-            return;
+            return Ok(());
         }
 
         // Allocate limbs for result.
-        let limbs_ptr = rt.alloc.alloc(4, 4, (abs_size as u32).into()) as *mut u32;
+        let limbs_ptr = rt.try_alloc(4, 4, (abs_size as u32).into())? as *mut u32;
 
         // Copy limbs.
         let src_limbs = std::slice::from_raw_parts(a.data, abs_size);
@@ -840,6 +835,7 @@ pub(crate) unsafe fn int_neg_impl(
         result.size_and_sign = -size_and_sign;
         result.capacity = rtdt::Index(abs_size as rtdt::IndexRepr);
     }
+    Ok(())
 }
 
 /// Division of bigints: a / b.
@@ -851,7 +847,7 @@ pub(crate) unsafe fn int_div_checked_impl(
     b_in: *const u8,
     result_out: *mut u8,
     overflow_out: *mut bool,
-) {
+) -> RtResult {
     unsafe {
         let a = &*(a_in as *const rtdt::Int);
         let b = &*(b_in as *const rtdt::Int);
@@ -871,7 +867,7 @@ pub(crate) unsafe fn int_div_checked_impl(
             result.data = std::ptr::null();
             result.size_and_sign = 0;
             result.capacity = rtdt::Index::ZERO;
-            return;
+            return Ok(());
         }
 
         let b_limbs = std::slice::from_raw_parts(b.data, b_abs_size);
@@ -887,19 +883,19 @@ pub(crate) unsafe fn int_div_checked_impl(
             result.data = std::ptr::null();
             result.size_and_sign = 0;
             result.capacity = rtdt::Index::ZERO;
-            return;
+            return Ok(());
         }
 
         let a_limbs = std::slice::from_raw_parts(a.data, a_abs_size);
 
-        let (q_ptr, q_len, q_capacity) = div_magnitude(rt, a_limbs, b_limbs);
+        let (q_ptr, q_len, q_capacity) = div_magnitude(rt, a_limbs, b_limbs)?;
 
         // Handle zero quotient.
         if q_len == 0 {
             result.data = std::ptr::null();
             result.size_and_sign = 0;
             result.capacity = rtdt::Index::ZERO;
-            return;
+            return Ok(());
         }
 
         // Result sign: negative if exactly one operand is negative.
@@ -913,6 +909,7 @@ pub(crate) unsafe fn int_div_checked_impl(
         };
         result.capacity = rtdt::Index(q_capacity as rtdt::IndexRepr);
     }
+    Ok(())
 }
 
 /// Compare two bigints.
@@ -977,7 +974,7 @@ pub(crate) unsafe fn int_from_fixed_impl(
     src_in: *const u8,
     src_tydesc: &rtdt::TyDesc,
     result_out: *mut u8,
-) {
+) -> RtResult {
     unsafe {
         let type_tag = src_tydesc.type_tag;
         let result = &mut *(result_out as *mut rtdt::Int);
@@ -1021,14 +1018,14 @@ pub(crate) unsafe fn int_from_fixed_impl(
             result.capacity = rtdt::Index::ZERO;
         } else if magnitude <= u32::MAX as u64 {
             // Single limb.
-            let limb_ptr = rt.alloc.alloc(4, 4, 1) as *mut u32;
+            let limb_ptr = rt.try_alloc(4, 4, 1)? as *mut u32;
             *limb_ptr = magnitude as u32;
             result.data = limb_ptr as *const u32;
             result.size_and_sign = if is_negative { -1 } else { 1 };
             result.capacity = rtdt::Index(1);
         } else {
             // Two limbs.
-            let limb_ptr = rt.alloc.alloc(4, 4, 2) as *mut u32;
+            let limb_ptr = rt.try_alloc(4, 4, 2)? as *mut u32;
             *limb_ptr = magnitude as u32;
             *limb_ptr.add(1) = (magnitude >> 32) as u32;
             result.data = limb_ptr as *const u32;
@@ -1036,6 +1033,7 @@ pub(crate) unsafe fn int_from_fixed_impl(
             result.capacity = rtdt::Index(2);
         }
     }
+    Ok(())
 }
 
 /// Construct an Int from a limbs array.
@@ -1049,7 +1047,7 @@ pub(crate) unsafe fn int_from_limbs_impl(
     limb_count: u32,
     negative: bool,
     result_out: *mut u8,
-) -> RtStatus {
+) -> RtResult {
     unsafe {
         let result = &mut *(result_out as *mut rtdt::Int);
 
@@ -1065,7 +1063,7 @@ pub(crate) unsafe fn int_from_limbs_impl(
         } else {
             // Allocate and copy limbs.
             let count = limb_count as rtdt::IndexRepr;
-            let new_limbs = rt.alloc.alloc(4, 4, count) as *mut u32;
+            let new_limbs = rt.try_alloc(4, 4, count)? as *mut u32;
             std::ptr::copy_nonoverlapping(limbs_ptr, new_limbs, limb_count as usize);
 
             result.data = new_limbs as *const u32;
@@ -1077,7 +1075,7 @@ pub(crate) unsafe fn int_from_limbs_impl(
             result.capacity = rtdt::Index(count);
         }
 
-        RtStatus::Ok
+        Ok(())
     }
 }
 

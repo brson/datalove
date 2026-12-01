@@ -178,13 +178,13 @@ fn test_memguard_into_value() -> AnyResult<()> {
 
     // Clone the inner data if needed.
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(mem_ptr),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Convert to ValueGuard.
@@ -242,13 +242,13 @@ fn test_valueguard_from_raw() -> AnyResult<()> {
     assert!(!cloned_ptr.is_null());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_ptr),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Take ownership with ValueGuard.
@@ -282,13 +282,13 @@ fn test_valueguard_ptr() -> AnyResult<()> {
         datalove_rt::c::dtlv_rti_mem_alloc_local(rt.handle(), inst.tydesc.as_ref(), 1)
     };
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_ptr),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let value_guard = unsafe {
@@ -321,13 +321,13 @@ fn test_valueguard_tydesc() -> AnyResult<()> {
         datalove_rt::c::dtlv_rti_mem_alloc_local(rt.handle(), inst.tydesc.as_ref(), 1)
     };
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_ptr),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let value_guard = unsafe {
@@ -356,13 +356,13 @@ fn test_valueguard_leak() -> AnyResult<()> {
         datalove_rt::c::dtlv_rti_mem_alloc_local(rt.handle(), inst.tydesc.as_ref(), 1)
     };
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_ptr),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let value_guard = unsafe {
@@ -402,13 +402,13 @@ fn test_valueguard_drop() -> AnyResult<()> {
             datalove_rt::c::dtlv_rti_mem_alloc_local(rt.handle(), inst.tydesc.as_ref(), 1)
         };
         unsafe {
-            datalove_rt::c::dtlv_rti_clone_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
                 rt.handle(),
                 AnyRef::new(inst.ptr),
                 inst.tydesc.as_ref(),
                 AnyOut::new(cloned_ptr),
                 inst.tydesc.as_ref(),
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let _value_guard = unsafe {
@@ -441,13 +441,13 @@ fn test_memguard_to_valueguard_workflow() -> AnyResult<()> {
 
     // Clone value into MemGuard.
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(mem_guard.ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Convert to ValueGuard for RAII cleanup.
@@ -479,13 +479,13 @@ fn test_guards_with_complex_type() -> AnyResult<()> {
 
     // Clone into it.
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(mem_guard.ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Convert to ValueGuard.

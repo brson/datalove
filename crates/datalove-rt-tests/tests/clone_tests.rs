@@ -32,13 +32,13 @@ fn test_clone_empty_map() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned map is empty.
@@ -91,13 +91,13 @@ fn test_clone_map_single_entry() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned map has one entry.
@@ -152,13 +152,13 @@ fn test_clone_map_multiple_entries() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned map has five entries.
@@ -213,13 +213,13 @@ fn test_clone_map_nested_values() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Map>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned map has two entries.
@@ -272,13 +272,13 @@ fn test_clone_empty_set() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned set is empty.
@@ -331,13 +331,13 @@ fn test_clone_set_single_element() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned set has one element.
@@ -392,13 +392,13 @@ fn test_clone_set_multiple_elements() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned set has five elements.
@@ -453,13 +453,13 @@ fn test_clone_set_string_elements() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned set has three elements.
@@ -514,13 +514,13 @@ fn test_clone_set_nested_tuples() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Set>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned set has two elements.
@@ -886,13 +886,13 @@ fn test_clone_leak_regression_seed_980509222901775213() {
     let tydesc = inst.tydesc.as_ref();
     let mut clone_buffer = datalove_rt::rust::AlignedBuffer::new(tydesc.size as usize);
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(clone_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Test equality.
@@ -933,13 +933,13 @@ fn test_clone_empty_table() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned table is empty.
@@ -970,13 +970,13 @@ fn test_clone_table_with_rows() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned table has correct length.
@@ -1018,13 +1018,13 @@ fn test_clone_table_with_strings() -> AnyResult<()> {
     let mut cloned_buffer = datalove_rt::rust::AlignedBuffer::new(std::mem::size_of::<datalove_rtdt::Table>());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
             rt.handle(),
             AnyRef::new(inst.ptr),
             inst.tydesc.as_ref(),
             AnyOut::new(cloned_buffer.as_mut_ptr()),
             inst.tydesc.as_ref(),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify cloned table has correct length.

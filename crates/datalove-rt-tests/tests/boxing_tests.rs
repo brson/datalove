@@ -44,12 +44,12 @@ fn round_trip(source_text: &str) -> AnyResult<datalove_rtdt::anypack::Tag> {
         std::mem::size_of::<datalove_rtdt::Data>(),
     );
     unsafe {
-        datalove_rt::c::dtlv_rti_data_from_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_data_from_local(
             rt.handle(),
             AnyOwned::new(inst.ptr.cast_mut()),
             inst.tydesc.as_ref(),
             AnyOut::new(data_buffer.as_mut_ptr()),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let tag = unsafe { (*(data_buffer.as_ptr() as *const datalove_rtdt::Data)).tag() };

@@ -185,7 +185,7 @@ fn test_tensor_create_from_slice_1d() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -195,7 +195,7 @@ fn test_tensor_create_from_slice_1d() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify tensor fields.
@@ -269,7 +269,7 @@ fn test_tensor_create_from_slice_2d_row_major() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -279,7 +279,7 @@ fn test_tensor_create_from_slice_2d_row_major() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify tensor fields.
@@ -344,7 +344,7 @@ fn test_tensor_create_from_slice_2d_col_major() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -354,7 +354,7 @@ fn test_tensor_create_from_slice_2d_col_major() -> AnyResult<()> {
             rtdt::TensorLayout::ColMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify tensor fields.
@@ -413,7 +413,7 @@ fn test_tensor_create_from_slice_3d() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -423,7 +423,7 @@ fn test_tensor_create_from_slice_3d() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify tensor fields.
@@ -552,7 +552,7 @@ fn test_multiple_tensors() -> AnyResult<()> {
         };
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
                 rt,
                 slice_data.as_ptr() as *const u8,
                 (slice_data.len() as u32).into(),
@@ -562,7 +562,7 @@ fn test_multiple_tensors() -> AnyResult<()> {
                 rtdt::TensorLayout::RowMajor as u8,
                 rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert!(!tensor.ptr_base.is_null());
 
@@ -625,7 +625,7 @@ fn test_tensor_get_1d() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -635,7 +635,7 @@ fn test_tensor_get_1d() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Get each element and verify.
@@ -645,14 +645,14 @@ fn test_tensor_get_1d() -> AnyResult<()> {
         let mut element_option = [0u64; 2];
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
                 rt,
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
                 rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
@@ -710,7 +710,7 @@ fn test_tensor_get_2d() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -720,7 +720,7 @@ fn test_tensor_get_2d() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Test specific elements.
@@ -738,14 +738,14 @@ fn test_tensor_get_2d() -> AnyResult<()> {
         let mut element_option = [0u64; 2];
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
                 rt,
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
                 rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
@@ -801,7 +801,7 @@ fn test_tensor_get_3d() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -811,7 +811,7 @@ fn test_tensor_get_3d() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Test some specific elements.
@@ -830,14 +830,14 @@ fn test_tensor_get_3d() -> AnyResult<()> {
         let mut element_option = [0u64; 2];
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
                 rt,
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
                 rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
@@ -893,7 +893,7 @@ fn test_tensor_get_out_of_bounds() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -903,7 +903,7 @@ fn test_tensor_get_out_of_bounds() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Test out of bounds accesses.
@@ -918,14 +918,14 @@ fn test_tensor_get_out_of_bounds() -> AnyResult<()> {
         let mut element_option = [0u64; 2];
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
                 rt,
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
                 rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(unsafe { read_option_u32(&element_option, option_tydesc) }, None);
     }
@@ -973,7 +973,7 @@ fn test_tensor_get_col_major() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -983,7 +983,7 @@ fn test_tensor_get_col_major() -> AnyResult<()> {
             rtdt::TensorLayout::ColMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify strides are [1, 2] for column-major.
@@ -1007,14 +1007,14 @@ fn test_tensor_get_col_major() -> AnyResult<()> {
         let mut element_option = [0u64; 2];
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
                 rt,
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
                 rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
@@ -1074,7 +1074,7 @@ fn test_tensor_set_1d() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -1084,7 +1084,7 @@ fn test_tensor_set_1d() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Set each element to a new value.
@@ -1114,14 +1114,14 @@ fn test_tensor_set_1d() -> AnyResult<()> {
         let mut element_option = [0u64; 2];
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
                 rt,
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
                 rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
@@ -1179,7 +1179,7 @@ fn test_tensor_set_2d_row_major() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -1189,7 +1189,7 @@ fn test_tensor_set_2d_row_major() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Set specific elements.
@@ -1230,14 +1230,14 @@ fn test_tensor_set_2d_row_major() -> AnyResult<()> {
         let mut element_option = [0u64; 2];
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
                 rt,
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
                 rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
@@ -1293,7 +1293,7 @@ fn test_tensor_set_2d_col_major() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -1303,7 +1303,7 @@ fn test_tensor_set_2d_col_major() -> AnyResult<()> {
             rtdt::TensorLayout::ColMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Set some elements.
@@ -1328,14 +1328,14 @@ fn test_tensor_set_2d_col_major() -> AnyResult<()> {
     let option_tydesc = create_option_u32_tydesc(&arena);
     let mut element_option = [0u64; 2];
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
             rt,
             rtdt::AnyRef::from_ref(&tensor),
             &*tensor_tydesc,
             indices.as_ptr(),
             rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
@@ -1390,7 +1390,7 @@ fn test_tensor_set_3d() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -1400,7 +1400,7 @@ fn test_tensor_set_3d() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Set some elements.
@@ -1432,14 +1432,14 @@ fn test_tensor_set_3d() -> AnyResult<()> {
         let mut element_option = [0u64; 2];
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
                 rt,
                 rtdt::AnyRef::from_ref(&tensor),
                 &*tensor_tydesc,
                 indices.as_ptr(),
                 rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
@@ -1495,7 +1495,7 @@ fn test_tensor_set_out_of_bounds() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -1505,7 +1505,7 @@ fn test_tensor_set_out_of_bounds() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Test out of bounds accesses.
@@ -1578,7 +1578,7 @@ fn test_tensor_transpose_2d_row_major() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -1588,7 +1588,7 @@ fn test_tensor_transpose_2d_row_major() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Transpose [1, 0] to get 3x2 tensor:
@@ -1606,14 +1606,14 @@ fn test_tensor_transpose_2d_row_major() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_transpose_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_transpose_local(
             rt,
             rtdt::AnyRef::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             perm.as_ptr(),
             rtdt::AnyOut::new(&mut transposed as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify input tensor is cleared (ownership transferred).
@@ -1646,14 +1646,14 @@ fn test_tensor_transpose_2d_row_major() -> AnyResult<()> {
         let option_tydesc = create_option_u32_tydesc(&arena);
         let mut element_option = [0u64; 2];
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
                 rt,
                 rtdt::AnyRef::from_ref(&transposed),
                 &*tensor_tydesc,
                 indices.as_ptr(),
                 rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
                 &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
 
         let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
@@ -1710,7 +1710,7 @@ fn test_tensor_transpose_2d_col_major() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -1720,7 +1720,7 @@ fn test_tensor_transpose_2d_col_major() -> AnyResult<()> {
             rtdt::TensorLayout::ColMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Transpose.
@@ -1735,14 +1735,14 @@ fn test_tensor_transpose_2d_col_major() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_transpose_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_transpose_local(
             rt,
             rtdt::AnyRef::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             perm.as_ptr(),
             rtdt::AnyOut::new(&mut transposed as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify transposed shape is [3, 2].
@@ -1796,7 +1796,7 @@ fn test_tensor_transpose_3d() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -1806,7 +1806,7 @@ fn test_tensor_transpose_3d() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Transpose with permutation [2, 0, 1] to get 4x2x3 tensor.
@@ -1821,14 +1821,14 @@ fn test_tensor_transpose_3d() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_transpose_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_transpose_local(
             rt,
             rtdt::AnyRef::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             perm.as_ptr(),
             rtdt::AnyOut::new(&mut transposed as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify transposed shape is [4, 2, 3].
@@ -1879,7 +1879,7 @@ fn test_tensor_transpose_identity() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -1889,7 +1889,7 @@ fn test_tensor_transpose_identity() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Identity permutation [0, 1].
@@ -1904,14 +1904,14 @@ fn test_tensor_transpose_identity() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_transpose_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_transpose_local(
             rt,
             rtdt::AnyRef::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             perm.as_ptr(),
             rtdt::AnyOut::new(&mut transposed as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify shape is unchanged [2, 3].
@@ -1965,7 +1965,7 @@ fn test_tensor_transpose_invalid_permutation_out_of_bounds() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -1975,7 +1975,7 @@ fn test_tensor_transpose_invalid_permutation_out_of_bounds() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Invalid permutation with out-of-bounds index.
@@ -2044,7 +2044,7 @@ fn test_tensor_transpose_invalid_permutation_duplicates() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -2054,7 +2054,7 @@ fn test_tensor_transpose_invalid_permutation_duplicates() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Invalid permutation with duplicate index.
@@ -2120,7 +2120,7 @@ fn test_tensor_get_clones_and_caller_destroys() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -2130,7 +2130,7 @@ fn test_tensor_get_clones_and_caller_destroys() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Get element at index 1 (value = 20).
@@ -2139,14 +2139,14 @@ fn test_tensor_get_clones_and_caller_destroys() -> AnyResult<()> {
     let mut element_option = [0u64; 2];
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
             rt,
             rtdt::AnyRef::from_ref(&tensor),
             &*tensor_tydesc,
             indices.as_ptr(),
             rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify the cloned value.
@@ -2168,14 +2168,14 @@ fn test_tensor_get_clones_and_caller_destroys() -> AnyResult<()> {
     let mut element_option = [0u64; 2];
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_get_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
             rt,
             rtdt::AnyRef::from_ref(&tensor),
             &*tensor_tydesc,
             indices.as_ptr(),
             rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8),
             &*option_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let mut value = unsafe { read_option_u32(&element_option, option_tydesc) }.expect("in bounds");
@@ -2275,7 +2275,7 @@ fn test_tensor_slice_2d_valid() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -2285,7 +2285,7 @@ fn test_tensor_slice_2d_valid() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Slice [1:3, 2:5] to get a 2x3 subregion.
@@ -2301,14 +2301,14 @@ fn test_tensor_slice_2d_valid() -> AnyResult<()> {
     let mut result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_slice_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             ranges.as_ptr(),
             rtdt::AnyOut::new(result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Check result tag is Ok.
@@ -2381,7 +2381,7 @@ fn test_tensor_slice_2d_full_range() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -2391,7 +2391,7 @@ fn test_tensor_slice_2d_full_range() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Slice with full range [0:2, 0:3].
@@ -2405,14 +2405,14 @@ fn test_tensor_slice_2d_full_range() -> AnyResult<()> {
     let mut result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_slice_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             ranges.as_ptr(),
             rtdt::AnyOut::new(result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Check result is Ok.
@@ -2473,7 +2473,7 @@ fn test_tensor_slice_2d_single_element() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -2483,7 +2483,7 @@ fn test_tensor_slice_2d_single_element() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Slice to single element [1:2, 2:3].
@@ -2497,14 +2497,14 @@ fn test_tensor_slice_2d_single_element() -> AnyResult<()> {
     let mut result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_slice_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             ranges.as_ptr(),
             rtdt::AnyOut::new(result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let result_ptr = result_buffer.as_ptr() as *const rtdt::Result;
@@ -2563,7 +2563,7 @@ fn test_tensor_slice_2d_invalid_range_start_ge_end() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -2573,7 +2573,7 @@ fn test_tensor_slice_2d_invalid_range_start_ge_end() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Invalid range: start >= end.
@@ -2587,14 +2587,14 @@ fn test_tensor_slice_2d_invalid_range_start_ge_end() -> AnyResult<()> {
     let mut result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_slice_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             ranges.as_ptr(),
             rtdt::AnyOut::new(result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Check result tag is Err.
@@ -2655,7 +2655,7 @@ fn test_tensor_slice_2d_out_of_bounds() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -2665,7 +2665,7 @@ fn test_tensor_slice_2d_out_of_bounds() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Out of bounds: end > dimension size.
@@ -2679,14 +2679,14 @@ fn test_tensor_slice_2d_out_of_bounds() -> AnyResult<()> {
     let mut result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_slice_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             ranges.as_ptr(),
             rtdt::AnyOut::new(result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify result is Err.
@@ -2740,7 +2740,7 @@ fn test_tensor_slice_3d() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -2750,7 +2750,7 @@ fn test_tensor_slice_3d() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Slice [0:2, 1:3, 1:3] to get a 2x2x2 subregion.
@@ -2765,14 +2765,14 @@ fn test_tensor_slice_3d() -> AnyResult<()> {
     let mut result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_slice_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             ranges.as_ptr(),
             rtdt::AnyOut::new(result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let result_ptr = result_buffer.as_ptr() as *const rtdt::Result;
@@ -2840,7 +2840,7 @@ fn test_tensor_reshape_2d_to_3d() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -2850,7 +2850,7 @@ fn test_tensor_reshape_2d_to_3d() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc_2d,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Create new shape [3, 4, 5] (also 60 elements).
@@ -2864,7 +2864,7 @@ fn test_tensor_reshape_2d_to_3d() -> AnyResult<()> {
     let mut result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_reshape_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_reshape_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc_2d,
@@ -2872,7 +2872,7 @@ fn test_tensor_reshape_2d_to_3d() -> AnyResult<()> {
             &*list_tydesc,
             rtdt::AnyOut::new(result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Check result tag is Ok.
@@ -2942,7 +2942,7 @@ fn test_tensor_reshape_error_size_mismatch() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -2952,7 +2952,7 @@ fn test_tensor_reshape_error_size_mismatch() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Try to reshape to [7, 9] (63 elements, mismatch).
@@ -2965,7 +2965,7 @@ fn test_tensor_reshape_error_size_mismatch() -> AnyResult<()> {
     let mut result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_reshape_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_reshape_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
@@ -2973,7 +2973,7 @@ fn test_tensor_reshape_error_size_mismatch() -> AnyResult<()> {
             &*list_tydesc,
             rtdt::AnyOut::new(result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Result should be Err.
@@ -3033,7 +3033,7 @@ fn test_tensor_reshape_error_non_contiguous() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -3043,7 +3043,7 @@ fn test_tensor_reshape_error_non_contiguous() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Slice the tensor to make it non-contiguous.
@@ -3057,14 +3057,14 @@ fn test_tensor_reshape_error_non_contiguous() -> AnyResult<()> {
     let mut slice_result_buffer = datalove_rt::rust::AlignedBuffer::new(slice_result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_slice_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             ranges.as_ptr(),
             rtdt::AnyOut::new(slice_result_buffer.as_mut_ptr()),
             &*slice_result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     let slice_result_ptr = slice_result_buffer.as_ptr() as *const rtdt::Result;
@@ -3091,7 +3091,7 @@ fn test_tensor_reshape_error_non_contiguous() -> AnyResult<()> {
     let mut sliced_tensor_copy = unsafe { ptr::read(sliced_tensor) };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_reshape_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_reshape_local(
             rt,
             rtdt::AnyOwned::new(&mut sliced_tensor_copy as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
@@ -3099,7 +3099,7 @@ fn test_tensor_reshape_error_non_contiguous() -> AnyResult<()> {
             &*list_tydesc,
             rtdt::AnyOut::new(reshape_result_buffer.as_mut_ptr()),
             &*reshape_result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Result should be Err (non-contiguous).
@@ -3208,7 +3208,7 @@ fn test_tensor_reshape_empty_new_shape() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -3218,7 +3218,7 @@ fn test_tensor_reshape_empty_new_shape() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Create empty new shape list.
@@ -3233,7 +3233,7 @@ fn test_tensor_reshape_empty_new_shape() -> AnyResult<()> {
     let mut reshape_result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_reshape_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_reshape_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
@@ -3241,7 +3241,7 @@ fn test_tensor_reshape_empty_new_shape() -> AnyResult<()> {
             &*list_tydesc,
             rtdt::AnyOut::new(reshape_result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Result should be Err (empty new shape).
@@ -3295,7 +3295,7 @@ fn test_tensor_reshape_sliced_tensor() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -3305,7 +3305,7 @@ fn test_tensor_reshape_sliced_tensor() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Create a slice [1:3, 1:3] to get a 2x2 view with offset.
@@ -3320,14 +3320,14 @@ fn test_tensor_reshape_sliced_tensor() -> AnyResult<()> {
     let mut slice_result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_slice_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             ranges.as_ptr(),
             rtdt::AnyOut::new(slice_result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify slice succeeded.
@@ -3356,7 +3356,7 @@ fn test_tensor_reshape_sliced_tensor() -> AnyResult<()> {
     let mut reshape_result_buffer = datalove_rt::rust::AlignedBuffer::new(result_1d_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_reshape_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_reshape_local(
             rt,
             rtdt::AnyOwned::new(&mut sliced_tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
@@ -3364,7 +3364,7 @@ fn test_tensor_reshape_sliced_tensor() -> AnyResult<()> {
             &*list_tydesc,
             rtdt::AnyOut::new(reshape_result_buffer.as_mut_ptr()),
             &*result_1d_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Result should be Err (sliced tensor has non-zero offset).
@@ -3452,7 +3452,7 @@ fn test_tensor_slice_rank_zero_tydesc() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -3462,7 +3462,7 @@ fn test_tensor_slice_rank_zero_tydesc() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc_2,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Try to slice using rank-0 tydesc (should return error in result).
@@ -3477,14 +3477,14 @@ fn test_tensor_slice_rank_zero_tydesc() -> AnyResult<()> {
     let mut slice_result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_slice_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc_0,  // rank-0 tydesc
             ranges.as_ptr(),
             rtdt::AnyOut::new(slice_result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Result should be Err (rank 0).
@@ -3539,7 +3539,7 @@ fn test_tensor_reshape_rank_zero_tensor_tydesc() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -3549,7 +3549,7 @@ fn test_tensor_reshape_rank_zero_tensor_tydesc() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc_2,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Try to reshape using rank-0 tydesc (should return error).
@@ -3563,7 +3563,7 @@ fn test_tensor_reshape_rank_zero_tensor_tydesc() -> AnyResult<()> {
     let mut reshape_result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_reshape_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_reshape_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc_0,  // rank-0 tydesc
@@ -3571,7 +3571,7 @@ fn test_tensor_reshape_rank_zero_tensor_tydesc() -> AnyResult<()> {
             &*list_tydesc,
             rtdt::AnyOut::new(reshape_result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Result should be Err (rank 0).
@@ -3626,7 +3626,7 @@ fn test_tensor_transpose_rank_zero_tydesc() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -3636,7 +3636,7 @@ fn test_tensor_transpose_rank_zero_tydesc() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc_2,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Try to transpose using rank-0 tydesc (should fail).
@@ -3702,7 +3702,7 @@ fn test_tensor_reshape_col_major() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -3712,7 +3712,7 @@ fn test_tensor_reshape_col_major() -> AnyResult<()> {
             rtdt::TensorLayout::ColMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc_2,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify col-major strides.
@@ -3731,7 +3731,7 @@ fn test_tensor_reshape_col_major() -> AnyResult<()> {
     let mut reshape_result_buffer = datalove_rt::rust::AlignedBuffer::new(result_size);
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_reshape_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_reshape_local(
             rt,
             rtdt::AnyOwned::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc_2,
@@ -3739,7 +3739,7 @@ fn test_tensor_reshape_col_major() -> AnyResult<()> {
             &*list_tydesc,
             rtdt::AnyOut::new(reshape_result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Result should be Ok.
@@ -3807,7 +3807,7 @@ fn test_tensor_reshape_3d_transposed_non_contiguous() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -3817,7 +3817,7 @@ fn test_tensor_reshape_3d_transposed_non_contiguous() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajor as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify original strides: [12, 4, 1] (row-major for [2, 3, 4]).
@@ -3837,14 +3837,14 @@ fn test_tensor_reshape_3d_transposed_non_contiguous() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_transpose_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_transpose_local(
             rt,
             rtdt::AnyRef::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
             perm.as_ptr(),
             rtdt::AnyOut::new(&mut transposed as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify transposed shape is [3, 4, 2].
@@ -3872,7 +3872,7 @@ fn test_tensor_reshape_3d_transposed_non_contiguous() -> AnyResult<()> {
 
     // Use the original tensor_tydesc (rank 3) for the input.
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_reshape_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_reshape_local(
             rt,
             rtdt::AnyOwned::new(&mut transposed as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
@@ -3880,7 +3880,7 @@ fn test_tensor_reshape_3d_transposed_non_contiguous() -> AnyResult<()> {
             &*list_tydesc,
             rtdt::AnyOut::new(result_buffer.as_mut_ptr()),
             &*result_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Result should be Err (non-contiguous tensor cannot be reshaped).
@@ -3941,7 +3941,7 @@ fn test_tensor_create_row_major_transposed() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -3951,7 +3951,7 @@ fn test_tensor_create_row_major_transposed() -> AnyResult<()> {
             rtdt::TensorLayout::RowMajorTransposed as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify tensor fields.
@@ -4008,7 +4008,7 @@ fn test_tensor_create_col_major_transposed() -> AnyResult<()> {
     };
 
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
             rt,
             slice_data.as_ptr() as *const u8,
             (slice_data.len() as u32).into(),
@@ -4018,7 +4018,7 @@ fn test_tensor_create_col_major_transposed() -> AnyResult<()> {
             rtdt::TensorLayout::ColMajorTransposed as u8,
             rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
             &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
 
     // Verify tensor fields.
@@ -4081,7 +4081,7 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
         };
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
                 rt,
                 slice_data.as_ptr() as *const u8,
                 (slice_data.len() as u32).into(),
@@ -4091,7 +4091,7 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
                 rtdt::TensorLayout::RowMajor as u8,
                 rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(tensor.layout, rtdt::TensorLayout::RowMajor);
 
@@ -4106,14 +4106,14 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
         };
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_transpose_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_transpose_local(
                 rt,
                 rtdt::AnyRef::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
                 perm.as_ptr(),
                 rtdt::AnyOut::new(&mut transposed as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(transposed.layout, rtdt::TensorLayout::ColMajorTransposed);
 
@@ -4148,7 +4148,7 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
         };
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
                 rt,
                 slice_data.as_ptr() as *const u8,
                 (slice_data.len() as u32).into(),
@@ -4158,7 +4158,7 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
                 rtdt::TensorLayout::ColMajorTransposed as u8,
                 rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(tensor.layout, rtdt::TensorLayout::ColMajorTransposed);
 
@@ -4173,14 +4173,14 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
         };
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_transpose_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_transpose_local(
                 rt,
                 rtdt::AnyRef::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
                 perm.as_ptr(),
                 rtdt::AnyOut::new(&mut transposed as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(transposed.layout, rtdt::TensorLayout::RowMajor);
 
@@ -4211,7 +4211,7 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
         };
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
                 rt,
                 slice_data.as_ptr() as *const u8,
                 (slice_data.len() as u32).into(),
@@ -4221,7 +4221,7 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
                 rtdt::TensorLayout::ColMajor as u8,
                 rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(tensor.layout, rtdt::TensorLayout::ColMajor);
 
@@ -4236,14 +4236,14 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
         };
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_transpose_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_transpose_local(
                 rt,
                 rtdt::AnyRef::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
                 perm.as_ptr(),
                 rtdt::AnyOut::new(&mut transposed as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(transposed.layout, rtdt::TensorLayout::RowMajorTransposed);
 
@@ -4274,7 +4274,7 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
         };
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_create_from_slice_local(
                 rt,
                 slice_data.as_ptr() as *const u8,
                 (slice_data.len() as u32).into(),
@@ -4284,7 +4284,7 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
                 rtdt::TensorLayout::RowMajorTransposed as u8,
                 rtdt::AnyOut::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(tensor.layout, rtdt::TensorLayout::RowMajorTransposed);
 
@@ -4299,14 +4299,14 @@ fn test_tensor_transpose_layout_cycle() -> AnyResult<()> {
         };
 
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_transpose_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_transpose_local(
                 rt,
                 rtdt::AnyRef::new(&mut tensor as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
                 perm.as_ptr(),
                 rtdt::AnyOut::new(&mut transposed as *mut rtdt::Tensor as *mut u8),
                 &*tensor_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(transposed.layout, rtdt::TensorLayout::ColMajor);
 
@@ -4331,10 +4331,10 @@ fn empty_tensor(rt: datalove_rt::c::LocalRtHandle, arena: &TyDescArena, shape: &
     let (tensor_tydesc, element_tydesc) = create_tensor_u32_tydesc(arena, shape.len() as u32);
     let mut tensor = std::mem::MaybeUninit::<rtdt::Tensor>::uninit();
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_init_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_init_local(
             rt, ptr::null_mut(), 0, &*element_tydesc, shape.as_ptr(), shape.len() as u32,
             rtdt::AnyOut::new(tensor.as_mut_ptr() as *mut u8), &*tensor_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     (unsafe { tensor.assume_init() }, tensor_tydesc)
 }
@@ -4362,10 +4362,10 @@ fn test_tensor_set_empty_is_out_of_bounds() {
         let option_tydesc = create_option_u32_tydesc(&arena);
         let mut element_option = [0u64; 2];
         unsafe {
-            datalove_rt::c::dtlv_rti_tensor_get_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_tensor_get_local(
                 rt, rtdt::AnyRef::from_ref(&tensor), &*tensor_tydesc, indices.as_ptr(),
                 rtdt::AnyOut::new(element_option.as_mut_ptr() as *mut u8), &*option_tydesc,
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(unsafe { read_option_u32(&element_option, option_tydesc) }, None, "{shape:?}");
 
@@ -4384,10 +4384,10 @@ fn test_tensor_hyperplane_clone_of_empty_rows() {
 
     let mut row = std::mem::MaybeUninit::<rtdt::Tensor>::uninit();
     unsafe {
-        datalove_rt::c::dtlv_rti_tensor_hyperplane_clone_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_tensor_hyperplane_clone_local(
             rt, rtdt::AnyRef::from_ref(&tensor), &*tensor_tydesc, 1,
             rtdt::AnyOut::new(row.as_mut_ptr() as *mut u8),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     let mut row = unsafe { row.assume_init() };
     assert!(row.ptr_base.is_null());

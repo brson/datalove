@@ -49,7 +49,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         // Call error_from_local(rt_handle, inner_ptr, inner_tydesc, dest_ptr).
         let error_from_ref = self.module.declare_func_in_func(error_from_func_id, builder.func);
-        builder.ins().call(error_from_ref, &[rt_handle, inner_ptr, inner_tydesc_addr, dest_ptr]);
+        let call = builder.ins().call(error_from_ref, &[rt_handle, inner_ptr, inner_tydesc_addr, dest_ptr]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
 
         // Store the destination pointer as the value.
         self.values.insert(dest, dest_ptr);
@@ -94,7 +96,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         // Call data_from_local(rt_handle, inner_ptr, inner_tydesc, dest_ptr).
         let data_from_ref = self.module.declare_func_in_func(data_from_func_id, builder.func);
-        builder.ins().call(data_from_ref, &[rt_handle, inner_ptr, inner_tydesc_addr, dest_ptr]);
+        let call = builder.ins().call(data_from_ref, &[rt_handle, inner_ptr, inner_tydesc_addr, dest_ptr]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
 
         // Store the destination pointer as the value.
         self.values.insert(dest, dest_ptr);

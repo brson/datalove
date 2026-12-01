@@ -107,7 +107,7 @@ pub unsafe fn dtlv_rti_move_value_local(rt: LocalRtHandle, src_ref: rtdt::AnyOwn
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_clone_local(rt: LocalRtHandle, value_in: rtdt::AnyRef<'_>, tydesc_in: &rtdt::TyDesc, value_out: rtdt::AnyOut<'_>, tydesc_out: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_clone_local(rt: LocalRtHandle, value_in: rtdt::AnyRef<'_>, tydesc_in: &rtdt::TyDesc, value_out: rtdt::AnyOut<'_>, tydesc_out: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_clone_local)(rt, value_in, tydesc_in, value_out, tydesc_out) }
 }
 
@@ -195,7 +195,7 @@ pub unsafe fn dtlv_rti_int_mul(rt: LocalRtHandle, a_in: rtdt::AnyRef<'_>, a_tyde
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_int_neg(rt: LocalRtHandle, a_in: rtdt::AnyRef<'_>, a_tydesc: &rtdt::TyDesc, result_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_int_neg(rt: LocalRtHandle, a_in: rtdt::AnyRef<'_>, a_tydesc: &rtdt::TyDesc, result_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_int_neg)(rt, a_in, a_tydesc, result_out, result_tydesc) }
 }
 
@@ -206,7 +206,7 @@ pub unsafe fn dtlv_rti_int_neg(rt: LocalRtHandle, a_in: rtdt::AnyRef<'_>, a_tyde
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_int_div_checked(rt: LocalRtHandle, a_in: rtdt::AnyRef<'_>, a_tydesc: &rtdt::TyDesc, b_in: rtdt::AnyRef<'_>, b_tydesc: &rtdt::TyDesc, result_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc, overflow_out: *mut bool) {
+pub unsafe fn dtlv_rti_int_div_checked(rt: LocalRtHandle, a_in: rtdt::AnyRef<'_>, a_tydesc: &rtdt::TyDesc, b_in: rtdt::AnyRef<'_>, b_tydesc: &rtdt::TyDesc, result_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc, overflow_out: *mut bool) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_int_div_checked)(rt, a_in, a_tydesc, b_in, b_tydesc, result_out, result_tydesc, overflow_out) }
 }
 
@@ -250,7 +250,7 @@ pub unsafe fn dtlv_rti_int_mul_assign(rt: LocalRtHandle, a_mut: rtdt::AnyMut<'_>
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_int_div_assign_checked(rt: LocalRtHandle, a_mut: rtdt::AnyMut<'_>, a_tydesc: &rtdt::TyDesc, b_in: rtdt::AnyRef<'_>, b_tydesc: &rtdt::TyDesc, overflow_out: *mut bool) {
+pub unsafe fn dtlv_rti_int_div_assign_checked(rt: LocalRtHandle, a_mut: rtdt::AnyMut<'_>, a_tydesc: &rtdt::TyDesc, b_in: rtdt::AnyRef<'_>, b_tydesc: &rtdt::TyDesc, overflow_out: *mut bool) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_int_div_assign_checked)(rt, a_mut, a_tydesc, b_in, b_tydesc, overflow_out) }
 }
 
@@ -261,7 +261,7 @@ pub unsafe fn dtlv_rti_int_div_assign_checked(rt: LocalRtHandle, a_mut: rtdt::An
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_int_from_fixed(rt: LocalRtHandle, src_in: rtdt::AnyRef<'_>, src_tydesc: &rtdt::TyDesc, result_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_int_from_fixed(rt: LocalRtHandle, src_in: rtdt::AnyRef<'_>, src_tydesc: &rtdt::TyDesc, result_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_int_from_fixed)(rt, src_in, src_tydesc, result_out, result_tydesc) }
 }
 
@@ -294,7 +294,7 @@ pub unsafe fn dtlv_rti_any_destroy_local(rt: LocalRtHandle, value_in: rtdt::AnyO
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_error_from_local(rt: LocalRtHandle, inner_in: rtdt::AnyOwned<'_>, inner_tydesc: &rtdt::TyDesc, dest_out: rtdt::AnyOut<'_>) {
+pub unsafe fn dtlv_rti_error_from_local(rt: LocalRtHandle, inner_in: rtdt::AnyOwned<'_>, inner_tydesc: &rtdt::TyDesc, dest_out: rtdt::AnyOut<'_>) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_error_from_local)(rt, inner_in, inner_tydesc, dest_out) }
 }
 
@@ -305,7 +305,7 @@ pub unsafe fn dtlv_rti_error_from_local(rt: LocalRtHandle, inner_in: rtdt::AnyOw
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_data_from_local(rt: LocalRtHandle, inner_in: rtdt::AnyOwned<'_>, inner_tydesc: &rtdt::TyDesc, dest_out: rtdt::AnyOut<'_>) {
+pub unsafe fn dtlv_rti_data_from_local(rt: LocalRtHandle, inner_in: rtdt::AnyOwned<'_>, inner_tydesc: &rtdt::TyDesc, dest_out: rtdt::AnyOut<'_>) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_data_from_local)(rt, inner_in, inner_tydesc, dest_out) }
 }
 
@@ -426,7 +426,7 @@ pub unsafe fn dtlv_rti_string_clear_local(rt: LocalRtHandle, string_value_mut: r
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_string_from_bytes(rt: LocalRtHandle, bytes_ptr: *const u8, bytes_len: rtdt::IndexRepr, result_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_string_from_bytes(rt: LocalRtHandle, bytes_ptr: *const u8, bytes_len: rtdt::IndexRepr, result_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_string_from_bytes)(rt, bytes_ptr, bytes_len, result_out, result_tydesc) }
 }
 
@@ -459,7 +459,7 @@ pub unsafe fn dtlv_rti_btreemap_create_local(rt: LocalRtHandle, value_out: rtdt:
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_btreemap_clone_from_slice_local(rt: LocalRtHandle, slice_ref: *const u8, slice_len: rtdt::IndexRepr, slice_element_tydesc: &rtdt::TyDesc, btreemap_value_out: rtdt::AnyOut<'_>, btreemap_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_btreemap_clone_from_slice_local(rt: LocalRtHandle, slice_ref: *const u8, slice_len: rtdt::IndexRepr, slice_element_tydesc: &rtdt::TyDesc, btreemap_value_out: rtdt::AnyOut<'_>, btreemap_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_btreemap_clone_from_slice_local)(rt, slice_ref, slice_len, slice_element_tydesc, btreemap_value_out, btreemap_tydesc) }
 }
 
@@ -470,7 +470,7 @@ pub unsafe fn dtlv_rti_btreemap_clone_from_slice_local(rt: LocalRtHandle, slice_
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_btreemap_build_from_sorted_slices_local(rt: LocalRtHandle, map_out: rtdt::AnyOut<'_>, key_tydesc: &rtdt::TyDesc, value_tydesc: &rtdt::TyDesc, keys_ptr: *mut u8, values_ptr: *mut u8, num_entries: rtdt::IndexRepr) {
+pub unsafe fn dtlv_rti_btreemap_build_from_sorted_slices_local(rt: LocalRtHandle, map_out: rtdt::AnyOut<'_>, key_tydesc: &rtdt::TyDesc, value_tydesc: &rtdt::TyDesc, keys_ptr: *mut u8, values_ptr: *mut u8, num_entries: rtdt::IndexRepr) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_btreemap_build_from_sorted_slices_local)(rt, map_out, key_tydesc, value_tydesc, keys_ptr, values_ptr, num_entries) }
 }
 
@@ -514,7 +514,7 @@ pub unsafe fn dtlv_rti_btreemap_insert_local(rt: LocalRtHandle, btreemap_value_m
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_btreemap_remove_local(rt: LocalRtHandle, btreemap_value_mut: rtdt::AnyMut<'_>, btreemap_tydesc: &rtdt::TyDesc, key_ref: rtdt::AnyRef<'_>, key_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_btreemap_remove_local(rt: LocalRtHandle, btreemap_value_mut: rtdt::AnyMut<'_>, btreemap_tydesc: &rtdt::TyDesc, key_ref: rtdt::AnyRef<'_>, key_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_btreemap_remove_local)(rt, btreemap_value_mut, btreemap_tydesc, key_ref, key_tydesc) }
 }
 
@@ -569,7 +569,7 @@ pub unsafe fn dtlv_rti_btreeset_into_list_local(rt: LocalRtHandle, set_value_ref
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_btreemap_get_local(rt: LocalRtHandle, btreemap_value_ref: rtdt::AnyRef<'_>, btreemap_tydesc: &rtdt::TyDesc, key_ref: rtdt::AnyRef<'_>, key_tydesc: &rtdt::TyDesc, option_value_out: rtdt::AnyOut<'_>, option_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_btreemap_get_local(rt: LocalRtHandle, btreemap_value_ref: rtdt::AnyRef<'_>, btreemap_tydesc: &rtdt::TyDesc, key_ref: rtdt::AnyRef<'_>, key_tydesc: &rtdt::TyDesc, option_value_out: rtdt::AnyOut<'_>, option_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_btreemap_get_local)(rt, btreemap_value_ref, btreemap_tydesc, key_ref, key_tydesc, option_value_out, option_tydesc) }
 }
 
@@ -679,7 +679,7 @@ pub unsafe fn dtlv_rti_btreeset_insert_local(rt: LocalRtHandle, btreeset_value_m
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_btreeset_remove_local(rt: LocalRtHandle, btreeset_value_mut: rtdt::AnyMut<'_>, btreeset_tydesc: &rtdt::TyDesc, element_ref: rtdt::AnyRef<'_>, element_tydesc: &rtdt::TyDesc, bool_out: rtdt::AnyOut<'_>) {
+pub unsafe fn dtlv_rti_btreeset_remove_local(rt: LocalRtHandle, btreeset_value_mut: rtdt::AnyMut<'_>, btreeset_tydesc: &rtdt::TyDesc, element_ref: rtdt::AnyRef<'_>, element_tydesc: &rtdt::TyDesc, bool_out: rtdt::AnyOut<'_>) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_btreeset_remove_local)(rt, btreeset_value_mut, btreeset_tydesc, element_ref, element_tydesc, bool_out) }
 }
 
@@ -712,7 +712,7 @@ pub unsafe fn dtlv_rti_btreeset_clear_local(rt: LocalRtHandle, btreeset_value_mu
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_btreeset_clone_from_slice_local(rt: LocalRtHandle, slice_ref: *const u8, slice_len: rtdt::IndexRepr, slice_element_tydesc: &rtdt::TyDesc, btreeset_value_out: rtdt::AnyOut<'_>, btreeset_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_btreeset_clone_from_slice_local(rt: LocalRtHandle, slice_ref: *const u8, slice_len: rtdt::IndexRepr, slice_element_tydesc: &rtdt::TyDesc, btreeset_value_out: rtdt::AnyOut<'_>, btreeset_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_btreeset_clone_from_slice_local)(rt, slice_ref, slice_len, slice_element_tydesc, btreeset_value_out, btreeset_tydesc) }
 }
 
@@ -723,7 +723,7 @@ pub unsafe fn dtlv_rti_btreeset_clone_from_slice_local(rt: LocalRtHandle, slice_
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_btreeset_build_from_sorted_slice_local(rt: LocalRtHandle, set_out: rtdt::AnyOut<'_>, element_tydesc: &rtdt::TyDesc, elements_ptr: *mut u8, num_elements: rtdt::IndexRepr) {
+pub unsafe fn dtlv_rti_btreeset_build_from_sorted_slice_local(rt: LocalRtHandle, set_out: rtdt::AnyOut<'_>, element_tydesc: &rtdt::TyDesc, elements_ptr: *mut u8, num_elements: rtdt::IndexRepr) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_btreeset_build_from_sorted_slice_local)(rt, set_out, element_tydesc, elements_ptr, num_elements) }
 }
 
@@ -745,7 +745,7 @@ pub unsafe fn dtlv_rti_list_create_local(rt: LocalRtHandle, value_out: rtdt::Any
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_list_create_from_slice_local(rt: LocalRtHandle, slice_ref: *const u8, slice_len: rtdt::IndexRepr, element_tydesc: &rtdt::TyDesc, list_value_out: rtdt::AnyOut<'_>, list_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_list_create_from_slice_local(rt: LocalRtHandle, slice_ref: *const u8, slice_len: rtdt::IndexRepr, element_tydesc: &rtdt::TyDesc, list_value_out: rtdt::AnyOut<'_>, list_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_list_create_from_slice_local)(rt, slice_ref, slice_len, element_tydesc, list_value_out, list_tydesc) }
 }
 
@@ -756,7 +756,7 @@ pub unsafe fn dtlv_rti_list_create_from_slice_local(rt: LocalRtHandle, slice_ref
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_list_build_from_slice_local(rt: LocalRtHandle, list_out: rtdt::AnyOut<'_>, element_tydesc: &rtdt::TyDesc, elements_ptr: *mut u8, num_elements: rtdt::IndexRepr) {
+pub unsafe fn dtlv_rti_list_build_from_slice_local(rt: LocalRtHandle, list_out: rtdt::AnyOut<'_>, element_tydesc: &rtdt::TyDesc, elements_ptr: *mut u8, num_elements: rtdt::IndexRepr) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_list_build_from_slice_local)(rt, list_out, element_tydesc, elements_ptr, num_elements) }
 }
 
@@ -800,7 +800,7 @@ pub unsafe fn dtlv_rti_list_len_local(rt: LocalRtHandle, list_value_ref: rtdt::A
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_list_get_local(rt: LocalRtHandle, list_value_ref: rtdt::AnyRef<'_>, list_tydesc: &rtdt::TyDesc, index: rtdt::IndexRepr, option_value_out: rtdt::AnyOut<'_>, option_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_list_get_local(rt: LocalRtHandle, list_value_ref: rtdt::AnyRef<'_>, list_tydesc: &rtdt::TyDesc, index: rtdt::IndexRepr, option_value_out: rtdt::AnyOut<'_>, option_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_list_get_local)(rt, list_value_ref, list_tydesc, index, option_value_out, option_tydesc) }
 }
 
@@ -899,7 +899,7 @@ pub unsafe fn dtlv_rti_list_fill_local(rt: LocalRtHandle, list_value_mut: rtdt::
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_list_shrink_to_fit_local(rt: LocalRtHandle, list_value_mut: rtdt::AnyMut<'_>, list_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_list_shrink_to_fit_local(rt: LocalRtHandle, list_value_mut: rtdt::AnyMut<'_>, list_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_list_shrink_to_fit_local)(rt, list_value_mut, list_tydesc) }
 }
 
@@ -921,7 +921,7 @@ pub unsafe fn dtlv_rti_list_extend_from_slice_local(rt: LocalRtHandle, list_valu
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_tensor_create_from_slice_local(rt: LocalRtHandle, slice_ref: *const u8, slice_len: rtdt::IndexRepr, element_tydesc: &rtdt::TyDesc, shape_in: rtdt::AnyOwned<'_>, shape_tydesc: &rtdt::TyDesc, layout: u8, tensor_value_out: rtdt::AnyOut<'_>, tensor_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_tensor_create_from_slice_local(rt: LocalRtHandle, slice_ref: *const u8, slice_len: rtdt::IndexRepr, element_tydesc: &rtdt::TyDesc, shape_in: rtdt::AnyOwned<'_>, shape_tydesc: &rtdt::TyDesc, layout: u8, tensor_value_out: rtdt::AnyOut<'_>, tensor_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_tensor_create_from_slice_local)(rt, slice_ref, slice_len, element_tydesc, shape_in, shape_tydesc, layout, tensor_value_out, tensor_tydesc) }
 }
 
@@ -943,7 +943,7 @@ pub unsafe fn dtlv_rti_tensor_destroy_local(rt: LocalRtHandle, tensor_value_in: 
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_tensor_get_local(rt: LocalRtHandle, tensor_value_ref: rtdt::AnyRef<'_>, tensor_tydesc: &rtdt::TyDesc, indices_ptr: *const rtdt::IndexRepr, option_value_out: rtdt::AnyOut<'_>, option_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_tensor_get_local(rt: LocalRtHandle, tensor_value_ref: rtdt::AnyRef<'_>, tensor_tydesc: &rtdt::TyDesc, indices_ptr: *const rtdt::IndexRepr, option_value_out: rtdt::AnyOut<'_>, option_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_tensor_get_local)(rt, tensor_value_ref, tensor_tydesc, indices_ptr, option_value_out, option_tydesc) }
 }
 
@@ -965,7 +965,7 @@ pub unsafe fn dtlv_rti_tensor_set_local(rt: LocalRtHandle, tensor_value_mut: rtd
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_tensor_transpose_local(rt: LocalRtHandle, tensor_ref: rtdt::AnyRef<'_>, tensor_tydesc_ref: &rtdt::TyDesc, perm_ptr: *const u32, tensor_value_out: rtdt::AnyOut<'_>, tensor_tydesc_out: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_tensor_transpose_local(rt: LocalRtHandle, tensor_ref: rtdt::AnyRef<'_>, tensor_tydesc_ref: &rtdt::TyDesc, perm_ptr: *const u32, tensor_value_out: rtdt::AnyOut<'_>, tensor_tydesc_out: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_tensor_transpose_local)(rt, tensor_ref, tensor_tydesc_ref, perm_ptr, tensor_value_out, tensor_tydesc_out) }
 }
 
@@ -976,7 +976,7 @@ pub unsafe fn dtlv_rti_tensor_transpose_local(rt: LocalRtHandle, tensor_ref: rtd
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_tensor_slice_local(rt: LocalRtHandle, tensor_value_in: rtdt::AnyOwned<'_>, tensor_tydesc: &rtdt::TyDesc, ranges_ptr: *const rtdt::SliceRange, result_value_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_tensor_slice_local(rt: LocalRtHandle, tensor_value_in: rtdt::AnyOwned<'_>, tensor_tydesc: &rtdt::TyDesc, ranges_ptr: *const rtdt::SliceRange, result_value_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_tensor_slice_local)(rt, tensor_value_in, tensor_tydesc, ranges_ptr, result_value_out, result_tydesc) }
 }
 
@@ -987,7 +987,7 @@ pub unsafe fn dtlv_rti_tensor_slice_local(rt: LocalRtHandle, tensor_value_in: rt
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_tensor_reshape_local(rt: LocalRtHandle, tensor_value_in: rtdt::AnyOwned<'_>, tensor_tydesc: &rtdt::TyDesc, new_shape_in: rtdt::AnyOwned<'_>, new_shape_tydesc: &rtdt::TyDesc, result_value_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_tensor_reshape_local(rt: LocalRtHandle, tensor_value_in: rtdt::AnyOwned<'_>, tensor_tydesc: &rtdt::TyDesc, new_shape_in: rtdt::AnyOwned<'_>, new_shape_tydesc: &rtdt::TyDesc, result_value_out: rtdt::AnyOut<'_>, result_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_tensor_reshape_local)(rt, tensor_value_in, tensor_tydesc, new_shape_in, new_shape_tydesc, result_value_out, result_tydesc) }
 }
 
@@ -998,7 +998,7 @@ pub unsafe fn dtlv_rti_tensor_reshape_local(rt: LocalRtHandle, tensor_value_in: 
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_tensor_init_local(rt: LocalRtHandle, element_data_in: *mut u8, element_count: rtdt::IndexRepr, element_tydesc: &rtdt::TyDesc, shape_ptr: *const u32, rank: u32, tensor_value_out: rtdt::AnyOut<'_>, tensor_tydesc: &rtdt::TyDesc) {
+pub unsafe fn dtlv_rti_tensor_init_local(rt: LocalRtHandle, element_data_in: *mut u8, element_count: rtdt::IndexRepr, element_tydesc: &rtdt::TyDesc, shape_ptr: *const u32, rank: u32, tensor_value_out: rtdt::AnyOut<'_>, tensor_tydesc: &rtdt::TyDesc) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_tensor_init_local)(rt, element_data_in, element_count, element_tydesc, shape_ptr, rank, tensor_value_out, tensor_tydesc) }
 }
 
@@ -1009,7 +1009,7 @@ pub unsafe fn dtlv_rti_tensor_init_local(rt: LocalRtHandle, element_data_in: *mu
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_tensor_hyperplane_clone_local(rt: LocalRtHandle, tensor_value_ref: rtdt::AnyRef<'_>, tensor_tydesc: &rtdt::TyDesc, axis0_index: rtdt::IndexRepr, sub_tensor_out: rtdt::AnyOut<'_>) {
+pub unsafe fn dtlv_rti_tensor_hyperplane_clone_local(rt: LocalRtHandle, tensor_value_ref: rtdt::AnyRef<'_>, tensor_tydesc: &rtdt::TyDesc, axis0_index: rtdt::IndexRepr, sub_tensor_out: rtdt::AnyOut<'_>) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_tensor_hyperplane_clone_local)(rt, tensor_value_ref, tensor_tydesc, axis0_index, sub_tensor_out) }
 }
 
@@ -1053,7 +1053,7 @@ pub unsafe fn dtlv_rti_table_push_row_local(rt: LocalRtHandle, table_mut: rtdt::
 /// `rt` must be a handle the runtime gave out, and the remaining
 /// arguments must be what that function requires.
 #[inline]
-pub unsafe fn dtlv_rti_table_build_from_rows_local(rt: LocalRtHandle, table_out: rtdt::AnyOut<'_>, table_tydesc: &rtdt::TyDesc, rows_ptr: *mut u8, row_tydesc: &rtdt::TyDesc, num_rows: rtdt::IndexRepr) {
+pub unsafe fn dtlv_rti_table_build_from_rows_local(rt: LocalRtHandle, table_out: rtdt::AnyOut<'_>, table_tydesc: &rtdt::TyDesc, rows_ptr: *mut u8, row_tydesc: &rtdt::TyDesc, num_rows: rtdt::IndexRepr) -> RtStatus {
     unsafe { (crate::table(rt).dtlv_rti_table_build_from_rows_local)(rt, table_out, table_tydesc, rows_ptr, row_tydesc, num_rows) }
 }
 

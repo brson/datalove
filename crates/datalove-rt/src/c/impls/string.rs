@@ -5,9 +5,9 @@
 //! `string_push_bytes_local`, are checked, and anything not UTF-8 is an error
 //! rather than a string.
 
+use crate::c::impls::rt_local::RtResult;
 use datalove_rtdt as rtdt;
 use crate::c::impls::rt_local::RtLocal;
-use crate::c::RtStatus;
 
 /// The bytes at `ptr`, if they are UTF-8.
 ///
@@ -58,17 +58,17 @@ pub unsafe fn string_push_bytes_local(
     string_tydesc: &rtdt::TyDesc,
     bytes_ref: *const u8,
     bytes_len: rtdt::IndexRepr,
-) -> RtStatus {
+) -> RtResult {
     unsafe {
         assert_eq!(string_tydesc.type_tag, rtdt::TyTag::String);
         let bytes = utf8(bytes_ref, bytes_len).expect("a string is made of UTF-8");
         if bytes.is_empty() {
-            return RtStatus::Ok;
+            return Ok(());
         }
         let string = &mut *(string_value_mut as *mut rtdt::String);
         let old_size = string.size().0;
         let Some(new_size) = old_size.checked_add(bytes_len) else {
-            return rt.fail("a string can hold no more bytes than an index can count");
+            return Err(rt.fail("a string can hold no more bytes than an index can count"));
         };
 
         // Reallocate if needed, to double the capacity or enough for the new
@@ -78,7 +78,7 @@ pub unsafe fn string_push_bytes_local(
             while new_capacity < new_size {
                 new_capacity = new_capacity.saturating_mul(2);
             }
-            let new_data = rt.alloc.alloc(1, 1, new_capacity);
+            let new_data = rt.try_alloc(1, 1, new_capacity)?;
             if old_size > 0 {
                 std::ptr::copy_nonoverlapping(string.data(), new_data, old_size as usize);
             }
@@ -97,7 +97,7 @@ pub unsafe fn string_push_bytes_local(
         );
         // SAFETY: UTF-8 followed by UTF-8, within the capacity.
         string.set_size(rtdt::Index(new_size));
-        RtStatus::Ok
+        Ok(())
     }
 }
 
@@ -110,20 +110,21 @@ pub unsafe fn string_from_bytes(
     bytes_len: rtdt::IndexRepr,
     result_out: *mut u8,
     result_tydesc: &rtdt::TyDesc,
-) {
+) -> RtResult {
     unsafe {
         assert_eq!(result_tydesc.type_tag, rtdt::TyTag::String);
         let text = utf8(bytes_ptr, bytes_len).expect("a string is made of UTF-8");
         let string = if text.is_empty() {
             rtdt::String::new()
         } else {
-            let data = rt.alloc.alloc(1, 1, bytes_len);
+            let data = rt.try_alloc(1, 1, bytes_len)?;
             std::ptr::copy_nonoverlapping(text.as_ptr(), data, text.len());
             // SAFETY: a copy of `text`, filling its buffer.
             rtdt::String::from_raw_parts(data, rtdt::Index(bytes_len), rtdt::Index(bytes_len))
         };
         std::ptr::write(result_out as *mut rtdt::String, string);
     }
+    Ok(())
 }
 
 /// Clears a string by setting its size to zero.
@@ -205,7 +206,7 @@ mod tests {
                 (data.len() as u32).into(),
             );
 
-            assert_eq!(status, RtStatus::Ok);
+            assert_eq!(status, Ok(()));
             assert!(!string.data().is_null());
             assert_eq!(string.size(), rtdt::Index(5));
             assert!(string.capacity() >= rtdt::Index(5));
@@ -244,7 +245,7 @@ mod tests {
                 &tydesc,
                 b"hello".as_ptr(),
                 5,
-            ), crate::c::RtStatus::Ok);
+            ), Ok(()));
 
             assert_eq!(string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
@@ -252,7 +253,7 @@ mod tests {
                 &tydesc,
                 b" ".as_ptr(),
                 1,
-            ), crate::c::RtStatus::Ok);
+            ), Ok(()));
 
             assert_eq!(string_push_bytes_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
@@ -260,7 +261,7 @@ mod tests {
                 &tydesc,
                 b"world".as_ptr(),
                 5,
-            ), crate::c::RtStatus::Ok);
+            ), Ok(()));
 
             assert_eq!(string.size(), rtdt::Index(11));
             let content = std::slice::from_raw_parts(string.data(), string.size().as_usize());
@@ -297,7 +298,7 @@ mod tests {
                 &tydesc,
                 b"test".as_ptr(),
                 4,
-            ), crate::c::RtStatus::Ok);
+            ), Ok(()));
 
             assert_eq!(string.size(), rtdt::Index(4));
             let old_capacity = string.capacity();
@@ -341,7 +342,7 @@ mod tests {
                 &tydesc,
                 b"data".as_ptr(),
                 4,
-            ), crate::c::RtStatus::Ok);
+            ), Ok(()));
 
             string_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
@@ -380,7 +381,7 @@ mod tests {
                 0,
             );
 
-            assert_eq!(status, RtStatus::Ok);
+            assert_eq!(status, Ok(()));
             assert_eq!(string.size(), rtdt::Index::ZERO);
 
             string_destroy_local(
@@ -428,7 +429,7 @@ mod tests {
                 0,
                 string.as_mut_ptr() as *mut u8,
                 &tydesc,
-            );
+            ).expect("the runtime has the memory");
 
 
             let string = string.assume_init();
@@ -456,7 +457,7 @@ mod tests {
                 data.len() as rtdt::IndexRepr,
                 string.as_mut_ptr() as *mut u8,
                 &tydesc,
-            );
+            ).expect("the runtime has the memory");
 
 
             let mut string = string.assume_init();
@@ -493,7 +494,7 @@ mod tests {
                 data.len() as rtdt::IndexRepr,
                 string.as_mut_ptr() as *mut u8,
                 &tydesc,
-            );
+            ).expect("the runtime has the memory");
 
 
             let mut string = string.assume_init();

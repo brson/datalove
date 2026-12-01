@@ -275,6 +275,7 @@ impl RuntimeImports {
             sig.params.push(AbiParam::new(cl_types::I32)); // len
             sig.params.push(AbiParam::new(PTR_TYPE));      // result_out
             sig.params.push(AbiParam::new(PTR_TYPE));      // tydesc
+            sig.returns.push(AbiParam::new(cl_types::I8));
             module
                 .declare_function("dtlv_rti_string_from_bytes", Linkage::Import, &sig)
                 .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_string_from_bytes: {}", e)))?
@@ -313,6 +314,7 @@ impl RuntimeImports {
             sig.params.push(AbiParam::new(PTR_TYPE));    // element_tydesc
             sig.params.push(AbiParam::new(PTR_TYPE));    // elements_ptr
             sig.params.push(AbiParam::new(INDEX_TYPE));  // num_elements (IndexRepr)
+            sig.returns.push(AbiParam::new(cl_types::I8));
             module
                 .declare_function("dtlv_rti_list_build_from_slice_local", Linkage::Import, &sig)
                 .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_list_build_from_slice_local: {}", e)))?
@@ -426,6 +428,7 @@ impl RuntimeImports {
             sig.params.push(AbiParam::new(cl_types::I32)); // rank
             sig.params.push(AbiParam::new(PTR_TYPE));      // tensor_out
             sig.params.push(AbiParam::new(PTR_TYPE));      // tensor_tydesc
+            sig.returns.push(AbiParam::new(cl_types::I8));
             module
                 .declare_function("dtlv_rti_tensor_init_local", Linkage::Import, &sig)
                 .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_tensor_init_local: {}", e)))?
@@ -439,6 +442,7 @@ impl RuntimeImports {
             sig.params.push(AbiParam::new(PTR_TYPE));   // tensor_tydesc
             sig.params.push(AbiParam::new(INDEX_TYPE)); // axis0_index
             sig.params.push(AbiParam::new(PTR_TYPE));   // sub_tensor_out
+            sig.returns.push(AbiParam::new(cl_types::I8));
             module
                 .declare_function("dtlv_rti_tensor_hyperplane_clone_local", Linkage::Import, &sig)
                 .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_tensor_hyperplane_clone_local: {}", e)))?
@@ -478,6 +482,7 @@ impl RuntimeImports {
             sig.params.push(AbiParam::new(PTR_TYPE));    // rows_ptr
             sig.params.push(AbiParam::new(PTR_TYPE));    // row_tydesc
             sig.params.push(AbiParam::new(INDEX_TYPE));  // num_rows (IndexRepr)
+            sig.returns.push(AbiParam::new(cl_types::I8));
             module
                 .declare_function("dtlv_rti_table_build_from_rows_local", Linkage::Import, &sig)
                 .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_table_build_from_rows_local: {}", e)))?
@@ -509,12 +514,10 @@ impl RuntimeImports {
             .declare_function("dtlv_rti_int_mul", Linkage::Import, &int_binop_sig())
             .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_int_mul: {}", e)))?;
 
-        // As the others, with somewhere to say whether the divisor was zero
-        // instead of a status: a quotient is never larger than the dividend.
+        // As the others, with somewhere to say whether the divisor was zero.
         let int_div_sig = {
             let mut sig = int_binop_sig();
             sig.params.push(AbiParam::new(PTR_TYPE)); // overflow_out
-            sig.returns.clear();
             sig
         };
         let int_div = module
@@ -522,37 +525,34 @@ impl RuntimeImports {
             .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_int_div_checked: {}", e)))?;
 
         // Int (bigint) unary operation: (rt, a_in, a_tydesc, result_out,
-        // result_tydesc), returning a status if `fallible`.
-        let int_unary_sig = |fallible: bool| {
+        // result_tydesc) -> u8.
+        let int_unary_sig = || {
             let mut sig = cl_ir::Signature::new(call_conv);
             sig.params.push(AbiParam::new(PTR_TYPE)); // rt handle
             sig.params.push(AbiParam::new(PTR_TYPE)); // a_in
             sig.params.push(AbiParam::new(PTR_TYPE)); // a_tydesc
             sig.params.push(AbiParam::new(PTR_TYPE)); // result_out
             sig.params.push(AbiParam::new(PTR_TYPE)); // result_tydesc
-            if fallible {
-                sig.returns.push(AbiParam::new(cl_types::I8));
-            }
+            sig.returns.push(AbiParam::new(cl_types::I8));
             sig
         };
 
         let int_neg = module
-            .declare_function("dtlv_rti_int_neg", Linkage::Import, &int_unary_sig(false))
+            .declare_function("dtlv_rti_int_neg", Linkage::Import, &int_unary_sig())
             .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_int_neg: {}", e)))?;
 
         // An update in place takes the same five words as a unary operation:
-        // (rt, a_mut, a_tydesc, b_in, b_tydesc) -> u8, as a result may grow too
-        // large to hold.
+        // (rt, a_mut, a_tydesc, b_in, b_tydesc) -> u8.
         let declare_assign = |module: &mut M, name: &str| {
             module
-                .declare_function(name, Linkage::Import, &int_unary_sig(true))
+                .declare_function(name, Linkage::Import, &int_unary_sig())
                 .map_err(|e| CraneliftError::Module(format!("declare {}: {}", name, e)))
         };
         let int_add_assign = declare_assign(module, "dtlv_rti_int_add_assign")?;
         let int_sub_assign = declare_assign(module, "dtlv_rti_int_sub_assign")?;
         let int_mul_assign = declare_assign(module, "dtlv_rti_int_mul_assign")?;
         let int_div_assign = {
-            let mut sig = int_unary_sig(false);
+            let mut sig = int_unary_sig();
             sig.params.push(AbiParam::new(PTR_TYPE)); // overflow_out
             module
                 .declare_function("dtlv_rti_int_div_assign_checked", Linkage::Import, &sig)
@@ -560,7 +560,7 @@ impl RuntimeImports {
         };
 
         let int_from_fixed = module
-            .declare_function("dtlv_rti_int_from_fixed", Linkage::Import, &int_unary_sig(false))
+            .declare_function("dtlv_rti_int_from_fixed", Linkage::Import, &int_unary_sig())
             .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_int_from_fixed: {}", e)))?;
 
         // dtlv_rti_int_from_limbs(rt, limbs_ptr, limb_count, negative, result_out, result_tydesc) -> u8
@@ -626,6 +626,7 @@ impl RuntimeImports {
             sig.params.push(AbiParam::new(PTR_TYPE)); // src_tydesc
             sig.params.push(AbiParam::new(PTR_TYPE)); // dst_out
             sig.params.push(AbiParam::new(PTR_TYPE)); // dst_tydesc
+            sig.returns.push(AbiParam::new(cl_types::I8));
             module
                 .declare_function("dtlv_rti_clone_local", Linkage::Import, &sig)
                 .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_clone_local: {}", e)))?
@@ -639,6 +640,7 @@ impl RuntimeImports {
             sig.params.push(AbiParam::new(PTR_TYPE)); // inner_in
             sig.params.push(AbiParam::new(PTR_TYPE)); // inner_tydesc
             sig.params.push(AbiParam::new(PTR_TYPE)); // dest_out
+            sig.returns.push(AbiParam::new(cl_types::I8));
             sig
         };
 

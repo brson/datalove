@@ -4,6 +4,7 @@
 //! including the allocator and any other runtime-specific state.
 
 use datalove_rti::{LocalRtHandle, RtHeader};
+use datalove_rtdt as rtdt;
 
 use crate::c::impls::alloc::AllocLocal;
 use crate::c::impls::instantiate::TyDescCache;
@@ -12,6 +13,25 @@ use crate::c::impls::shadow::ShadowStack;
 // Crosses the ABI as an argument to `dtlv_rti_set_debug_mode`, so it is
 // declared with the rest of the interface.
 pub use datalove_rti::DebugOutputMode;
+
+/// A runtime call that failed, having said why on the runtime
+/// (`RtLocal::fail`): what a call that can fail returns inside the runtime,
+/// and `RtStatus::Error` at its edge (`status`).
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "a failed call has to stop the program"]
+pub struct Failed;
+
+/// What a runtime call that can fail returns inside the runtime.
+pub type RtResult<T = ()> = Result<T, Failed>;
+
+/// A runtime call's result as the status an export returns.
+#[inline(always)]
+pub fn status(result: RtResult) -> crate::c::RtStatus {
+    match result {
+        Ok(()) => crate::c::RtStatus::Ok,
+        Err(Failed) => crate::c::RtStatus::Error,
+    }
+}
 
 /// Local runtime state.
 ///
@@ -81,10 +101,27 @@ impl RtLocal {
     }
 
     /// Fail the call under way for `message`: keep it for whoever reports the
-    /// failure, and give the status to return; see `dtlv_rti_fail`.
-    pub fn fail(&mut self, message: impl Into<String>) -> crate::c::RtStatus {
+    /// failure, and give the error to return; see `dtlv_rti_fail`.
+    pub fn fail(&mut self, message: impl Into<String>) -> Failed {
         self.failure = Some(message.into());
-        crate::c::RtStatus::Error
+        Failed
+    }
+
+    /// Allocate as `AllocLocal::alloc` does, failing the call under way if
+    /// the memory cannot be had.
+    #[inline(always)]
+    pub unsafe fn try_alloc(&mut self, size: u32, align: u32, count: rtdt::IndexRepr) -> RtResult<*mut u8> {
+        let ptr = unsafe { self.alloc.alloc(size, align, count) };
+        match ptr.is_null() {
+            true => Err(self.out_of_memory()),
+            false => Ok(ptr),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn out_of_memory(&mut self) -> Failed {
+        self.fail("out of memory")
     }
 
     /// Shutdown the runtime.

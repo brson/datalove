@@ -2,9 +2,9 @@
 //!
 //! Produces valid datalit syntax that can be parsed back.
 
+use crate::c::impls::rt_local::RtResult;
 use rmx::prelude::*;
 use datalove_rtdt as rtdt;
-use crate::c::RtStatus;
 use crate::c::impls::rt_local::RtLocal;
 
 /// Pretty-prints a runtime value into a string.
@@ -16,7 +16,7 @@ pub unsafe fn pretty_print_local(
     tydesc_ref: &rtdt::TyDesc,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> RtStatus {
+) -> RtResult {
     assert!(!value_ref.is_null(), "value_ref is null");
     assert!(!string_mut.is_null(), "string_mut is null");
 
@@ -26,10 +26,7 @@ pub unsafe fn pretty_print_local(
 
         assert_eq!(string_ty.as_ref().type_tag, rtdt::TyTag::String);
 
-        match pretty_value(rt, value_ref, ty, string_mut, string_tydesc) {
-            Ok(()) => RtStatus::Ok,
-            Err(()) => RtStatus::Error,
-        }
+        pretty_value(rt, value_ref, ty, string_mut, string_tydesc)
     }
 }
 
@@ -39,7 +36,7 @@ unsafe fn pretty_value(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         match tydesc.as_ref().type_tag {
             rtdt::TyTag::Bool => pretty_bool(rt, value_ref, string_mut, string_tydesc),
@@ -86,7 +83,7 @@ unsafe fn pretty_bool(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let b = &*(value_ref as *const rtdt::Bool);
         if b.0 != 0 {
@@ -102,7 +99,7 @@ unsafe fn pretty_u8(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let n = &*(value_ref as *const rtdt::U8);
         let s = n.0.S();
@@ -115,7 +112,7 @@ unsafe fn pretty_i8(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let n = &*(value_ref as *const rtdt::I8);
         let s = n.0.S();
@@ -128,7 +125,7 @@ unsafe fn pretty_u16(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let n = &*(value_ref as *const rtdt::U16);
         let s = n.0.S();
@@ -141,7 +138,7 @@ unsafe fn pretty_i16(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let n = &*(value_ref as *const rtdt::I16);
         let s = n.0.S();
@@ -154,7 +151,7 @@ unsafe fn pretty_u32(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let n = &*(value_ref as *const rtdt::U32);
         let s = n.0.S();
@@ -167,7 +164,7 @@ unsafe fn pretty_i32(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let n = &*(value_ref as *const rtdt::I32);
         let s = n.0.S();
@@ -180,7 +177,7 @@ unsafe fn pretty_u64(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let n = &*(value_ref as *const rtdt::U64);
         let s = n.0.S();
@@ -193,7 +190,7 @@ unsafe fn pretty_i64(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let n = &*(value_ref as *const rtdt::I64);
         let s = n.0.S();
@@ -206,7 +203,7 @@ unsafe fn pretty_usize(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let n = &*(value_ref as *const rtdt::Index);
         let s = n.0.S();
@@ -219,7 +216,7 @@ unsafe fn pretty_isize(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let n = &*(value_ref as *const rtdt::Offset);
         let s = n.0.S();
@@ -257,7 +254,7 @@ unsafe fn pretty_f32(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let f = &*(value_ref as *const rtdt::F32);
         let s = if f.0.is_nan() {
@@ -282,7 +279,7 @@ unsafe fn pretty_f64(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let f = &*(value_ref as *const rtdt::F64);
         let s = if f.0.is_nan() {
@@ -307,7 +304,7 @@ unsafe fn pretty_int(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let int_ptr = value_ref as *const rtdt::Int;
         let s = (*int_ptr).to_decimal_string();
@@ -320,7 +317,7 @@ unsafe fn pretty_string(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let text = (*(value_ref as *const rtdt::String)).as_str();
         push_str(rt, string_mut, string_tydesc, b"\"")?;
@@ -352,7 +349,7 @@ unsafe fn pretty_tuple(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         push_str(rt, string_mut, string_tydesc, b"(")?;
 
@@ -375,7 +372,7 @@ unsafe fn pretty_struct(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         push_str(rt, string_mut, string_tydesc, b"{")?;
 
@@ -401,7 +398,7 @@ unsafe fn pretty_enum(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let enum_info = tydesc.enum_info();
 
@@ -439,7 +436,7 @@ unsafe fn pretty_atom(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let (name, _) = tydesc.atom_info();
         push_str(rt, string_mut, string_tydesc, b"atom ")?;
@@ -453,7 +450,7 @@ unsafe fn pretty_term(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let (name, payload_ty) = tydesc.term_info();
         push_str(rt, string_mut, string_tydesc, b"term ")?;
@@ -469,7 +466,7 @@ unsafe fn pretty_list(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let list = &*(value_ref as *const rtdt::List);
         let elem_ty = tydesc.list_element_ty();
@@ -497,7 +494,7 @@ unsafe fn pretty_map(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let map = &*(value_ref as *const rtdt::Map);
         let key_ty = tydesc.map_key_ty();
@@ -552,7 +549,7 @@ unsafe fn pretty_set(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let set = &*(value_ref as *const rtdt::Set);
         let elem_ty = tydesc.set_element_ty();
@@ -600,7 +597,7 @@ unsafe fn pretty_option(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let option = &*(value_ref as *const rtdt::Option);
         match option.tag {
@@ -625,7 +622,7 @@ unsafe fn pretty_result(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let result = &*(value_ref as *const rtdt::Result);
         let ok_ty = tydesc.result_ok_ty();
@@ -660,11 +657,11 @@ unsafe fn pretty_packed(
     data: &rtdt::Data,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         macro_rules! print_as {
             ($accessor:ident, $printer:ident, $ty:ty) => {{
-                let v: $ty = data.$accessor().ok_or(())?;
+                let v: $ty = data.$accessor().expect("the tag says what the words hold");
                 $printer(rt, &v as *const $ty as *const u8, string_mut, string_tydesc)
             }};
         }
@@ -680,7 +677,7 @@ unsafe fn pretty_packed(
             rtdt::TyTag::I64 => print_as!(as_i64, pretty_i64, i64),
             rtdt::TyTag::F32 => print_as!(as_f32, pretty_f32, f32),
             rtdt::TyTag::F64 => print_as!(as_f64, pretty_f64, f64),
-            _ => Err(()),
+            other => panic!("a `data` packed into its words holds a number, not a {other:?}"),
         }
     }
 }
@@ -690,7 +687,7 @@ unsafe fn pretty_data(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let data = &*(value_ref as *const rtdt::Data);
         push_str(rt, string_mut, string_tydesc, b"data ")?;
@@ -710,7 +707,7 @@ unsafe fn pretty_error(
     value_ref: *const u8,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let error = &*(value_ref as *const rtdt::Error);
         push_str(rt, string_mut, string_tydesc, b"error ")?;
@@ -734,7 +731,7 @@ unsafe fn pretty_tensor(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let tensor = &*(value_ref as *const rtdt::Tensor);
         let elem_ty = tydesc.tensor_element_ty();
@@ -815,7 +812,7 @@ unsafe fn pretty_tensor_group(
     count: usize,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let rank = shape.len();
 
@@ -860,7 +857,7 @@ unsafe fn pretty_table(
     tydesc: rtdt::TyDescRef,
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
-) -> Result<(), ()> {
+) -> RtResult {
     unsafe {
         let table = &*(value_ref as *const rtdt::Table);
         let column_tydescs = crate::c::impls::table::collect_column_tydescs(tydesc);
@@ -908,25 +905,19 @@ unsafe fn push_str(
     string_mut: *mut u8,
     string_tydesc: &rtdt::TyDesc,
     bytes: &[u8],
-) -> Result<(), ()> {
+) -> RtResult {
     if bytes.is_empty() {
         return Ok(());
     }
 
     unsafe {
-        let status = crate::c::impls::string::string_push_bytes_local(
+        crate::c::impls::string::string_push_bytes_local(
             rt,
             string_mut,
             string_tydesc,
             bytes.as_ptr(),
             bytes.len() as rtdt::IndexRepr,
-        );
-
-        if status == RtStatus::Ok {
-            Ok(())
-        } else {
-            Err(())
-        }
+        )
     }
 }
 
@@ -995,7 +986,7 @@ mod tests {
                 &output_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
+            assert_eq!(status, Ok(()));
             assert_eq!(get_string_contents(&output_string), "true");
 
             crate::c::impls::string::string_destroy_local(
@@ -1034,7 +1025,7 @@ mod tests {
                 &output_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
+            assert_eq!(status, Ok(()));
             assert_eq!(get_string_contents(&output_string), "42");
 
             crate::c::impls::string::string_destroy_local(
@@ -1073,7 +1064,7 @@ mod tests {
                 &output_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
+            assert_eq!(status, Ok(()));
             assert_eq!(get_string_contents(&output_string), "3.14");
 
             crate::c::impls::string::string_destroy_local(
@@ -1110,7 +1101,7 @@ mod tests {
                 &string_tydesc,
                 b"hello".as_ptr(),
                 5,
-            ), crate::c::RtStatus::Ok);
+            ), Ok(()));
 
             let status = pretty_print_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
@@ -1120,7 +1111,7 @@ mod tests {
                 &output_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
+            assert_eq!(status, Ok(()));
             assert_eq!(get_string_contents(&output_string), "\"hello\"");
 
             crate::c::impls::string::string_destroy_local(
@@ -1162,7 +1153,7 @@ mod tests {
                 &string_tydesc,
                 b"hello\nworld".as_ptr(),
                 11,
-            ), crate::c::RtStatus::Ok);
+            ), Ok(()));
 
             let status = pretty_print_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
@@ -1172,7 +1163,7 @@ mod tests {
                 &output_tydesc,
             );
 
-            assert_eq!(status, RtStatus::Ok);
+            assert_eq!(status, Ok(()));
             assert_eq!(get_string_contents(&output_string), "\"hello\\nworld\"");
 
             crate::c::impls::string::string_destroy_local(

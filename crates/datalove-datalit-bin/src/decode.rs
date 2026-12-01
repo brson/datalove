@@ -73,6 +73,32 @@ impl Pass<'_, '_> {
         DecodeError { at, kind }
     }
 
+    /// A runtime call's status as a result: a failure is the value not built,
+    /// for the reason the runtime gives.
+    ///
+    /// # Safety
+    ///
+    /// `rt` must be the live runtime the call was made on.
+    unsafe fn built(&self, rt: LocalRtHandle, status: RtStatus) -> Result<(), DecodeError> {
+        match status {
+            RtStatus::Ok => Ok(()),
+            RtStatus::Error => Err(self.r.error(DecodeErrorKind::Failed(unsafe { datalove_rt::c::take_failure(rt) }))),
+        }
+    }
+
+    /// Room for `n` values of a type on the runtime heap, or null for none;
+    /// a failure as `built`.
+    unsafe fn alloc(&self, rt: LocalRtHandle, td: TyDescRef<'_>, n: usize) -> Result<*mut u8, DecodeError> {
+        if n == 0 {
+            return Ok(std::ptr::null_mut());
+        }
+        let p = unsafe { datalove_rt::c::dtlv_rti_mem_alloc_local(rt, td.as_ref(), n as rtdt::IndexRepr) };
+        if p.is_null() {
+            return Err(self.r.error(DecodeErrorKind::Failed(unsafe { datalove_rt::c::take_failure(rt) })));
+        }
+        Ok(p)
+    }
+
     /// Begin a collection: on the first pass, a slot for its length, filled
     /// by [`Pass::end_count`]; on the second, the length.
     fn begin_count(&mut self) -> usize {
@@ -151,14 +177,14 @@ impl Pass<'_, '_> {
                     if let Some(rt) = self.build {
                         let status = datalove_rt::c::dtlv_rti_int_from_limbs(
                             rt, limbs.as_ptr(), limbs.len() as u32, negative, rtdt::AnyOut::new(dest), td.as_ref());
-                        assert_eq!(status, RtStatus::Ok, "an int is made");
+                        self.built(rt, status)?;
                     }
                 }
                 TyTag::String => {
                     let s = read_string(&mut self.r)?;
                     if let Some(rt) = self.build {
-                        datalove_rt::c::dtlv_rti_string_from_bytes(
-                            rt, s.as_ptr(), s.len() as rtdt::IndexRepr, rtdt::AnyOut::new(dest), td.as_ref());
+                        self.built(rt, datalove_rt::c::dtlv_rti_string_from_bytes(
+                            rt, s.as_ptr(), s.len() as rtdt::IndexRepr, rtdt::AnyOut::new(dest), td.as_ref()))?;
                     }
                 }
                 TyTag::Tuple => {
@@ -238,13 +264,14 @@ impl Pass<'_, '_> {
             return unsafe { self.value(inner, std::ptr::null_mut(), depth + 1) };
         };
         unsafe {
-            let temp = datalove_rt::c::dtlv_rti_mem_alloc_local(rt, inner.as_ref(), 1);
+            let temp = self.alloc(rt, inner, 1)?;
             self.value(inner, temp, depth + 1)?;
-            if tag == TyTag::Data {
+            let status = if tag == TyTag::Data {
                 datalove_rt::c::dtlv_rti_data_from_local(rt, rtdt::AnyOwned::new(temp), inner.as_ref(), rtdt::AnyOut::new(dest))
             } else {
                 datalove_rt::c::dtlv_rti_error_from_local(rt, rtdt::AnyOwned::new(temp), inner.as_ref(), rtdt::AnyOut::new(dest))
             };
+            self.built(rt, status)?;
             // Moved out of, so freed without being destroyed.
             datalove_rt::c::dtlv_rti_mem_free_local(rt, inner.as_ref(), 1, temp);
         }
@@ -259,7 +286,7 @@ impl Pass<'_, '_> {
             read_escaped(&mut self.r, &mut bytes)?;
             if let Some(rt) = self.build {
                 unsafe {
-                    let data = alloc(rt, element, bytes.len());
+                    let data = self.alloc(rt, element, bytes.len())?;
                     if !bytes.is_empty() {
                         std::ptr::copy_nonoverlapping(bytes.as_ptr(), data, bytes.len());
                     }
@@ -270,7 +297,7 @@ impl Pass<'_, '_> {
         }
         let slot = self.begin_count();
         let (data, len) = match self.build {
-            Some(rt) => (unsafe { alloc(rt, element, slot) }, slot),
+            Some(rt) => (unsafe { self.alloc(rt, element, slot)? }, slot),
             None => (std::ptr::null_mut(), 0),
         };
         let mut n = 0;
@@ -296,7 +323,14 @@ impl Pass<'_, '_> {
     ) -> Result<(usize, *mut u8, *mut u8), DecodeError> {
         let slot = self.begin_count();
         let (keys, values) = match self.build {
-            Some(rt) => unsafe { (alloc(rt, key, slot), value.map_or(std::ptr::null_mut(), |v| alloc(rt, v, slot))) },
+            Some(rt) => unsafe {
+                let keys = self.alloc(rt, key, slot)?;
+                let values = match value {
+                    Some(v) => self.alloc(rt, v, slot)?,
+                    None => std::ptr::null_mut(),
+                };
+                (keys, values)
+            },
             None => (std::ptr::null_mut(), std::ptr::null_mut()),
         };
         let mut n = 0;
@@ -328,8 +362,8 @@ impl Pass<'_, '_> {
         let (n, elements, _) = unsafe { self.tree_entries(element, None, depth)? };
         if let Some(rt) = self.build {
             unsafe {
-                datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
-                    rt, rtdt::AnyOut::new(dest), element.as_ref(), elements, n as rtdt::IndexRepr);
+                self.built(rt, datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
+                    rt, rtdt::AnyOut::new(dest), element.as_ref(), elements, n as rtdt::IndexRepr))?;
                 free(rt, element, n, elements);
             }
         }
@@ -341,8 +375,8 @@ impl Pass<'_, '_> {
         let (n, keys, values) = unsafe { self.tree_entries(key, Some(value), depth)? };
         if let Some(rt) = self.build {
             unsafe {
-                datalove_rt::c::dtlv_rti_btreemap_build_from_sorted_slices_local(
-                    rt, rtdt::AnyOut::new(dest), key.as_ref(), value.as_ref(), keys, values, n as rtdt::IndexRepr);
+                self.built(rt, datalove_rt::c::dtlv_rti_btreemap_build_from_sorted_slices_local(
+                    rt, rtdt::AnyOut::new(dest), key.as_ref(), value.as_ref(), keys, values, n as rtdt::IndexRepr))?;
                 free(rt, key, n, keys);
                 free(rt, value, n, values);
             }
@@ -359,7 +393,7 @@ impl Pass<'_, '_> {
         };
         let slot = self.begin_count();
         let rows = match self.build {
-            Some(rt) => unsafe { alloc(rt, row_td, slot) },
+            Some(rt) => unsafe { self.alloc(rt, row_td, slot)? },
             None => std::ptr::null_mut(),
         };
         let mut n = 0;
@@ -382,8 +416,8 @@ impl Pass<'_, '_> {
                         data: std::ptr::null(),
                     });
                 } else {
-                    datalove_rt::c::dtlv_rti_table_build_from_rows_local(
-                        rt, rtdt::AnyOut::new(dest), td.as_ref(), rows, row_td.as_ref(), n as rtdt::IndexRepr);
+                    self.built(rt, datalove_rt::c::dtlv_rti_table_build_from_rows_local(
+                        rt, rtdt::AnyOut::new(dest), td.as_ref(), rows, row_td.as_ref(), n as rtdt::IndexRepr))?;
                 }
                 free(rt, row_td, n, rows);
             }
@@ -413,7 +447,7 @@ impl Pass<'_, '_> {
         }
         let count = total as usize;
         let data = match self.build {
-            Some(rt) if count > 0 => unsafe { alloc(rt, element, count) },
+            Some(rt) if count > 0 => unsafe { self.alloc(rt, element, count)? },
             _ => std::ptr::null_mut(),
         };
         if !empty {
@@ -425,8 +459,8 @@ impl Pass<'_, '_> {
         if let Some(rt) = self.build {
             unsafe {
                 let index_td = self.arena.scalar(TyTag::Index);
-                let shape_ptr = alloc(rt, TyDescRef::from_ptr(index_td), rank) as *mut rtdt::IndexRepr;
-                let strides_ptr = alloc(rt, TyDescRef::from_ptr(index_td), rank) as *mut rtdt::IndexRepr;
+                let shape_ptr = self.alloc(rt, TyDescRef::from_ptr(index_td), rank)? as *mut rtdt::IndexRepr;
+                let strides_ptr = self.alloc(rt, TyDescRef::from_ptr(index_td), rank)? as *mut rtdt::IndexRepr;
                 for (i, &extent) in shape.iter().enumerate() {
                     *shape_ptr.add(i) = extent;
                     // Row-major, as a tensor literal is made.
@@ -453,16 +487,6 @@ fn offset(p: *mut u8, by: u32) -> *mut u8 {
 
 fn offset_n(p: *mut u8, n: usize, size: usize) -> *mut u8 {
     p.wrapping_add(n * size)
-}
-
-/// Room for `n` values of a type on the runtime heap, or null for none.
-unsafe fn alloc(rt: LocalRtHandle, td: TyDescRef<'_>, n: usize) -> *mut u8 {
-    if n == 0 {
-        return std::ptr::null_mut();
-    }
-    let p = unsafe { datalove_rt::c::dtlv_rti_mem_alloc_local(rt, td.as_ref(), n as rtdt::IndexRepr) };
-    assert!(!p.is_null(), "the runtime allocates");
-    p
 }
 
 unsafe fn free(rt: LocalRtHandle, td: TyDescRef<'_>, n: usize, p: *mut u8) {

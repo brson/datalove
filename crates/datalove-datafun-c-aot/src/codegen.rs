@@ -1013,11 +1013,11 @@ impl<'a> FunctionCodegenContext<'a> {
                 let tydesc = self.tydesc_name(&ty);
                 if limbs.is_empty() {
                     // Zero.
-                    writeln!(out, "    dtlv_rti_int_from_limbs(rt, NULL, 0, 0, {}, &{});", dest_addr, tydesc).X();
+                    writeln!(out, "    if (dtlv_rti_int_from_limbs(rt, NULL, 0, 0, {}, &{}) != 1) dtlv_rti_fatal(rt);", dest_addr, tydesc).X();
                 } else {
                     // Emit limbs as static array.
                     let limbs_str: Vec<String> = limbs.iter().map(|l| format!("0x{:08x}", l)).collect();
-                    writeln!(out, "    {{ static const uint32_t __limbs[] = {{ {} }}; dtlv_rti_int_from_limbs(rt, __limbs, {}, {}, {}, &{}); }}",
+                    writeln!(out, "    {{ static const uint32_t __limbs[] = {{ {} }}; if (dtlv_rti_int_from_limbs(rt, __limbs, {}, {}, {}, &{}) != 1) dtlv_rti_fatal(rt); }}",
                         limbs_str.join(", "), limbs.len(), if *negative { 1 } else { 0 }, dest_addr, tydesc).X();
                 }
             }
@@ -1026,11 +1026,11 @@ impl<'a> FunctionCodegenContext<'a> {
                 let tydesc = self.tydesc_name(&ty);
                 let bytes = s.as_bytes();
                 if bytes.is_empty() {
-                    writeln!(out, "    dtlv_rti_string_from_bytes(rt, NULL, 0, {}, &{});", dest_addr, tydesc).X();
+                    writeln!(out, "    if (dtlv_rti_string_from_bytes(rt, NULL, 0, {}, &{}) != 1) dtlv_rti_fatal(rt);", dest_addr, tydesc).X();
                 } else {
                     // Emit string bytes.
                     let hex_bytes: Vec<String> = bytes.iter().map(|b| format!("0x{:02x}", b)).collect();
-                    writeln!(out, "    {{ static const uint8_t __str[] = {{ {} }}; dtlv_rti_string_from_bytes(rt, __str, {}, {}, &{}); }}",
+                    writeln!(out, "    {{ static const uint8_t __str[] = {{ {} }}; if (dtlv_rti_string_from_bytes(rt, __str, {}, {}, &{}) != 1) dtlv_rti_fatal(rt); }}",
                         hex_bytes.join(", "), bytes.len(), dest_addr, tydesc).X();
                 }
             }
@@ -1053,7 +1053,7 @@ impl<'a> FunctionCodegenContext<'a> {
                     let scratch = self.next_const_scratch();
                     writeln!(out, "    {{ _Alignas(8) uint8_t {}[{}] = {{0}};", scratch, elem_size).X();
                     self.emit_const_at(out, &scratch, &elem_ty, element)?;
-                    writeln!(out, "    dtlv_rti_list_push_local(rt, {}, &{}, {}, &{}); }}",
+                    writeln!(out, "    if (dtlv_rti_list_push_local(rt, {}, &{}, {}, &{}) != 1) dtlv_rti_fatal(rt); }}",
                         dest_addr, list_tydesc, scratch, elem_tydesc).X();
                 }
             }
@@ -1174,7 +1174,7 @@ impl<'a> FunctionCodegenContext<'a> {
                 let scratch = self.next_const_scratch();
                 writeln!(out, "    {{ _Alignas(8) uint8_t {}[{}] = {{0}};", scratch, inner_size).X();
                 self.emit_const_at(out, &scratch, &inner_ty, inner)?;
-                writeln!(out, "    {}(rt, {}, &{}, {}); }}", pack, scratch, inner_tydesc, dest_addr).X();
+                writeln!(out, "    if ({}(rt, {}, &{}, {}) != 1) dtlv_rti_fatal(rt); }}", pack, scratch, inner_tydesc, dest_addr).X();
             }
             ConstValue::Set(elements) => {
                 let IrType::Set(elem_ty) = ty else {
@@ -1195,7 +1195,7 @@ impl<'a> FunctionCodegenContext<'a> {
                     writeln!(out, "    {{ _Alignas(8) uint8_t {}[{}] = {{0}}; uint8_t {}_added = 0;",
                         scratch, elem_size, scratch).X();
                     self.emit_const_at(out, &scratch, &elem_ty, element)?;
-                    writeln!(out, "    dtlv_rti_btreeset_insert_local(rt, {}, &{}, {}, &{}, &{}_added); }}",
+                    writeln!(out, "    if (dtlv_rti_btreeset_insert_local(rt, {}, &{}, {}, &{}, &{}_added) != 1) dtlv_rti_fatal(rt); }}",
                         dest_addr, set_tydesc, scratch, elem_tydesc, scratch).X();
                 }
             }
@@ -1221,7 +1221,7 @@ impl<'a> FunctionCodegenContext<'a> {
                     self.emit_const_at(out, &key_scratch, &key_ty, key)?;
                     writeln!(out, "    _Alignas(8) uint8_t {}[{}] = {{0}};", value_scratch, value_size).X();
                     self.emit_const_at(out, &value_scratch, &value_ty, entry_value)?;
-                    writeln!(out, "    dtlv_rti_btreemap_insert_local(rt, {}, &{}, {}, &{}, {}, &{}); }}",
+                    writeln!(out, "    if (dtlv_rti_btreemap_insert_local(rt, {}, &{}, {}, &{}, {}, &{}) != 1) dtlv_rti_fatal(rt); }}",
                         dest_addr, map_tydesc, key_scratch, key_tydesc, value_scratch, value_tydesc).X();
                 }
             }
@@ -1257,7 +1257,7 @@ impl<'a> FunctionCodegenContext<'a> {
                 let extents: Vec<String> = shape.iter().map(|e| e.S()).collect();
                 writeln!(out, "    static const uint32_t {}_shape[] = {{ {} }};",
                     scratch, if extents.is_empty() { "0".S() } else { extents.join(", ") }).X();
-                writeln!(out, "    dtlv_rti_tensor_init_local(rt, {}, {}, &{}, {}_shape, {}, {}, &{}); }}",
+                writeln!(out, "    if (dtlv_rti_tensor_init_local(rt, {}, {}, &{}, {}_shape, {}, {}, &{}) != 1) dtlv_rti_fatal(rt); }}",
                     scratch, elements.len(), elem_tydesc, scratch, rank, dest_addr, tensor_tydesc).X();
             }
 
@@ -1294,7 +1294,7 @@ impl<'a> FunctionCodegenContext<'a> {
                             self.emit_const_at(out, &cell_addr, &col_types[column], cell)?;
                         }
                     }
-                    writeln!(out, "    dtlv_rti_table_build_from_rows_local(rt, {}, &{}, {}, &{}, {}); }}",
+                    writeln!(out, "    if (dtlv_rti_table_build_from_rows_local(rt, {}, &{}, {}, &{}, {}) != 1) dtlv_rti_fatal(rt); }}",
                         dest_addr, table_tydesc, scratch, row_tydesc, rows.len()).X();
                 }
             }
@@ -1328,7 +1328,7 @@ impl<'a> FunctionCodegenContext<'a> {
         let dest_ty = self.value_type(dest).C();
         let dest_tydesc = self.tydesc_name(&dest_ty);
 
-        writeln!(out, "    dtlv_rti_clone_local(rt, {}, {}, {}, &{});",
+        writeln!(out, "    if (dtlv_rti_clone_local(rt, {}, {}, {}, &{}) != 1) dtlv_rti_fatal(rt);",
             src_addr, src_tydesc, dest_addr, dest_tydesc).X();
         Ok(())
     }
@@ -1524,7 +1524,7 @@ impl<'a> FunctionCodegenContext<'a> {
             let dest_tydesc = self.tydesc_name(&dest_ty);
             match op {
                 UnaryOp::Neg => {
-                    writeln!(out, "    dtlv_rti_int_neg(rt, {}, &{}, {}, &{});",
+                    writeln!(out, "    if (dtlv_rti_int_neg(rt, {}, &{}, {}, &{}) != 1) dtlv_rti_fatal(rt);",
                         src_addr, src_tydesc, dest_addr, dest_tydesc).X();
                 }
                 _ => return Err(CAotError::Unsupported(format!("Int unaryop {:?}", op))),
@@ -1654,7 +1654,7 @@ impl<'a> FunctionCodegenContext<'a> {
             }
             let tydesc = self.tydesc_name(&IrType::Int);
             writeln!(out,
-                "    dtlv_rti_int_div_checked(rt, {}, &{}, {}, &{}, {}, &{}, (bool_t*){});",
+                "    if (dtlv_rti_int_div_checked(rt, {}, &{}, {}, &{}, {}, &{}, (bool_t*){}) != 1) dtlv_rti_fatal(rt);",
                 lhs_addr, tydesc, rhs_addr, tydesc, dest_addr, tydesc, overflow_addr).X();
             return Ok(());
         }
@@ -1824,8 +1824,8 @@ impl<'a> FunctionCodegenContext<'a> {
         if matches!(ty, IrType::Int) {
             assert_eq!(op, BinOp::Div, "checked {:?} on an `int` place, which the typechecker refuses", op);
             let tydesc = self.tydesc_name(&IrType::Int);
-            writeln!(out, "    dtlv_rti_int_div_assign_checked(rt, {place_addr}, &{tydesc}, {rhs_addr}, &{tydesc}, \
-                (bool_t*){overflow_addr});").X();
+            writeln!(out, "    if (dtlv_rti_int_div_assign_checked(rt, {place_addr}, &{tydesc}, {rhs_addr}, &{tydesc}, \
+                (bool_t*){overflow_addr}) != 1) dtlv_rti_fatal(rt);").X();
             return Ok(());
         }
 
@@ -1941,7 +1941,7 @@ impl<'a> FunctionCodegenContext<'a> {
         let src_tydesc = self.tydesc_name(&src_ty);
         let dest_tydesc = self.tydesc_name(&dest_ty);
 
-        writeln!(out, "    dtlv_rti_int_from_fixed(rt, {}, &{}, {}, &{});",
+        writeln!(out, "    if (dtlv_rti_int_from_fixed(rt, {}, &{}, {}, &{}) != 1) dtlv_rti_fatal(rt);",
             src_addr, src_tydesc, dest_addr, dest_tydesc).X();
         Ok(())
     }
@@ -2374,7 +2374,7 @@ impl<'a> FunctionCodegenContext<'a> {
         let inner_ty = self.operand_type(inner).C();
         let inner_tydesc = self.tydesc_name(&inner_ty);
 
-        writeln!(out, "    dtlv_rti_error_from_local(rt, {}, &{}, {});", inner_addr, inner_tydesc, dest_addr).X();
+        writeln!(out, "    if (dtlv_rti_error_from_local(rt, {}, &{}, {}) != 1) dtlv_rti_fatal(rt);", inner_addr, inner_tydesc, dest_addr).X();
 
         Ok(())
     }
@@ -2386,7 +2386,7 @@ impl<'a> FunctionCodegenContext<'a> {
         let inner_ty = self.operand_type(inner).C();
         let inner_tydesc = self.tydesc_name(&inner_ty);
 
-        writeln!(out, "    dtlv_rti_data_from_local(rt, {}, &{}, {});", inner_addr, inner_tydesc, dest_addr).X();
+        writeln!(out, "    if (dtlv_rti_data_from_local(rt, {}, &{}, {}) != 1) dtlv_rti_fatal(rt);", inner_addr, inner_tydesc, dest_addr).X();
 
         Ok(())
     }
@@ -2414,7 +2414,7 @@ impl<'a> FunctionCodegenContext<'a> {
             writeln!(out, "    dtlv_rti_list_create_local(rt, {}, &{});", dest_addr, list_tydesc).X();
             for elem_op in elements {
                 let elem_addr = self.operand_addr(elem_op);
-                writeln!(out, "    dtlv_rti_list_push_local(rt, {}, &{}, {}, &{});",
+                writeln!(out, "    if (dtlv_rti_list_push_local(rt, {}, &{}, {}, &{}) != 1) dtlv_rti_fatal(rt);",
                     dest_addr, list_tydesc, elem_addr, elem_tydesc).X();
             }
         } else {
@@ -2438,7 +2438,7 @@ impl<'a> FunctionCodegenContext<'a> {
                 }
             }
 
-            writeln!(out, "    dtlv_rti_list_build_from_slice_local(rt, {}, &{}, __elems, {}); }}",
+            writeln!(out, "    if (dtlv_rti_list_build_from_slice_local(rt, {}, &{}, __elems, {}) != 1) dtlv_rti_fatal(rt); }}",
                 dest_addr, elem_tydesc, elements.len()).X();
         }
         Ok(())
@@ -2469,7 +2469,7 @@ impl<'a> FunctionCodegenContext<'a> {
         for elem_op in elements {
             let elem_addr = self.operand_addr(elem_op);
             let elem_td = self.operand_tydesc(elem_op);
-            writeln!(out, "    dtlv_rti_btreeset_insert_local(rt, {}, &{}, {}, {}, &{added});",
+            writeln!(out, "    if (dtlv_rti_btreeset_insert_local(rt, {}, &{}, {}, {}, &{added}) != 1) dtlv_rti_fatal(rt);",
                 dest_addr, set_tydesc, elem_addr, elem_td).X();
         }
         Ok(())
@@ -2501,7 +2501,7 @@ impl<'a> FunctionCodegenContext<'a> {
             let key_td = self.operand_tydesc(key_op);
             let val_addr = self.operand_addr(val_op);
             let val_td = self.operand_tydesc(val_op);
-            writeln!(out, "    dtlv_rti_btreemap_insert_local(rt, {}, &{}, {}, {}, {}, {});",
+            writeln!(out, "    if (dtlv_rti_btreemap_insert_local(rt, {}, &{}, {}, {}, {}, {}) != 1) dtlv_rti_fatal(rt);",
                 dest_addr, map_tydesc, key_addr, key_td, val_addr, val_td).X();
         }
         Ok(())
@@ -2526,7 +2526,7 @@ impl<'a> FunctionCodegenContext<'a> {
         // `tensor_init` has moved the elements into the tensor's own.
         if elem_ty.is_dynamic() {
             let n = elements.len();
-            writeln!(out, "    {{ uint8_t* __elems = dtlv_rti_mem_alloc_raw_local(rt, {td}.size, {td}.align, {n});",
+            writeln!(out, "    {{ uint8_t* __elems = dtlv_rti_mem_alloc_raw_local(rt, {td}.size, {td}.align, {n}); if (!__elems) dtlv_rti_fatal(rt);",
                 td = elem_tydesc).X();
             for (i, elem_op) in elements.iter().enumerate() {
                 let elem_addr = self.operand_addr(elem_op);
@@ -2534,7 +2534,7 @@ impl<'a> FunctionCodegenContext<'a> {
                     elem_addr, td = elem_tydesc).X();
             }
             writeln!(out, "    static const uint32_t __shape[] = {{ {} }};", shape_str.join(", ")).X();
-            writeln!(out, "    dtlv_rti_tensor_init_local(rt, __elems, {n}, &{}, __shape, {}, {}, &{});",
+            writeln!(out, "    if (dtlv_rti_tensor_init_local(rt, __elems, {n}, &{}, __shape, {}, {}, &{}) != 1) dtlv_rti_fatal(rt);",
                 elem_tydesc, rank, dest_addr, dest_tydesc).X();
             writeln!(out, "    dtlv_rti_mem_free_raw_local(rt, {td}.size, {td}.align, {n}, __elems); }}",
                 td = elem_tydesc).X();
@@ -2568,7 +2568,7 @@ impl<'a> FunctionCodegenContext<'a> {
         // reads it as one, whatever width an index happens to be.
         writeln!(out, "    static const uint32_t __shape[] = {{ {} }};", shape_str.join(", ")).X();
 
-        writeln!(out, "    dtlv_rti_tensor_init_local(rt, __elems, {}, &{}, __shape, {}, {}, &{}); }}",
+        writeln!(out, "    if (dtlv_rti_tensor_init_local(rt, __elems, {}, &{}, __shape, {}, {}, &{}) != 1) dtlv_rti_fatal(rt); }}",
             elements.len(), elem_tydesc, rank, dest_addr, dest_tydesc).X();
         Ok(())
     }
@@ -2600,7 +2600,7 @@ impl<'a> FunctionCodegenContext<'a> {
             for row_op in rows {
                 let row_addr = self.operand_addr(row_op);
                 let row_td = self.operand_tydesc(row_op);
-                writeln!(out, "    dtlv_rti_table_push_row_local(rt, {}, &{}, {}, {});",
+                writeln!(out, "    if (dtlv_rti_table_push_row_local(rt, {}, &{}, {}, {}) != 1) dtlv_rti_fatal(rt);",
                     dest_addr, dest_tydesc, row_addr, row_td).X();
             }
         } else {
@@ -2619,7 +2619,7 @@ impl<'a> FunctionCodegenContext<'a> {
                 }
             }
 
-            writeln!(out, "    dtlv_rti_table_build_from_rows_local(rt, {}, &{}, __rows, &{}, {}); }}",
+            writeln!(out, "    if (dtlv_rti_table_build_from_rows_local(rt, {}, &{}, __rows, &{}, {}) != 1) dtlv_rti_fatal(rt); }}",
                 dest_addr, dest_tydesc, row_tydesc, rows.len()).X();
         }
         Ok(())
@@ -3182,7 +3182,7 @@ impl<'a> FunctionCodegenContext<'a> {
             CRepr::Aggregate(layout) => {
                 if layout.size > 0 {
                     let tydesc = self.tydesc_name(&elem_ty);
-                    writeln!(out, "        dtlv_rti_clone_local(rt, __elem, &{}, {}, &{});",
+                    writeln!(out, "        if (dtlv_rti_clone_local(rt, __elem, &{}, {}, &{}) != 1) dtlv_rti_fatal(rt);",
                         tydesc, dest_addr, tydesc).X();
                 }
             }
@@ -3353,7 +3353,7 @@ impl<'a> FunctionCodegenContext<'a> {
             }
             CRepr::Aggregate(layout) => {
                 if layout.size > 0 {
-                    writeln!(out, "            dtlv_rti_clone_local(rt, __vptr, &{}, {}, &{});",
+                    writeln!(out, "            if (dtlv_rti_clone_local(rt, __vptr, &{}, {}, &{}) != 1) dtlv_rti_fatal(rt);",
                         value_tydesc, dest_addr, value_tydesc).X();
                 }
             }
@@ -4311,7 +4311,7 @@ impl<'a> FunctionCodegenContext<'a> {
                 CRepr::Aggregate(layout) => {
                     if layout.size > 0 {
                         let tydesc = self.tydesc_name(&elem_ty);
-                        writeln!(out, "        dtlv_rti_clone_local(rt, __elem, &{}, {}, &{});",
+                        writeln!(out, "        if (dtlv_rti_clone_local(rt, __elem, &{}, {}, &{}) != 1) dtlv_rti_fatal(rt);",
                             tydesc, dest_addr, tydesc).X();
                     }
                 }
@@ -4319,7 +4319,7 @@ impl<'a> FunctionCodegenContext<'a> {
         } else {
             // Rank > 1: call hyperplane_clone.
             let tensor_tydesc = self.tydesc_name(&tensor_ty);
-            writeln!(out, "        dtlv_rti_tensor_hyperplane_clone_local(rt, {}, &{}, *(index_t*){}, {});",
+            writeln!(out, "        if (dtlv_rti_tensor_hyperplane_clone_local(rt, {}, &{}, *(index_t*){}, {}) != 1) dtlv_rti_fatal(rt);",
                 tensor_addr, tensor_tydesc, index_addr, dest_addr).X();
         }
 

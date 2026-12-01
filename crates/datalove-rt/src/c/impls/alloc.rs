@@ -167,7 +167,8 @@ mod unix_impl {
         }
 
         /// Allocate room for `count` values of `size` bytes aligned to
-        /// `align`.
+        /// `align`, or null if the memory cannot be had: more than an address
+        /// reaches, or more than the system will map.
         ///
         /// Inlined into every caller as far as popping a free list, which is
         /// nearly every allocation; the rest is `alloc_slow`. As one function
@@ -192,9 +193,9 @@ mod unix_impl {
 
         #[inline(never)]
         unsafe fn alloc_slow(&mut self, size: u32, align: u32, count: IndexRepr) -> *mut u8 {
-            let total_size = (size as usize)
-                .checked_mul(count as usize)
-                .expect("allocation size overflow");
+            let Some(total_size) = (size as usize).checked_mul(count as usize) else {
+                return ptr::null_mut();
+            };
 
             let align = align.max(std::mem::align_of::<*mut u8>() as u32) as usize;
 
@@ -311,7 +312,9 @@ mod unix_impl {
                     return ptr;
                 }
 
-                self.allocate_page_for_size_class(size_class_idx);
+                if !self.allocate_page_for_size_class(size_class_idx) {
+                    return ptr::null_mut();
+                }
 
                 self.pop_free_list(size_class_idx)
                     .expect("page allocation should have created free blocks")
@@ -335,14 +338,22 @@ mod unix_impl {
             // A mapping is page-aligned, so only a larger alignment needs
             // room to move up into.
             let slack = if align > PAGE_SIZE { align } else { 0 };
-            let map_size = (size + slack).next_multiple_of(PAGE_SIZE);
+            let Some(map_size) = size.checked_add(slack).and_then(|n| n.checked_next_multiple_of(PAGE_SIZE)) else {
+                return ptr::null_mut();
+            };
 
             // Reuse a freed mapping no more than twice the size needed.
             let cached = self.large_cache.iter()
                 .rposition(|page| page.size >= map_size && page.size / 2 <= map_size);
             let page = match cached {
                 Some(idx) => self.large_cache.remove(idx),
-                None => Page { ptr: unsafe { map(map_size) }, size: map_size },
+                None => {
+                    let ptr = unsafe { map(map_size) };
+                    if ptr.is_null() {
+                        return ptr::null_mut();
+                    }
+                    Page { ptr, size: map_size }
+                }
             };
 
             let aligned_ptr = unsafe { align_up_ptr(page.ptr, align) };
@@ -371,20 +382,24 @@ mod unix_impl {
 
         /// Map memory for a size class and put its blocks on the class's
         /// free list: a page of blocks for the classes up to a page, one
-        /// block for the classes above.
+        /// block for the classes above. False if the system would not map it.
         #[cold]
-        unsafe fn allocate_page_for_size_class(&mut self, size_class_idx: usize) {
+        unsafe fn allocate_page_for_size_class(&mut self, size_class_idx: usize) -> bool {
             let block_size = SIZE_CLASSES[size_class_idx];
             let map_size = block_size.max(PAGE_SIZE);
 
             unsafe {
                 let ptr = map(map_size);
+                if ptr.is_null() {
+                    return false;
+                }
                 self.small_pages.push(Page { ptr, size: map_size });
 
                 for i in 0..map_size / block_size {
                     self.push_free_list(size_class_idx, ptr.add(i * block_size));
                 }
             }
+            true
         }
 
         #[cfg(test)]
@@ -531,8 +546,10 @@ mod unix_impl {
                 0,
             )
         };
-        assert!(ptr != rmx::libc::MAP_FAILED, "mmap of {size} bytes failed");
-        ptr as *mut u8
+        match ptr == rmx::libc::MAP_FAILED {
+            true => ptr::null_mut(),
+            false => ptr as *mut u8,
+        }
     }
 
     unsafe fn unmap(page: Page) {
@@ -592,21 +609,21 @@ mod wasm_impl {
             self.leak_check_mode != LeakCheckMode::Ignore
         }
 
+        /// Allocate room for `count` values of `size` bytes aligned to
+        /// `align`, or null if the memory cannot be had.
         pub unsafe fn alloc(&mut self, size: u32, align: u32, count: IndexRepr) -> *mut u8 {
-            let total_size = (size as usize)
-                .checked_mul(count as usize)
-                .expect("allocation size overflow");
-
-            let layout = Layout::from_size_align(total_size, align as usize)
-                .expect("invalid layout");
+            let Some(total_size) = (size as usize).checked_mul(count as usize) else {
+                return std::ptr::null_mut();
+            };
+            let Ok(layout) = Layout::from_size_align(total_size, align as usize) else {
+                return std::ptr::null_mut();
+            };
 
             unsafe {
                 let ptr = alloc(layout);
-                if ptr.is_null() {
-                    panic!("allocation failed");
+                if !ptr.is_null() {
+                    self.allocations.push(Allocation { ptr, layout });
                 }
-
-                self.allocations.push(Allocation { ptr, layout });
                 ptr
             }
         }

@@ -80,7 +80,7 @@ pub unsafe fn write_option_some_string(
                 Ok(len) => len,
                 Err(status) => return status,
             };
-            call::dtlv_rti_string_from_bytes(rt, s.as_ptr(), len, rtdt::AnyOut::new(payload_ptr), &tydesc);
+            return call::dtlv_rti_string_from_bytes(rt, s.as_ptr(), len, rtdt::AnyOut::new(payload_ptr), &tydesc);
         }
         RtStatus::Ok
     }
@@ -153,8 +153,7 @@ unsafe fn write_string_at(rt: LocalRtHandle, dest: *mut u8, s: &str) -> RtStatus
             Ok(len) => len,
             Err(status) => return status,
         };
-        unsafe { call::dtlv_rti_string_from_bytes(rt, s.as_ptr(), len, rtdt::AnyOut::new(dest), &tydesc) };
-        RtStatus::Ok
+        unsafe { call::dtlv_rti_string_from_bytes(rt, s.as_ptr(), len, rtdt::AnyOut::new(dest), &tydesc) }
     }
 }
 
@@ -230,8 +229,7 @@ pub unsafe fn write_string_list(
             buf.as_mut_ptr() as *mut u8,
             count,
         )
-    };
-    RtStatus::Ok
+    }
 }
 
 /// Destroy a string value, freeing its backing allocation.

@@ -41,6 +41,10 @@ pub enum DecodeErrorKind {
     TooDeep,
     /// Bytes left over after the value.
     Trailing,
+    /// The runtime could not build the value, for this reason: its memory
+    /// could not be had, or a collection would be longer than an index
+    /// counts.
+    Failed(String),
 }
 
 impl std::fmt::Display for DecodeError {

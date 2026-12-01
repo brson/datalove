@@ -359,13 +359,15 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         // Call runtime function: (rt, a_in, a_tydesc, result_out, result_tydesc) -> status
         let func_ref = self.module.declare_func_in_func(runtime.int_neg, builder.func);
-        builder.ins().call(func_ref, &[
+        let call = builder.ins().call(func_ref, &[
             rt_handle,
             operand_ptr,
             int_tydesc_ptr,
             result_ptr,
             int_tydesc_ptr,
         ]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
 
         // Store pointer to result.
         self.values.insert(dest, result_ptr);
@@ -921,7 +923,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         let overflow_addr = Self::bool_out_slot(builder);
         let func_ref = self.module.declare_func_in_func(runtime.int_div, builder.func);
-        builder.ins().call(func_ref, &[
+        let call = builder.ins().call(func_ref, &[
             rt_handle,
             lhs_ptr,
             int_tydesc_ptr,
@@ -931,6 +933,8 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             int_tydesc_ptr,
             overflow_addr,
         ]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
         let overflow = Self::load_bool_out(builder, overflow_addr);
 
         self.values.insert(dest, result_ptr);
@@ -1174,13 +1178,15 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         // Call runtime function: (rt, src_in, src_tydesc, result_out, result_tydesc) -> status
         let func_ref = self.module.declare_func_in_func(runtime.int_from_fixed, builder.func);
-        builder.ins().call(func_ref, &[
+        let call = builder.ins().call(func_ref, &[
             rt_handle,
             src_ptr,
             src_tydesc_ptr,
             result_ptr,
             int_tydesc_ptr,
         ]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
 
         // Store pointer to result.
         self.values.insert(dest, result_ptr);
@@ -1212,13 +1218,15 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
 
         // Call runtime function: dtlv_rti_clone_local(rt, src_ref, src_tydesc, dst_out, dst_tydesc) -> status
         let func_ref = self.module.declare_func_in_func(runtime.clone_local, builder.func);
-        builder.ins().call(func_ref, &[
+        let call = builder.ins().call(func_ref, &[
             rt_handle,
             src_ptr,
             src_tydesc_ptr,
             result_ptr,
             dest_tydesc_ptr,
         ]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
 
         self.record_runtime_result(builder, dest, result_ptr);
         Ok(())

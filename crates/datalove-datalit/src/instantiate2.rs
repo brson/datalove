@@ -41,6 +41,31 @@ pub struct InstantiatedValue<'a> {
     pub tydesc: rtdt::TyDescRef<'a>,
 }
 
+/// A runtime call's status as a result: a failure is an error saying why, as
+/// the runtime was told (`dtlv_rti_fail`).
+///
+/// # Safety
+///
+/// `rt` must be the live runtime the call was made on.
+unsafe fn built(rt: datalove_rt::c::LocalRtHandle, status: datalove_rt::c::RtStatus) -> AnyResult<()> {
+    match status {
+        datalove_rt::c::RtStatus::Ok => Ok(()),
+        datalove_rt::c::RtStatus::Error => bail!("{}", unsafe { datalove_rt::c::take_failure(rt) }),
+    }
+}
+
+/// What a runtime allocation gave, or an error saying why it gave nothing.
+///
+/// # Safety
+///
+/// `rt` must be the live runtime the allocation was made on.
+unsafe fn allocated(rt: datalove_rt::c::LocalRtHandle, ptr: *mut u8) -> AnyResult<*mut u8> {
+    match ptr.is_null() {
+        true => bail!("{}", unsafe { datalove_rt::c::take_failure(rt) }),
+        false => Ok(ptr),
+    }
+}
+
 /// Instantiate a value from typechecked AST using the runtime.
 ///
 /// This is the primary entry point for runtime-integrated instantiation.
@@ -475,7 +500,7 @@ fn instantiate_hex_bigint(rt: datalove_rt::c::LocalRtHandle, db: &dyn crate::Db,
     unsafe {
         // Allocate limbs array via runtime.
         let limbs_ptr = if !limbs.is_empty() {
-            let ptr = datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, 4, 4, (limbs.len() as u32).into()) as *mut u32;
+            let ptr = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, 4, 4, (limbs.len() as u32).into()))? as *mut u32;
             for (i, &limb) in limbs.iter().enumerate() {
                 *ptr.add(i) = limb;
             }
@@ -517,7 +542,7 @@ fn instantiate_bigint(rt: datalove_rt::c::LocalRtHandle, db: &dyn crate::Db, int
     unsafe {
         // Allocate limbs array via runtime using size=4, align=4, count=len.
         let limbs_ptr = if !limbs.is_empty() {
-            let ptr = datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, 4, 4, (limbs.len() as u32).into()) as *mut u32;
+            let ptr = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, 4, 4, (limbs.len() as u32).into()))? as *mut u32;
             for (i, &limb) in limbs.iter().enumerate() {
                 *ptr.add(i) = limb;
             }
@@ -568,17 +593,13 @@ fn instantiate_string(
 
         // Push the string data if non-empty.
         if !value_str.is_empty() {
-            let status = datalove_rt::c::dtlv_rti_string_push_bytes_local(
+            built(rt_handle, datalove_rt::c::dtlv_rti_string_push_bytes_local(
                 rt_handle,
                 rtdt::AnyMut::new(string_ptr as *mut u8),
                 &*string_tydesc,
                 value_str.as_ptr(),
                 (value_str.len() as u32).into(),
-            );
-
-            if status != datalove_rt::c::RtStatus::Ok {
-                bail!("Failed to push string bytes");
-            }
+            ))?;
         }
 
         Ok(dest_ptr as *const u8)
@@ -723,7 +744,7 @@ fn instantiate_list<'db>(
     unsafe {
         // Allocate list data array.
         let data_ptr = if !elements.is_empty() {
-            let array_ptr = datalove_rt::c::dtlv_rti_mem_alloc_local(rt, &*element_tydesc, (elements.len() as u32).into());
+            let array_ptr = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_local(rt, &*element_tydesc, (elements.len() as u32).into()))?;
 
             // Try to instantiate all elements. If any fail, clean up and return error.
             for (i, elem) in elements.iter().enumerate() {
@@ -785,15 +806,8 @@ fn instantiate_table<'db>(
 
     // Allocate temporary buffer for a single row tuple.
     let row_buffer = unsafe {
-        datalove_rt::c::dtlv_rti_mem_alloc_local(rt, &*row_tuple_tydesc, 1)
+        allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_local(rt, &*row_tuple_tydesc, 1))?
     };
-    if row_buffer.is_null() {
-        // Destroy the table we just created.
-        unsafe {
-            datalove_rt::c::dtlv_rti_table_destroy_local(rt, rtdt::AnyOwned::new(dest_ptr), &*table_tydesc);
-        }
-        return Err(anyhow!("Failed to allocate row buffer"));
-    }
 
     // Push each row.
     for (row_idx, row) in rows.iter().enumerate() {
@@ -836,24 +850,13 @@ fn instantiate_table<'db>(
 
         // Push the row to the table.
         unsafe {
-            let status = datalove_rt::c::dtlv_rti_table_push_row_local(
+            built(rt, datalove_rt::c::dtlv_rti_table_push_row_local(
                 rt,
                 rtdt::AnyMut::new(dest_ptr),
                 &*table_tydesc,
                 rtdt::AnyRef::new(row_buffer),
                 &*row_tuple_tydesc,
-            );
-            if status != datalove_rt::c::RtStatus::Ok {
-                // Destroy row cells.
-                for (col_idx, col_tydesc) in column_tydescs.iter().enumerate() {
-                    let cleanup_offset = row_layout.field_offsets[col_idx];
-                    let cleanup_dest = row_buffer.add(cleanup_offset as usize);
-                    datalove_rt::c::dtlv_rti_any_destroy_local(rt, rtdt::AnyOwned::new(cleanup_dest), &*(*col_tydesc));
-                }
-                datalove_rt::c::dtlv_rti_mem_free_local(rt, &*row_tuple_tydesc, 1, row_buffer);
-                datalove_rt::c::dtlv_rti_table_destroy_local(rt, rtdt::AnyOwned::new(dest_ptr), &*table_tydesc);
-                return Err(anyhow!("Failed to push row {} to table", row_idx));
-            }
+            ))?;
         }
 
         // Nothing to destroy here: the push takes the cells, and the buffer is
@@ -1075,16 +1078,9 @@ fn instantiate_map<'db>(
         let keys_buffer_size = (entries.len() * key_size) as u32;
         let values_buffer_size = (entries.len() * value_size) as u32;
 
-        let keys_buffer = datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, keys_buffer_size, key_align, 1);
-        if keys_buffer.is_null() {
-            return Err(anyhow!("Failed to allocate buffer for map keys"));
-        }
+        let keys_buffer = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, keys_buffer_size, key_align, 1))?;
 
-        let values_buffer = datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, values_buffer_size, value_align, 1);
-        if values_buffer.is_null() {
-            datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, keys_buffer_size, key_align, 1, keys_buffer);
-            return Err(anyhow!("Failed to allocate buffer for map values"));
-        }
+        let values_buffer = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, values_buffer_size, value_align, 1))?;
 
         // Track how many entries we've successfully instantiated (for cleanup on error).
         let mut instantiated_count = 0usize;
@@ -1124,17 +1120,8 @@ fn instantiate_map<'db>(
 
         // By key, in the runtime's order; see `instantiate_set`.
         let sorted = sort_instantiated(rt, keys_buffer, entries.len(), key_size, key_tydesc);
-        let sorted_keys = datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, keys_buffer_size, key_align, 1);
-        let sorted_values = datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, values_buffer_size, value_align, 1);
-        if sorted_keys.is_null() || sorted_values.is_null() {
-            for j in 0..entries.len() {
-                datalove_rt::c::dtlv_rti_any_destroy_local(rt, rtdt::AnyOwned::new(keys_buffer.add(j * key_size)), &*key_tydesc);
-                datalove_rt::c::dtlv_rti_any_destroy_local(rt, rtdt::AnyOwned::new(values_buffer.add(j * value_size)), &*value_tydesc);
-            }
-            datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, keys_buffer_size, key_align, 1, keys_buffer);
-            datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, values_buffer_size, value_align, 1, values_buffer);
-            return Err(anyhow!("Failed to allocate sorted buffers for map entries"));
-        }
+        let sorted_keys = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, keys_buffer_size, key_align, 1))?;
+        let sorted_values = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, values_buffer_size, value_align, 1))?;
         // A map holds each key once, and where the literal wrote one twice the
         // later entry is the one it has. The sort is stable, so equal keys are
         // neighbours in the order they were written and the last of a run is
@@ -1159,7 +1146,7 @@ fn instantiate_map<'db>(
         datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, values_buffer_size, value_align, 1, values_buffer);
 
         // Build the B-tree using the runtime function (takes ownership of buffer contents).
-        datalove_rt::c::dtlv_rti_btreemap_build_from_sorted_slices_local(
+        built(rt, datalove_rt::c::dtlv_rti_btreemap_build_from_sorted_slices_local(
             rt,
             rtdt::AnyOut::new(map_ptr as *mut u8),
             &*key_tydesc,
@@ -1167,7 +1154,7 @@ fn instantiate_map<'db>(
             sorted_keys,
             sorted_values,
             (kept as u32).into(),
-        );
+        ))?;
 
         // Free the buffer memory (data has been moved to the tree).
         datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, keys_buffer_size, key_align, 1, sorted_keys);
@@ -1211,10 +1198,7 @@ fn instantiate_set<'db>(
     unsafe {
         // Allocate buffer for all elements.
         let buffer_size = (elements.len() * element_size) as u32;
-        let buffer = datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, buffer_size, element_align, 1);
-        if buffer.is_null() {
-            return Err(anyhow!("Failed to allocate buffer for set elements"));
-        }
+        let buffer = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, buffer_size, element_align, 1))?;
 
         // Track how many elements we've successfully instantiated (for cleanup on error).
         let mut instantiated_count = 0usize;
@@ -1249,14 +1233,7 @@ fn instantiate_set<'db>(
         // believed it was, and the tree came out holding values it could no
         // longer find.
         let sorted = sort_instantiated(rt, buffer, elements.len(), element_size, element_tydesc);
-        let sorted_buffer = datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, buffer_size, element_align, 1);
-        if sorted_buffer.is_null() {
-            for j in 0..elements.len() {
-                datalove_rt::c::dtlv_rti_any_destroy_local(rt, rtdt::AnyOwned::new(buffer.add(j * element_size)), &*element_tydesc);
-            }
-            datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, buffer_size, element_align, 1, buffer);
-            return Err(anyhow!("Failed to allocate sorted buffer for set elements"));
-        }
+        let sorted_buffer = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, buffer_size, element_align, 1))?;
         // A set holds each element once, however the literal wrote them. The
         // builder takes the run as given, so the repeats are let go of here --
         // equal elements are neighbours now that the run is sorted.
@@ -1275,13 +1252,13 @@ fn instantiate_set<'db>(
         datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, buffer_size, element_align, 1, buffer);
 
         // Build the B-tree using the runtime function (takes ownership of buffer contents).
-        datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
+        built(rt, datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
             rt,
             rtdt::AnyOut::new(set_ptr as *mut u8),
             &*element_tydesc,
             sorted_buffer,
             (kept as u32).into(),
-        );
+        ))?;
 
         // Free the buffer memory (elements have been moved to the tree).
         datalove_rt::c::dtlv_rti_mem_free_raw_local(rt, buffer_size, element_align, 1, sorted_buffer);
@@ -1363,7 +1340,7 @@ fn instantiate_tensor<'db>(
     unsafe {
         // Allocate tensor data array.
         let data_ptr = if total_elems > 0 {
-            let array_ptr = datalove_rt::c::dtlv_rti_mem_alloc_local(rt, &*element_tydesc, (total_elems as u32).into());
+            let array_ptr = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_local(rt, &*element_tydesc, (total_elems as u32).into()))?;
 
             // Try to instantiate all elements. If any fail, clean up and return error.
             for (i, elem) in elements.iter().enumerate() {
@@ -1388,7 +1365,7 @@ fn instantiate_tensor<'db>(
         // least one axis, and keeps its shape even when it holds nothing.
         assert!(rank > 0, "a tensor has at least one axis");
         let shape_ptr = {
-            let shape_array = datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, (rank as u32).into()) as *mut rtdt::IndexRepr;
+            let shape_array = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, (rank as u32).into()))? as *mut rtdt::IndexRepr;
             for (i, &dim) in shape.iter().enumerate() {
                 *shape_array.add(i) = dim as rtdt::IndexRepr;
             }
@@ -1397,7 +1374,7 @@ fn instantiate_tensor<'db>(
 
         // Allocate and compute strides array (IndexRepr per dimension).
         let strides_ptr = {
-            let strides_array = datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, (rank as u32).into()) as *mut rtdt::IndexRepr;
+            let strides_array = allocated(rt, datalove_rt::c::dtlv_rti_mem_alloc_raw_local(rt, rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, (rank as u32).into()))? as *mut rtdt::IndexRepr;
 
             // Compute strides for row-major layout.
             // RowMajor: strides[i] = product of dims[i+1..rank].
@@ -2727,13 +2704,13 @@ mod tests {
             let tydesc = inst.tydesc.as_ref();
             let copy = datalove_rt::c::dtlv_rti_mem_alloc_local(guard.handle(), tydesc, 1);
             assert!(!copy.is_null());
-            datalove_rt::c::dtlv_rti_clone_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
                 guard.handle(),
                 rtdt::AnyRef::new(inst.ptr),
                 tydesc,
                 rtdt::AnyOut::new(copy),
                 tydesc,
-            );
+            ), datalove_rt::c::RtStatus::Ok);
             let eq = datalove_rt::c::dtlv_rti_eq_local(
                 guard.handle(),
                 rtdt::AnyRef::new(inst.ptr),

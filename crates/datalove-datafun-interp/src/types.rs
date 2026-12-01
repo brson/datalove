@@ -2,6 +2,7 @@
 //!
 //! Handles tuples, structs, enums, options, results, and Data/Error types.
 
+use crate::InterpError;
 use datalove_rtdt as rtdt;
 use datalove_rtdt::TyDescRef;
 
@@ -225,9 +226,7 @@ impl IrInterpreter {
     }
 
     /// Create Error from any value (consumes inner - linear semantics).
-    ///
-    /// Panics on allocation failure (OOM).
-    pub(crate) fn execute_error_from(&self, inner: &Value, dest: Destination) {
+    pub(crate) fn execute_error_from(&self, inner: &Value, dest: Destination) -> Result<(), InterpError> {
         let rt_handle = self.runtime.handle();
         let inner_size = unsafe { (*inner.tydesc).size as usize };
 
@@ -235,7 +234,10 @@ impl IrInterpreter {
         let moved_ptr = unsafe {
             datalove_rt::c::dtlv_rti_mem_alloc_local(rt_handle, &*inner.tydesc, 1)
         };
-        assert!(!moved_ptr.is_null(), "OOM: failed to allocate Error inner storage");
+        if moved_ptr.is_null() {
+            // SAFETY: the runtime the allocation failed in, having said why.
+            return unsafe { InterpError::from_status(rt_handle, datalove_rt::c::RtStatus::Error) };
+        }
 
         // Move inner value to heap storage (bitwise copy).
         unsafe {
@@ -248,23 +250,23 @@ impl IrInterpreter {
             let data = rtdt::Data::from_pointers(inner.tydesc, moved_ptr);
             std::ptr::write(dest.ptr as *mut rtdt::Error, std::mem::transmute(data));
         }
+        Ok(())
     }
 
     /// Create Data from any value (consumes inner - linear semantics).
-    ///
-    /// Panics on allocation failure (OOM).
-    pub(crate) fn execute_data_from(&self, inner: &Value, dest: Destination) {
+    pub(crate) fn execute_data_from(&self, inner: &Value, dest: Destination) -> Result<(), InterpError> {
         // The runtime owns the encoding, including which values are small
         // enough to sit in the two words rather than on the heap. This used to
         // be a second copy of it, so the interpreter kept boxing scalars after
         // the runtime stopped, and the two disagreed on what a `data` was.
         unsafe {
-            datalove_rt::c::dtlv_rti_data_from_local(
+            InterpError::from_status(self.runtime.handle(), datalove_rt::c::dtlv_rti_data_from_local(
                 self.runtime.handle(),
                 rtdt::AnyOwned::new(inner.ptr),
                 &*inner.tydesc,
                 rtdt::AnyOut::new(dest.ptr),
-            )
+            ))?
         };
+        Ok(())
     }
 }

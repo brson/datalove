@@ -1,5 +1,6 @@
 //! Tensor operations.
 
+use crate::c::impls::rt_local::RtResult;
 use crate::c::impls::{list::OptionWriter, rt_local::RtLocal};
 use datalove_rtdt as rtdt;
 use datalove_rtdt::TyDescRef;
@@ -211,7 +212,7 @@ pub unsafe fn tensor_create_from_slice_impl(
     layout: u8,
     tensor_value_out: *mut u8,
     _tensor_tydesc_ref: TyDescRef,
-) {
+) -> RtResult {
     unsafe {
         // An empty slice may have no address; the elements are only read
         // when there are some.
@@ -243,23 +244,23 @@ pub unsafe fn tensor_create_from_slice_impl(
         let data_ptr = if total_elems == 0 {
             std::ptr::null_mut()
         } else {
-            let data_ptr = rt_ref.alloc.alloc(element_size, element_align, total_elems);
+            let data_ptr = rt_ref.try_alloc(element_size, element_align, total_elems)?;
             data_ptr
         };
 
         // Allocate shape array (Usize per dimension).
-        let shape_array_ptr = rt_ref.alloc.alloc(
+        let shape_array_ptr = rt_ref.try_alloc(
             rtdt::INDEX_SIZE,
             rtdt::INDEX_ALIGN,
             rank.0,
-        ) as *mut rtdt::Index;
+        )? as *mut rtdt::Index;
 
         // Allocate strides array (Usize per dimension).
-        let strides_array_ptr = rt_ref.alloc.alloc(
+        let strides_array_ptr = rt_ref.try_alloc(
             rtdt::INDEX_SIZE,
             rtdt::INDEX_ALIGN,
             rank.0,
-        ) as *mut rtdt::Index;
+        )? as *mut rtdt::Index;
 
         // Clone elements from slice to data buffer.
         for i in 0..total_elems {
@@ -271,7 +272,7 @@ pub unsafe fn tensor_create_from_slice_impl(
                 src_ptr,
                 element_tydesc_ref.as_ref(),
                 dest_ptr,
-            );
+            )?;
         }
 
         // Copy shape values (convert u32 to Usize).
@@ -304,6 +305,7 @@ pub unsafe fn tensor_create_from_slice_impl(
         // Destroy the moved-in shape list (we've copied its data).
         crate::c::impls::list::list_destroy_impl(rt_ref, shape_in, shape_tydesc_ref);
     }
+    Ok(())
 }
 
 /// Initialize a tensor from contiguous element data and raw shape array.
@@ -319,7 +321,7 @@ pub unsafe fn tensor_init_impl(
     rank: u32,
     tensor_value_out: *mut u8,
     tensor_tydesc_ref: TyDescRef,
-) {
+) -> RtResult {
     unsafe {
         assert!(!tensor_value_out.is_null(), "tensor_value_out is null");
 
@@ -351,7 +353,7 @@ pub unsafe fn tensor_init_impl(
         } else {
             assert!(!element_data_in.is_null(), "element_data_in is null");
             // Allocate data buffer and copy elements (move semantics - just memcpy).
-            let data_ptr = rt_ref.alloc.alloc(element_size, element_align, total_elems);
+            let data_ptr = rt_ref.try_alloc(element_size, element_align, total_elems)?;
             std::ptr::copy_nonoverlapping(
                 element_data_in,
                 data_ptr,
@@ -361,22 +363,22 @@ pub unsafe fn tensor_init_impl(
         };
 
         // Allocate shape array (Usize per dimension).
-        let shape_array_ptr = rt_ref.alloc.alloc(
+        let shape_array_ptr = rt_ref.try_alloc(
             rtdt::INDEX_SIZE,
             rtdt::INDEX_ALIGN,
             rank.into(),
-        ) as *mut rtdt::Index;
+        )? as *mut rtdt::Index;
         // Convert u32 shape values to Usize.
         for i in 0..rank as usize {
             *shape_array_ptr.add(i) = rtdt::Index(*shape_ptr.add(i) as rtdt::IndexRepr);
         }
 
         // Allocate strides array (Usize per dimension).
-        let strides_array_ptr = rt_ref.alloc.alloc(
+        let strides_array_ptr = rt_ref.try_alloc(
             rtdt::INDEX_SIZE,
             rtdt::INDEX_ALIGN,
             rank.into(),
-        ) as *mut rtdt::Index;
+        )? as *mut rtdt::Index;
 
         row_major_strides(
             std::slice::from_raw_parts(shape_array_ptr, rank as usize),
@@ -392,6 +394,7 @@ pub unsafe fn tensor_init_impl(
         (*tensor_ptr).strides = strides_array_ptr;
         (*tensor_ptr).layout = rtdt::TensorLayout::RowMajor;
     }
+    Ok(())
 }
 
 /// Gets an element at the specified indices by cloning it into an option.
@@ -404,22 +407,23 @@ pub unsafe fn tensor_get_impl(
     indices_ptr: *const rtdt::IndexRepr,
     option_value_out: *mut u8,
     option_tydesc: TyDescRef,
-) {
+) -> RtResult {
     unsafe {
         let option_layout = rtdt::layout::compute_option_layout(option_tydesc);
         let mut opt = OptionWriter::new(option_value_out, &option_layout);
         let Some(element_ptr) = tensor_element_slot(tensor_value_ref as *mut u8, tensor_tydesc_ref, indices_ptr) else {
             opt.write_none();
-            return;
+            return Ok(());
         };
         crate::c::impls::clone::clone_value(
             rt_ref,
             element_ptr,
             tensor_tydesc_ref.tensor_element_ty().as_ref(),
             opt.payload_ptr(),
-        );
+        )?;
         opt.write_some_tag();
     }
+    Ok(())
 }
 
 /// Where the element at `indices` is, or `None` if an index is past the end
@@ -505,7 +509,7 @@ pub unsafe fn tensor_transpose_impl(
     // fixme in/out/ref etc?
     perm_ptr: *const u32,
     tensor_value_out: *mut u8,
-) {
+) -> RtResult {
     unsafe {
         assert!(!(tensor_value_in.is_null() || perm_ptr.is_null() || tensor_value_out.is_null()), "an argument is null");
 
@@ -532,19 +536,19 @@ pub unsafe fn tensor_transpose_impl(
         assert!(is_permutation(perm_slice), "a transpose's axes are a permutation");
 
         // Allocate new shape array (Usize per dimension).
-        let shape_out_ptr = rt_ref.alloc.alloc(
+        let shape_out_ptr = rt_ref.try_alloc(
             rtdt::INDEX_SIZE,
             rtdt::INDEX_ALIGN,
             rank.into(),
-        ) as *mut rtdt::Index;
+        )? as *mut rtdt::Index;
         assert!(!shape_out_ptr.is_null(), "shape_out_ptr is null");
 
         // Allocate new strides array (Usize per dimension).
-        let strides_out_ptr = rt_ref.alloc.alloc(
+        let strides_out_ptr = rt_ref.try_alloc(
             rtdt::INDEX_SIZE,
             rtdt::INDEX_ALIGN,
             rank.into(),
-        ) as *mut rtdt::Index;
+        )? as *mut rtdt::Index;
 
         let permuted = transpose_view(
             std::slice::from_raw_parts(shape_in_ptr, rank as usize),
@@ -598,6 +602,7 @@ pub unsafe fn tensor_transpose_impl(
         (*tensor_in_ptr).shape = std::ptr::null();
         (*tensor_in_ptr).strides = std::ptr::null();
     }
+    Ok(())
 }
 
 /// Destroys a tensor, freeing all three allocations.
@@ -704,7 +709,7 @@ pub unsafe fn tensor_hyperplane_clone_impl(
     tensor_tydesc_ref: TyDescRef,
     axis0_index: rtdt::IndexRepr,
     sub_tensor_out: *mut u8,
-) {
+) -> RtResult {
     unsafe {
         assert!(!(tensor_value_ref.is_null() || sub_tensor_out.is_null()), "an argument is null");
 
@@ -742,23 +747,23 @@ pub unsafe fn tensor_hyperplane_clone_impl(
             std::ptr::null_mut()
         } else {
             assert!(!ptr_base.is_null(), "tensor_hyperplane_clone: ptr_base is null");
-            let new_data = rt_ref.alloc.alloc(element_size, element_align, sub_total);
+            let new_data = rt_ref.try_alloc(element_size, element_align, sub_total)?;
             new_data
         };
 
         // Allocate shape array for sub-tensor.
-        let new_shape = rt_ref.alloc.alloc(
+        let new_shape = rt_ref.try_alloc(
             rtdt::INDEX_SIZE,
             rtdt::INDEX_ALIGN,
             sub_rank.into(),
-        ) as *mut rtdt::Index;
+        )? as *mut rtdt::Index;
 
         // Allocate strides array for sub-tensor.
-        let new_strides = rt_ref.alloc.alloc(
+        let new_strides = rt_ref.try_alloc(
             rtdt::INDEX_SIZE,
             rtdt::INDEX_ALIGN,
             sub_rank.into(),
-        ) as *mut rtdt::Index;
+        )? as *mut rtdt::Index;
 
         // The copy is laid out row-major, whatever the source's strides.
         let shape = std::slice::from_raw_parts(shape_ptr, rank as usize);
@@ -786,7 +791,7 @@ pub unsafe fn tensor_hyperplane_clone_impl(
                 src_ptr,
                 element_ty.as_ref(),
                 dst_ptr,
-            );
+            )?;
 
             dest_idx += 1;
 
@@ -816,6 +821,7 @@ pub unsafe fn tensor_hyperplane_clone_impl(
         (*out_ptr).strides = new_strides;
         (*out_ptr).layout = rtdt::TensorLayout::RowMajor;
     }
+    Ok(())
 }
 
 /// Creates a slice view of a tensor.
@@ -830,7 +836,7 @@ pub unsafe fn tensor_slice_impl(
     ranges_ptr: *const rtdt::SliceRange,
     result_value_out: *mut u8,
     result_tydesc_ref: TyDescRef,
-) {
+) -> RtResult {
     unsafe {
         // Null pointer checks.
         assert!(!(tensor_value_in.is_null() || ranges_ptr.is_null() || result_value_out.is_null()), "an argument is null");
@@ -875,11 +881,11 @@ pub unsafe fn tensor_slice_impl(
         }
 
         // Allocate new shape array (Usize per dimension).
-        let new_shape_ptr = rt_ref.alloc.alloc(
+        let new_shape_ptr = rt_ref.try_alloc(
             rtdt::INDEX_SIZE,
             rtdt::INDEX_ALIGN,
             rank.into(),
-        ) as *mut rtdt::Index;
+        )? as *mut rtdt::Index;
 
         if new_shape_ptr.is_null() {
             return error_path(
@@ -892,11 +898,11 @@ pub unsafe fn tensor_slice_impl(
         }
 
         // Allocate new strides array (Usize per dimension).
-        let new_strides_ptr = rt_ref.alloc.alloc(
+        let new_strides_ptr = rt_ref.try_alloc(
             rtdt::INDEX_SIZE,
             rtdt::INDEX_ALIGN,
             rank.into(),
-        ) as *mut rtdt::Index;
+        )? as *mut rtdt::Index;
 
         if new_strides_ptr.is_null() {
             // Clean up shape allocation.
@@ -957,7 +963,7 @@ pub unsafe fn tensor_slice_impl(
         let result_ptr = result_value_out as *mut rtdt::Result;
         std::ptr::write(&mut (*result_ptr).tag, rtdt::ResultTag::Ok);
 
-        return;
+        return Ok(());
 
         // Helper function for error path.
         unsafe fn error_path(
@@ -966,7 +972,7 @@ pub unsafe fn tensor_slice_impl(
             _tensor_tydesc_ref: TyDescRef,
             result_value_out: *mut u8,
             result_tydesc_ref: TyDescRef,
-        ) {
+        ) -> RtResult {
             unsafe {
                 // Copy the tensor into the result's error payload.
                 let payload_ptr = compute_result_payload_ptr(result_value_out, result_tydesc_ref);
@@ -979,6 +985,7 @@ pub unsafe fn tensor_slice_impl(
                 let result_ptr = result_value_out as *mut rtdt::Result;
                 std::ptr::write(&mut (*result_ptr).tag, rtdt::ResultTag::Err);
             }
+            Ok(())
         }
 
         // Helper to compute payload offset in Result<T>.
@@ -1016,7 +1023,7 @@ pub unsafe fn tensor_reshape_impl(
     new_shape_tydesc_ref: TyDescRef,
     result_value_out: *mut u8,
     result_tydesc_ref: TyDescRef,
-) {
+) -> RtResult {
     unsafe {
         // Validate inputs.
         assert!(!(tensor_value_in.is_null() || new_shape_in.is_null() || result_value_out.is_null()), "an argument is null");
@@ -1062,7 +1069,7 @@ pub unsafe fn tensor_reshape_impl(
         }
 
         // Allocate new strides array (Usize per dimension).
-        let new_strides_ptr = rt_ref.alloc.alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, new_rank.0);
+        let new_strides_ptr = rt_ref.try_alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, new_rank.0)?;
         if new_strides_ptr.is_null() {
             crate::c::impls::list::list_destroy_impl(rt_ref, new_shape_in, new_shape_tydesc_ref);
             return error_path(rt_ref, tensor_value_in, tensor_tydesc_ref, result_value_out, result_tydesc_ref);
@@ -1075,7 +1082,7 @@ pub unsafe fn tensor_reshape_impl(
         }
 
         // Allocate new shape array (Usize per dimension).
-        let new_shape_alloc_ptr = rt_ref.alloc.alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, new_rank.0);
+        let new_shape_alloc_ptr = rt_ref.try_alloc(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, new_rank.0)?;
         if new_shape_alloc_ptr.is_null() {
             // Free new_strides before returning.
             rt_ref.alloc.free(rtdt::INDEX_SIZE, rtdt::INDEX_ALIGN, new_rank.0, new_strides_ptr);
@@ -1114,7 +1121,7 @@ pub unsafe fn tensor_reshape_impl(
         let result_ptr = result_value_out as *mut rtdt::Result;
         std::ptr::write(&mut (*result_ptr).tag, rtdt::ResultTag::Ok);
 
-        return;
+        return Ok(());
 
         // Helper function for error path.
         unsafe fn error_path(
@@ -1123,7 +1130,7 @@ pub unsafe fn tensor_reshape_impl(
             _tensor_tydesc_ref: TyDescRef,
             result_value_out: *mut u8,
             result_tydesc_ref: TyDescRef,
-        ) {
+        ) -> RtResult {
             unsafe {
                 // Copy the tensor into the result's error payload.
                 let payload_ptr = compute_result_payload_ptr(result_value_out, result_tydesc_ref);
@@ -1136,6 +1143,7 @@ pub unsafe fn tensor_reshape_impl(
                 let result_ptr = result_value_out as *mut rtdt::Result;
                 std::ptr::write(&mut (*result_ptr).tag, rtdt::ResultTag::Err);
             }
+            Ok(())
         }
 
         // Helper to compute payload offset in Result<T>.

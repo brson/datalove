@@ -41,8 +41,8 @@ unsafe fn div_nonzero(
 ) -> RtStatus {
     let mut overflow = true;
     unsafe {
-        datalove_rt::c::dtlv_rti_int_div_checked(
-            rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td, &mut overflow)
+        assert_eq!(datalove_rt::c::dtlv_rti_int_div_checked(
+            rt, AnyRef::new(a), &*a_td, AnyRef::new(b), &*b_td, AnyOut::new(out), &*out_td, &mut overflow), datalove_rt::c::RtStatus::Ok)
     };
     assert!(!overflow, "the divisor is not zero");
     // In the shape of the operators that can fail, which division cannot.
@@ -415,7 +415,7 @@ fn test_int_neg_positive() -> AnyResult<()> {
     assert!(!result_ptr.is_null());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_int_neg(rt.handle(), AnyRef::new(ptr_a), &*tydesc_a, AnyOut::new(result_ptr), &*tydesc_a)
+        assert_eq!(datalove_rt::c::dtlv_rti_int_neg(rt.handle(), AnyRef::new(ptr_a), &*tydesc_a, AnyOut::new(result_ptr), &*tydesc_a), datalove_rt::c::RtStatus::Ok)
     };
 
     let eq_result = unsafe {
@@ -452,7 +452,7 @@ fn test_int_neg_negative() -> AnyResult<()> {
     assert!(!result_ptr.is_null());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_int_neg(rt.handle(), AnyRef::new(ptr_a), &*tydesc_a, AnyOut::new(result_ptr), &*tydesc_a)
+        assert_eq!(datalove_rt::c::dtlv_rti_int_neg(rt.handle(), AnyRef::new(ptr_a), &*tydesc_a, AnyOut::new(result_ptr), &*tydesc_a), datalove_rt::c::RtStatus::Ok)
     };
 
     let eq_result = unsafe {
@@ -489,7 +489,7 @@ fn test_int_neg_zero() -> AnyResult<()> {
     assert!(!result_ptr.is_null());
 
     unsafe {
-        datalove_rt::c::dtlv_rti_int_neg(rt.handle(), AnyRef::new(ptr_a), &*tydesc_a, AnyOut::new(result_ptr), &*tydesc_a)
+        assert_eq!(datalove_rt::c::dtlv_rti_int_neg(rt.handle(), AnyRef::new(ptr_a), &*tydesc_a, AnyOut::new(result_ptr), &*tydesc_a), datalove_rt::c::RtStatus::Ok)
     };
 
     let eq_result = unsafe {
@@ -626,13 +626,13 @@ fn test_int_div_by_zero() -> AnyResult<()> {
 
     let mut overflow = false;
     unsafe {
-        datalove_rt::c::dtlv_rti_int_div_checked(
+        assert_eq!(datalove_rt::c::dtlv_rti_int_div_checked(
             rt.handle(),
             AnyRef::new(ptr_a), &*tydesc_a,
             AnyRef::new(ptr_b), &*tydesc_b,
             AnyOut::new(result_ptr), &*tydesc_a,
             &mut overflow,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert!(overflow, "division by zero should say so");
 
@@ -1860,7 +1860,7 @@ fn assign_values<'db>(
 unsafe fn clone_int(rt: &Runtime, value: *const u8, tydesc: *const datalove_rtdt::TyDesc) -> *const u8 {
     unsafe {
         let copy = datalove_rt::c::dtlv_rti_mem_alloc_local(rt.handle(), &*tydesc, 1);
-        datalove_rt::c::dtlv_rti_clone_local(rt.handle(), AnyRef::new(value), &*tydesc, AnyOut::new(copy), &*tydesc);
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(rt.handle(), AnyRef::new(value), &*tydesc, AnyOut::new(copy), &*tydesc), datalove_rt::c::RtStatus::Ok);
         copy
     }
 }
@@ -1916,12 +1916,12 @@ fn test_int_assign_agrees_with_binary_ops() -> AnyResult<()> {
     let div: (BinaryIntOp, AssignIntOp) = (
         |rt, a, b, out, td| {
             let mut overflow = false;
-            unsafe { dtlv_rti_int_div_checked(rt, AnyRef::new(a), td, AnyRef::new(b), td, AnyOut::new(out), td, &mut overflow) };
+            unsafe { assert_eq!(dtlv_rti_int_div_checked(rt, AnyRef::new(a), td, AnyRef::new(b), td, AnyOut::new(out), td, &mut overflow), datalove_rt::c::RtStatus::Ok) };
             !overflow
         },
         |rt, a, b, td| {
             let mut overflow = false;
-            unsafe { dtlv_rti_int_div_assign_checked(rt, AnyMut::new(a), td, AnyRef::new(b), td, &mut overflow) };
+            unsafe { assert_eq!(dtlv_rti_int_div_assign_checked(rt, AnyMut::new(a), td, AnyRef::new(b), td, &mut overflow), datalove_rt::c::RtStatus::Ok) };
             !overflow
         },
     );

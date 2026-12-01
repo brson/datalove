@@ -437,7 +437,7 @@ mod tests {
                 &tydesc,
                 b"hello world".as_ptr(),
                 11,
-            ), crate::c::RtStatus::Ok);
+            ), Ok(()));
 
             any_destroy_local(
                 crate::c::impls::rt_local::from_handle(rt_handle),
@@ -515,7 +515,7 @@ mod tests {
                 &string_tydesc,
                 b"test".as_ptr(),
                 4,
-            ), crate::c::RtStatus::Ok);
+            ), Ok(()));
 
             // Verify string was created.
             assert!(!tuple.field1.data().is_null());
@@ -672,7 +672,7 @@ mod tests {
                 &string_tydesc,
                 b"hello data".as_ptr(),
                 10,
-            ), crate::c::RtStatus::Ok);
+            ), Ok(()));
 
             // Create Data with TwoPointers encoding.
             let mut data = rtdt::Data::from_pointers(&string_tydesc, inner_string_ptr as *const u8);
@@ -800,7 +800,7 @@ mod tests {
                 &string_tydesc,
                 b"error occurred".as_ptr(),
                 14,
-            ), crate::c::RtStatus::Ok);
+            ), Ok(()));
 
             // Create Error with TwoPointers encoding.
             let data = rtdt::Data::from_pointers(&string_tydesc, inner_string_ptr as *const u8);

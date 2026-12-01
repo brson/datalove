@@ -54,9 +54,11 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let push_ref = self.module.declare_func_in_func(runtime.list_push, builder.func);
         for elem in elements {
             let elem_ptr = self.get_operand_ptr(builder, elem)?;
-            builder.ins().call(push_ref, &[
+            let call = builder.ins().call(push_ref, &[
                 rt_handle, list_ptr, list_tydesc_ptr, elem_ptr, elem_tydesc_ptr
             ]);
+            let status = builder.inst_results(call)[0];
+            self.stop_unless_ok(builder, status)?;
         }
 
         // Store pointer for this value.
@@ -114,9 +116,11 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let insert_ref = self.module.declare_func_in_func(runtime.set_insert, builder.func);
         for elem in elements {
             let elem_ptr = self.get_operand_ptr(builder, elem)?;
-            builder.ins().call(insert_ref, &[
+            let call = builder.ins().call(insert_ref, &[
                 rt_handle, set_ptr, set_tydesc_ptr, elem_ptr, elem_tydesc_ptr, bool_ptr
             ]);
+            let status = builder.inst_results(call)[0];
+            self.stop_unless_ok(builder, status)?;
         }
 
         // Store pointer for this value.
@@ -169,11 +173,13 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         for (key, val) in entries {
             let key_ptr = self.get_operand_ptr(builder, key)?;
             let val_ptr = self.get_operand_ptr(builder, val)?;
-            builder.ins().call(insert_ref, &[
+            let call = builder.ins().call(insert_ref, &[
                 rt_handle, map_ptr, map_tydesc_ptr,
                 key_ptr, key_tydesc_ptr,
                 val_ptr, val_tydesc_ptr
             ]);
+            let status = builder.inst_results(call)[0];
+            self.stop_unless_ok(builder, status)?;
         }
 
         // Store pointer for this value.
@@ -230,6 +236,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             let alloc_ref = self.module.declare_func_in_func(runtime.mem_alloc_raw, builder.func);
             let call = builder.ins().call(alloc_ref, &[rt_handle, size, align, count]);
             let buffer = builder.inst_results(call)[0];
+            self.stop_if_null(builder, buffer)?;
             let stride = builder.ins().uextend(PTR_TYPE, size);
             for (i, elem) in elements.iter().enumerate() {
                 let src = self.get_operand_ptr(builder, elem)?;
@@ -275,7 +282,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let init_ref = self.module.declare_func_in_func(runtime.tensor_init, builder.func);
         let element_count_val = builder.ins().iconst(INDEX_TYPE, element_count as i64);
         let rank_val = builder.ins().iconst(cl_types::I32, rank as i64);
-        builder.ins().call(init_ref, &[
+        let call = builder.ins().call(init_ref, &[
             rt_handle,
             data_ptr,
             element_count_val,
@@ -285,6 +292,8 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             tensor_ptr,
             tensor_tydesc_ptr,
         ]);
+        let status = builder.inst_results(call)[0];
+        self.stop_unless_ok(builder, status)?;
         if let Some((buffer, size, align, count)) = dynamic_buffer {
             let free_ref = self.module.declare_func_in_func(runtime.mem_free_raw, builder.func);
             builder.ins().call(free_ref, &[rt_handle, size, align, count, buffer]);
@@ -333,9 +342,11 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         for row in rows {
             let row_ptr = self.get_operand_ptr(builder, row)?;
             let row_tydesc_ptr = self.operand_tydesc(builder, row)?;
-            builder.ins().call(push_ref, &[
+            let call = builder.ins().call(push_ref, &[
                 rt_handle, table_ptr, table_tydesc_ptr, row_ptr, row_tydesc_ptr
             ]);
+            let status = builder.inst_results(call)[0];
+            self.stop_unless_ok(builder, status)?;
         }
 
         // Store pointer for this value.

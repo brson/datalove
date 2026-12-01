@@ -620,14 +620,14 @@ fn test_btreeset_remove_existing() -> AnyResult<()> {
     let mut was_removed = 0u8;
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_remove_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
             rt,
             rtdt::AnyMut::new(set_ptr),
             &*set_tydesc,
             rtdt::AnyRef::from_ref(&remove_element),
             &*element_tydesc,
             rtdt::AnyOut::new(std::ptr::from_mut(&mut was_removed).cast()),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(was_removed, 1);
     assert_eq!(set.len, rtdt::Index::ZERO);
@@ -687,14 +687,14 @@ fn test_btreeset_remove_nonexistent() -> AnyResult<()> {
     let mut was_removed = 0u8;
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_remove_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
             rt,
             rtdt::AnyMut::new(set_ptr),
             &*set_tydesc,
             rtdt::AnyRef::from_ref(&remove_element),
             &*element_tydesc,
             rtdt::AnyOut::new(std::ptr::from_mut(&mut was_removed).cast()),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(was_removed, 0);
     assert_eq!(set.len, rtdt::Index(1));
@@ -796,14 +796,14 @@ fn test_btreeset_clone_from_slice_single() -> AnyResult<()> {
     let slice = vec![42u32];
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
             rt,
             slice.as_ptr() as *const u8,
             (slice.len() as u32).into(),
             &*element_tydesc,
             rtdt::AnyOut::new(set_ptr),
             &*set_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(set.len, rtdt::Index(1));
 
@@ -1123,14 +1123,14 @@ fn test_btreeset_remove_1000_elements() -> AnyResult<()> {
         let mut was_removed = 0u8;
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreeset_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
                 rt,
                 rtdt::AnyMut::new(set_ptr),
                 &*set_tydesc,
                 rtdt::AnyRef::from_ref(&remove_element),
                 &*element_tydesc,
                 rtdt::AnyOut::new(std::ptr::from_mut(&mut was_removed).cast()),
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(was_removed, 1);
     }
@@ -1168,14 +1168,14 @@ fn test_btreeset_clone_from_slice_1000() -> AnyResult<()> {
     let slice: Vec<u32> = (0u32..1000).collect();
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
             rt,
             slice.as_ptr() as *const u8,
             (slice.len() as u32).into(),
             &*element_tydesc,
             rtdt::AnyOut::new(set_ptr),
             &*set_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(set.len, rtdt::Index(1000));
 
@@ -1256,14 +1256,14 @@ fn test_btreeset_insert_remove_cycles_1000() -> AnyResult<()> {
         let mut was_removed = 0u8;
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreeset_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
                 rt,
                 rtdt::AnyMut::new(set_ptr),
                 &*set_tydesc,
                 rtdt::AnyRef::from_ref(&remove_element),
                 &*element_tydesc,
                 rtdt::AnyOut::new(std::ptr::from_mut(&mut was_removed).cast()),
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
     }
 
@@ -1387,14 +1387,14 @@ fn test_btreeset_clone_from_slice_empty() -> AnyResult<()> {
     let slice: Vec<u32> = vec![];
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
             rt,
             slice.as_ptr() as *const u8,
             (slice.len() as u32).into(),
             &*element_tydesc,
             rtdt::AnyOut::new(set_ptr),
             &*set_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(set.len, rtdt::Index::ZERO);
     assert!(set.root.is_null());
@@ -1430,14 +1430,14 @@ fn test_btreeset_clone_from_slice_multiple() -> AnyResult<()> {
     let slice: Vec<u32> = vec![10, 20, 30, 40, 50];
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
             rt,
             slice.as_ptr() as *const u8,
             (slice.len() as u32).into(),
             &*element_tydesc,
             rtdt::AnyOut::new(set_ptr),
             &*set_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(set.len, rtdt::Index(5));
 
@@ -1489,14 +1489,14 @@ fn test_btreeset_clone_from_slice_with_duplicates() -> AnyResult<()> {
     let slice: Vec<u32> = vec![10, 20, 10, 30, 20, 10];
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
             rt,
             slice.as_ptr() as *const u8,
             (slice.len() as u32).into(),
             &*element_tydesc,
             rtdt::AnyOut::new(set_ptr),
             &*set_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(set.len, rtdt::Index(3), "Set should have 3 unique elements");
 
@@ -1553,14 +1553,14 @@ fn test_btreeset_clone_from_slice_strings() -> AnyResult<()> {
         .collect();
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
             rt,
             runtime_strings.as_ptr() as *const u8,
             (runtime_strings.len() as u32).into(),
             &*element_tydesc,
             rtdt::AnyOut::new(set_ptr),
             &*set_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(set.len, rtdt::Index(3));
 
@@ -1605,14 +1605,14 @@ fn test_btreeset_clone_from_slice_reverse_order() -> AnyResult<()> {
     let slice: Vec<u32> = (0u32..100).rev().collect();
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_clone_from_slice_local(
             rt,
             slice.as_ptr() as *const u8,
             (slice.len() as u32).into(),
             &*element_tydesc,
             rtdt::AnyOut::new(set_ptr),
             &*set_tydesc,
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(set.len, rtdt::Index(100));
 
@@ -1876,14 +1876,14 @@ fn test_btreeset_string_remove() -> AnyResult<()> {
     let mut was_removed = 0u8;
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_remove_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
             rt,
             rtdt::AnyMut::new(set_ptr),
             &*set_tydesc,
             rtdt::AnyRef::from_ref(&search),
             &*element_tydesc,
             rtdt::AnyOut::new(std::ptr::from_mut(&mut was_removed).cast()),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(was_removed, 1);
     assert_eq!(set.len, rtdt::Index::ZERO);
@@ -2572,14 +2572,14 @@ fn test_btreeset_remove_pattern_every_other() -> AnyResult<()> {
         let mut was_removed = 0u8;
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreeset_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
                 rt,
                 rtdt::AnyMut::new(set_ptr),
                 &*set_tydesc,
                 rtdt::AnyRef::from_ref(&remove_element),
                 &*element_tydesc,
                 rtdt::AnyOut::new(std::ptr::from_mut(&mut was_removed).cast()),
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(was_removed, 1);
     }
@@ -2647,14 +2647,14 @@ fn test_btreeset_remove_pattern_every_third() -> AnyResult<()> {
         let mut was_removed = 0u8;
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreeset_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
                 rt,
                 rtdt::AnyMut::new(set_ptr),
                 &*set_tydesc,
                 rtdt::AnyRef::from_ref(&remove_element),
                 &*element_tydesc,
                 rtdt::AnyOut::new(std::ptr::from_mut(&mut was_removed).cast()),
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         if was_removed == 1 {
             removed_count += 1;
@@ -2798,14 +2798,14 @@ fn test_btreeset_ascending_descending_pattern() -> AnyResult<()> {
         let mut was_removed = 0u8;
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreeset_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
                 rt,
                 rtdt::AnyMut::new(set_ptr),
                 &*set_tydesc,
                 rtdt::AnyRef::from_ref(&remove_element),
                 &*element_tydesc,
                 rtdt::AnyOut::new(std::ptr::from_mut(&mut was_removed).cast()),
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(was_removed, 1);
     }
@@ -2904,14 +2904,14 @@ fn test_btreeset_remove_from_empty() -> AnyResult<()> {
     let mut was_removed = 0u8;
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_remove_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
             rt,
             rtdt::AnyMut::new(set_ptr),
             &*set_tydesc,
             rtdt::AnyRef::from_ref(&remove_element),
             &*element_tydesc,
             rtdt::AnyOut::new(std::ptr::from_mut(&mut was_removed).cast()),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(was_removed, 0);
     assert_eq!(set.len, rtdt::Index::ZERO);
@@ -3172,14 +3172,14 @@ fn test_btreeset_alternating_insert_remove_same() -> AnyResult<()> {
         let mut was_removed = 0u8;
 
         unsafe {
-            datalove_rt::c::dtlv_rti_btreeset_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
                 rt,
                 rtdt::AnyMut::new(set_ptr),
                 &*set_tydesc,
                 rtdt::AnyRef::from_ref(&remove_element),
                 &*element_tydesc,
                 rtdt::AnyOut::new(std::ptr::from_mut(&mut was_removed).cast()),
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(set.len, rtdt::Index::ZERO);
     }
@@ -3328,14 +3328,14 @@ fn test_btreeset_tuples() -> AnyResult<()> {
     let mut was_removed = 0u8;
 
     unsafe {
-        datalove_rt::c::dtlv_rti_btreeset_remove_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
             rt,
             rtdt::AnyMut::new(set_ptr),
             &*set_tydesc,
             rtdt::AnyRef::from_ref(&remove_tuple),
             &*element_tydesc,
             rtdt::AnyOut::new(std::ptr::from_mut(&mut was_removed).cast()),
-        )
+        ), datalove_rt::c::RtStatus::Ok)
     };
     assert_eq!(was_removed, 1);
     assert_eq!(set.len, rtdt::Index(1));
@@ -3524,9 +3524,9 @@ unsafe fn insert_u32(rt: datalove_rt::c::LocalRtHandle, set: &mut rtdt::Set, set
 unsafe fn remove_u32(rt: datalove_rt::c::LocalRtHandle, set: &mut rtdt::Set, set_td: *const rtdt::TyDesc, elem_td: *const rtdt::TyDesc, x: u32) -> u8 {
     unsafe {
         let mut removed = 0u8;
-        datalove_rt::c::dtlv_rti_btreeset_remove_local(
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
             rt, rtdt::AnyMut::new(set as *mut rtdt::Set as *mut u8), &*set_td, rtdt::AnyRef::from_ref(&x), &*elem_td, rtdt::AnyOut::new(std::ptr::from_mut(&mut removed).cast()),
-        );
+        ), datalove_rt::c::RtStatus::Ok);
         removed
     }
 }
@@ -3592,9 +3592,9 @@ fn test_btreeset_remove_from_built_set() -> AnyResult<()> {
         let mut set = rtdt::Set { root: ptr::null(), len: rtdt::Index::ZERO };
         let mut slice: Vec<u32> = (0..n).collect();
         unsafe {
-            datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
                 rt, rtdt::AnyOut::new(&mut set as *mut rtdt::Set as *mut u8), &*elem_td, slice.as_mut_ptr() as *mut u8, n.into(),
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         for &x in &slice {
             let mut contains = 0u8;
@@ -3655,9 +3655,9 @@ fn test_btreeset_string_remove_rebalances() -> AnyResult<()> {
         let mut s = unsafe { create_runtime_string(rt, &format!("element-{x:05}"), elem_td) };
         let mut removed = 0u8;
         unsafe {
-            datalove_rt::c::dtlv_rti_btreeset_remove_local(
+            assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
                 rt, rtdt::AnyMut::new(set_ptr), &*set_td, rtdt::AnyRef::from_ref(&s), &*elem_td, rtdt::AnyOut::new(std::ptr::from_mut(&mut removed).cast()),
-            )
+            ), datalove_rt::c::RtStatus::Ok)
         };
         assert_eq!(removed, 1);
         unsafe { datalove_rt::c::dtlv_rti_string_destroy_local(rt, rtdt::AnyOwned::new(&mut s as *mut rtdt::String as *mut u8), &*elem_td) };
