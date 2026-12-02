@@ -33,10 +33,10 @@ use datalove_datafun::worldfile_analysis::{AnalysisOptions, analyze_worldfile_wi
 use datalove_datafun_pkg::package_load_worldfile::parse_worldfile_sections;
 use datalove_worldgen::{WorldGenConfig, gen_worldfile_with};
 
-/// datalove-datafun's differential harness, shared with its
-/// `engine_tests` and `worldgen_engine_tests`, so that this target holds
-/// the engines to the same reference those do.
-#[path = "../../datalove-datafun/tests/engines/mod.rs"]
+/// datalove-tests' differential harness, shared with its `engine_tests`
+/// and `worldgen_engine_tests`, so that this target holds the engines to the
+/// same reference those do.
+#[path = "../../datalove-tests/tests/engines/mod.rs"]
 #[allow(dead_code)]
 mod harness;
 

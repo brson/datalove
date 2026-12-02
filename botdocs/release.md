@@ -106,3 +106,17 @@ using it.
 The rule that came out of it: a test that needs the whole driver to
 exercise one crate cannot live in that crate. It goes in `datalove-tests`,
 which exists for suites that span the workspace and is `publish = false`.
+
+Two more turned up preparing 0.2.0, both from the engine tests in
+`datalove-datafun`. They took the system library from
+`datalove-sys-packages`, which is built on the driver, and generated worlds
+with `datalove-worldgen`, whose coverage test has the driver as a
+dev-dependency. The second is a cycle although neither side is a normal
+dependency: cargo orders a workspace publish by every dependency that carries
+a version, dev ones included, and stops at the first it cannot resolve. Both
+went away when `engine_tests`, `worldgen_engine_tests` and their fixtures
+moved to `datalove-tests`, by the rule above.
+
+A dev-dependency named by path alone is dropped when a crate is packaged, and
+so is not an edge. That is why a published crate can name
+`datalove-exampletest` by path though it never publishes.

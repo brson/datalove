@@ -9,6 +9,9 @@ edition.workspace = true
 publish = false
 repository.workspace = true
 
+[features]
+index-64 = ["datalove-datafun/index-64", "datalove-exampletest/index-64"]
+
 [dependencies]
 rmx.workspace = true
 datalove-worldgen.workspace = true
@@ -36,8 +39,26 @@ serde = { workspace = true, features = ["derive"] }
 ron = "0.8"
 datalove-script-engine.workspace = true
 datalove-repl.workspace = true
+# For the engine tests, which run every program on every engine. They lived in
+# `datalove-datafun`, where the system library they compile against was a
+# dependency cycle: `datalove-sys-packages` is built on the driver.
+datalove-sys-packages.workspace = true
+datalove-datafun-pkg.workspace = true
+datalove-datafun-interp.workspace = true
+datalove-datafun-cranelift-aot.workspace = true
+datalove-datafun-c-aot.workspace = true
 
 [[test]]
 name = "generative_reactive_tests"
 path = "tests/generative_reactive_tests.rs"
+harness = false
+
+[[test]]
+name = "engine_tests"
+path = "tests/engine_tests.rs"
+harness = false
+
+[[test]]
+name = "worldgen_engine_tests"
+path = "tests/worldgen_engine_tests.rs"
 harness = false

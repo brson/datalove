@@ -62,7 +62,7 @@ test-slow:
 # far past them, about two minutes in a debug build. A failing world is
 # shrunk and written out; see the test's docs.
 test-worldgen-engines SEED='1000000' COUNT='1000':
-    WORLDGEN_ENGINES_SEED={{SEED}} WORLDGEN_ENGINES_COUNT={{COUNT}} DATALOVE_LEAK_CHECK={{LEAK_CHECK}} cargo test -p datalove-datafun --test worldgen_engine_tests
+    WORLDGEN_ENGINES_SEED={{SEED}} WORLDGEN_ENGINES_COUNT={{COUNT}} DATALOVE_LEAK_CHECK={{LEAK_CHECK}} cargo test -p datalove-tests --test worldgen_engine_tests
 
 # What of the language generated programs cover, printed. Over seeds other
 # than the test's default only a kind written down as never generated that
@@ -241,7 +241,7 @@ test-miri-libs *ARGS='':
 # borrows the run stops in crossbeam before reaching the interpreter.
 test-miri-interp *ARGS='':
     env MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" \
-        cargo +nightly miri test -p datalove-datafun --test engine_tests {{ARGS}}
+        cargo +nightly miri test -p datalove-tests --test engine_tests {{ARGS}}
 
 # The standard library fixtures under Miri, with the compiling done natively:
 # the native run compiles each fixture and writes its IR to target/ir-replay,
@@ -324,7 +324,7 @@ fuzz-shrink INPUT:
     cargo run -q -p datalove-fuzz --bin world -- "{{INPUT}}" > "$world"
     echo "the input's world: $world"
     WORLDGEN_ENGINES_SHRINK="$world" DATALOVE_LEAK_CHECK={{LEAK_CHECK}} \
-        cargo test -q -p datalove-datafun --test worldgen_engine_tests
+        cargo test -q -p datalove-tests --test worldgen_engine_tests
 
 # Shrink the session a failing reactive input makes, as
 # generative_reactive_tests shrinks a failing seed's: changes, then units,

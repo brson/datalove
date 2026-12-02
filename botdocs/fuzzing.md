@@ -48,7 +48,7 @@ programs, so it reaches the type checker, ownership and lowering on every
 input.
 
 `engines` is the fuzzed form of `just test-worldgen-engines`. It includes
-datalove-datafun's `tests/engines/mod.rs` with `#[path]` and calls its
+datalove-tests' `tests/engines/mod.rs` with `#[path]` and calls its
 `check`, so it holds the engines to the same reference and the same list
 of engines as `engine_tests` does. `WorldGenConfig::everything()` never writes
 a world as one fragment, so the AOT backends never apply. They would need a

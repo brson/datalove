@@ -467,7 +467,7 @@ through the runtime. What differed from the plan, or was found on the way:
 Datafun takes recursive types on the interpreter, the bytecode engine, the
 JIT and its tiered and chaos configurations, Cranelift AOT and C AOT. The
 fixtures are `rec_*` in `crates/datalove-datafun-compiler/tests/fixtures/tycheck`
-and `crates/datalove-datafun/tests/fixtures/engines`, and
+and `crates/datalove-tests/tests/fixtures/engines`, and
 `crates/datalove-cli/tests/fixtures/backend/37_recursive_types.dfs` and
 `38_recursive_enum_built.dfs`, which are Storage's and Towers' shapes and a
 JSON tree built with `list.push`, run through the binary with `sys/std`.

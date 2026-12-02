@@ -38,7 +38,8 @@ HAND = [
     ["cargo", "test", "-p", "datalove-datafun",
      "--test", "script_reactivity_tests", "--test", "script_scenario_tests",
      "--test", "script_splice_tests", "--test", "script_exec_reactivity_tests",
-     "--test", "edit_reach_tests", "--test", "script_graph_tests", "--test", "engine_tests"],
+     "--test", "edit_reach_tests", "--test", "script_graph_tests"],
+    ["cargo", "test", "-p", "datalove-tests", "--test", "engine_tests"],
     ["cargo", "test", "-p", "datalove-script-engine"],
     ["cargo", "test", "-p", "datalove-doc-fixtures"],
 ]

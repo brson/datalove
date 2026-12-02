@@ -25,7 +25,7 @@ datalove-datafun-parser.workspace = true
 datalove-datafun-pkg.workspace = true
 datalove-worldgen.workspace = true
 datalove-sys-packages.workspace = true
-# For the engines target, which includes datalove-datafun's
+# For the engines target, which includes datalove-tests'
 # tests/engines/mod.rs; these are what that module uses.
 datalove-datafun-compiler.workspace = true
 datalove-datafun-interp.workspace = true

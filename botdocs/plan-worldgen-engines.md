@@ -44,7 +44,7 @@ generator that writes programs worth comparing.
 
 ## One oracle
 
-`crates/datalove-datafun/tests/engines/mod.rs` holds what `engine_tests` did
+`crates/datalove-tests/tests/engines/mod.rs` holds what `engine_tests` did
 to one program: run it on the reference, run it on each other engine that
 applies, and say where they first differ. `engine_tests` reads fixtures and
 hands them to it; `worldgen_engine_tests` generates worldfiles and hands them

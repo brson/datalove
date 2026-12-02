@@ -54,10 +54,6 @@ index-64 = [
 ]
 
 [dev-dependencies]
-# For generated programs to run on every engine.
-datalove-worldgen.workspace = true
-# For the programs among them that call the standard library.
-datalove-sys-packages.workspace = true
 datalove-exampletest.path = "../datalove-exampletest"
 datalove-datalit.workspace = true
 datalove-datalit-bin.workspace = true
@@ -95,18 +91,8 @@ path = "tests/ir_lower_script_tests.rs"
 harness = false
 
 [[test]]
-name = "engine_tests"
-path = "tests/engine_tests.rs"
-harness = false
-
-[[test]]
 name = "literal_equiv_tests"
 path = "tests/literal_equiv_tests.rs"
-harness = false
-
-[[test]]
-name = "worldgen_engine_tests"
-path = "tests/worldgen_engine_tests.rs"
 harness = false
 
 [[test]]
