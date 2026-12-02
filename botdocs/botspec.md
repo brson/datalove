@@ -1160,8 +1160,10 @@ Place expressions:
   `(: R / r).field`, `(: [u8] / (r.xs))[i]?`
 
 A hint says what type a place is and nothing else: a hinted place is the place,
-wherever a place is asked for. `(: R / r).x` is the place `r.x`, passed `mut`
-as `r.x` is, told apart from `r.y` by O010, and walked where it is by `for`.
+wherever a place is read or passed. `(: R / r).x` is the place `r.x`, passed
+`mut` as `r.x` is, told apart from `r.y` by O010, and walked where it is by
+`for`. A `set` target is the exception: its root is a bare name (Section 8.3),
+since the target's type is already the type a hint would say.
 
 Value expressions:
 - Literals, function calls, arithmetic results, constructors, `@` clones
@@ -1293,7 +1295,7 @@ In consume context (`let`, `ret`, `in` param), copy-type elements are copied
 out freely. Linear-type elements require explicit `@` clone -- moving an
 element out of its container would leave a hole. A `set` target has one
 indexing form a read does not: a bare index on a map, which inserts
-(Section 8.3).
+(Section 8.3). And one form it lacks: a hint, since its root is a bare name.
 
 ### 7.6 Parallel with Checked Arithmetic
 
@@ -1454,7 +1456,8 @@ set m[key]? = v            // update: fail if key absent
 set m[key] = v             // upsert: insert or overwrite
 ```
 
-The `set` target is a place expression (see Section 7). The root must be
+The `set` target is a place expression (see Section 7) whose root is a bare
+name, not a hinted place: `set (: R / r).x = v` is P009. The root must be
 `var`, `mut` or `out` (F055 otherwise); an `out` parameter is written whole
 (Section 8.5). Mutability propagates backward through the
 chain: `set a[i]?.x = 5` needs mutable access to `a[i]?` and so to `a`, so a

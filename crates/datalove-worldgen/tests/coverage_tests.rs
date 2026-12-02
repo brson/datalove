@@ -208,7 +208,7 @@ const NOT_YET_GENERATED: &[(&str, &str, &str)] = &[
     ("shape", "require of a rider", "natives need a rider to resolve against"),
 
     // Not gaps: neither can be written.
-    ("shape", "set of a hinted place", "the parser takes only a name as the root of a `set` target, though the spec's section 7.1 says a hinted place is a place wherever one is asked for"),
+    ("shape", "set of a hinted place", "a `set` target's root is a bare name, not a hinted place (spec section 8.3)"),
     ("shape", "intrinsic call with a mode", "an intrinsic takes every argument by value, and a marker on one is an error (spec section 8.5)"),
 ];
 
