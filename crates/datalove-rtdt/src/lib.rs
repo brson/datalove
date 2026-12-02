@@ -372,13 +372,36 @@ pub struct Int {
     // "limbs"
     pub data: *const u32,
     // abs(size_and_sign) == number of limbs;
-    // sign(size_and_sign) == sign of self
-    pub size_and_sign: i32,
+    // sign(size_and_sign) == sign of self.
+    //
+    // An offset, so that under index-64 no int can have more limbs than an
+    // address space holds, and one too large to hold is out of memory.
+    pub size_and_sign: OffsetRepr,
     // Limbs allocated.
     pub capacity: Index,
 }
 
 impl Int {
+    /// The most limbs an `Int` holds, as many as its size counts.
+    ///
+    /// Under index-64 that is more than an address space holds, so an int
+    /// too large to hold cannot be told from one there is no memory for.
+    pub const MAX_LIMBS: usize = if OffsetRepr::MAX as u64 > usize::MAX as u64 {
+        usize::MAX
+    } else {
+        OffsetRepr::MAX as usize
+    };
+
+    /// The `size_and_sign` of an int of `len` limbs, negative if `negative`.
+    ///
+    /// `len` is at most [`Int::MAX_LIMBS`].
+    #[inline]
+    pub const fn signed_size(len: usize, negative: bool) -> OffsetRepr {
+        debug_assert!(len <= Self::MAX_LIMBS, "more limbs than an int holds");
+        let size = len as OffsetRepr;
+        if negative { -size } else { size }
+    }
+
     /// The value written in base ten.
     ///
     /// Reading the limbs is all this needs, so it lives here beside them
@@ -390,7 +413,7 @@ impl Int {
     ///
     /// `data` must point to `abs(size_and_sign)` readable limbs.
     pub unsafe fn to_decimal_string(&self) -> std::string::String {
-        let abs_size = self.size_and_sign.abs() as usize;
+        let abs_size = self.size_and_sign.unsigned_abs() as usize;
         let is_negative = self.size_and_sign < 0;
 
         if abs_size == 0 {

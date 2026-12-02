@@ -366,7 +366,7 @@ impl CAotCompiler {
         writeln!(out, "typedef struct {{ void* data; index_t size; index_t capacity; }} dtlv_string_t;").X();
         writeln!(out, "typedef struct {{ void* root; index_t len; }} dtlv_map_t;").X();
         writeln!(out, "typedef struct {{ void* root; index_t len; }} dtlv_set_t;").X();
-        writeln!(out, "typedef struct {{ void* data; int32_t size_and_sign; index_t capacity; }} dtlv_int_t;").X();
+        writeln!(out, "typedef struct {{ void* data; offset_t size_and_sign; index_t capacity; }} dtlv_int_t;").X();
         writeln!(out, "typedef struct {{ void* primary; void* secondary; }} dtlv_data_t;").X();
         writeln!(out, "typedef struct {{ void* primary; void* secondary; }} dtlv_error_t;").X();
         writeln!(out, "typedef struct {{ void* ptr_base; index_t capacity_elems; index_t offset_elems; void* shape; void* strides; uint8_t layout; }} dtlv_tensor_t;").X();

@@ -4,9 +4,10 @@
 //! Three programs fail. `local/calc`'s `refuse` returns `RtStatus::Error` and
 //! gives no reason. The std rider's `list.reserve`, asked for more room than
 //! an index counts on a list already holding one, passes on the failure of
-//! the runtime call it makes, which says why (`RtLocal::fail`). And the same
-//! asked for more memory than the process may have, under `ulimit -v`, is out
-//! of memory, which the runtime says too.
+//! the runtime call it makes, which says why: out of memory, as though the
+//! room had been asked for and refused (`RtLocal::out_of_memory`). And the
+//! same asked for more memory than the process may have, under `ulimit -v`,
+//! is out of memory too.
 //!
 //! Before a native's status was read, every engine went on and read a result
 //! it never wrote. Now the interpreters report the failure as an error, the
@@ -41,7 +42,7 @@ fn refuses() -> Failing {
     }
 }
 
-/// `list.reserve` past what an index counts, which the runtime says.
+/// `list.reserve` past what an index counts, which is out of memory.
 fn reserves(dir: &Path) -> Failing {
     let script = dir.join("reserves.dfs");
     std::fs::write(&script, "\
@@ -57,7 +58,7 @@ debuglog grow(: index / 2)
 ").expect("the script is written");
     Failing {
         script,
-        printed: "1\nError: a list can hold no more elements than an index can count\n",
+        printed: "1\nError: out of memory\n",
         after: "\n1\n",
         limit_kib: None,
     }

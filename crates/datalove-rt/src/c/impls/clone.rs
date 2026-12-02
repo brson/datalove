@@ -77,7 +77,7 @@ unsafe fn clone_impl(
             let int_in = unsafe { &*(value_in as *const rtdt::Int) };
             let int_out = unsafe { &mut *(value_out as *mut rtdt::Int) };
 
-            let num_limbs = int_in.size_and_sign.abs() as u32;
+            let num_limbs: rtdt::IndexRepr = int_in.size_and_sign.unsigned_abs();
 
             if num_limbs == 0 || int_in.data.is_null() {
                 // Zero or empty.
@@ -88,7 +88,7 @@ unsafe fn clone_impl(
                 // Allocate new limb buffer.
                 let limb_size = std::mem::size_of::<u32>() as u32;
                 let limb_align = std::mem::align_of::<u32>() as u32;
-                let new_data = unsafe { rt.try_alloc(limb_size, limb_align, num_limbs.into())? as *mut u32 };
+                let new_data = unsafe { rt.try_alloc(limb_size, limb_align, num_limbs)? as *mut u32 };
 
                 // Copy limbs.
                 unsafe {
@@ -101,7 +101,7 @@ unsafe fn clone_impl(
 
                 int_out.data = new_data;
                 int_out.size_and_sign = int_in.size_and_sign;
-                int_out.capacity = rtdt::Index(num_limbs as rtdt::IndexRepr);
+                int_out.capacity = rtdt::Index(num_limbs);
             }
         }
 
@@ -784,10 +784,9 @@ mod tests {
                 }
             };
 
-            let size = limbs.len() as i32;
             let value_in = rtdt::Int {
                 data: limb_data,
-                size_and_sign: if is_negative { -size } else { size },
+                size_and_sign: rtdt::Int::signed_size(limbs.len(), is_negative),
                 capacity: rtdt::Index(limbs.len() as rtdt::IndexRepr),
             };
 

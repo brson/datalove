@@ -118,9 +118,17 @@ impl RtLocal {
         }
     }
 
+    /// Fail the call under way as out of memory.
+    ///
+    /// Also what a collection or an int that would grow past what its size
+    /// counts fails with: it is treated as though the memory for it had been
+    /// asked for and refused, so that the one failure a program is not told
+    /// of in its types is running out of room. Under index-64 every such
+    /// limit is past what an address space holds, and the two cannot be told
+    /// apart.
     #[cold]
     #[inline(never)]
-    fn out_of_memory(&mut self) -> Failed {
+    pub fn out_of_memory(&mut self) -> Failed {
         self.fail("out of memory")
     }
 

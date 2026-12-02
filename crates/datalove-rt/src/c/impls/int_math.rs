@@ -4,21 +4,19 @@ use crate::c::impls::rt_local::RtResult;
 use datalove_rtdt as rtdt;
 use crate::c::impls::rt_local::RtLocal;
 
-/// The most limbs an `Int` holds, its size being a signed 32-bit count.
-const MAX_LIMBS: usize = i32::MAX as usize;
+const MAX_LIMBS: usize = rtdt::Int::MAX_LIMBS;
 
-/// Why an `Int` result could not be made.
-const TOO_LARGE: &str = "an int too large to hold";
-
-/// Write zero for a result too large for an `Int`, and fail.
+/// Write zero for a result too large for an `Int`, and fail as out of memory.
 ///
+/// An int with more limbs than its size counts is treated as though the
+/// memory for it had been asked for and refused; see `RtLocal::out_of_memory`.
 /// The zero is so that a caller that goes on to drop the result has a well
 /// formed `Int` to drop.
 fn too_large(rt: &mut RtLocal, result: &mut rtdt::Int) -> RtResult {
     result.data = std::ptr::null();
     result.size_and_sign = 0;
     result.capacity = rtdt::Index::ZERO;
-    Err(rt.fail(TOO_LARGE))
+    Err(rt.out_of_memory())
 }
 
 // ============================================================================
@@ -506,7 +504,7 @@ pub(crate) unsafe fn int_add_impl(
                 let b_limbs = std::slice::from_raw_parts(b.data, b_abs_size);
                 let (ptr, len, capacity) = add_magnitude(rt, b_limbs, &[])?;
                 result.data = ptr;
-                result.size_and_sign = if b_is_neg { -(len as i32) } else { len as i32 };
+                result.size_and_sign = rtdt::Int::signed_size(len, b_is_neg);
                 result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
             }
             return Ok(());
@@ -516,7 +514,7 @@ pub(crate) unsafe fn int_add_impl(
             let a_limbs = std::slice::from_raw_parts(a.data, a_abs_size);
             let (ptr, len, capacity) = add_magnitude(rt, a_limbs, &[])?;
             result.data = ptr;
-            result.size_and_sign = if a_is_neg { -(len as i32) } else { len as i32 };
+            result.size_and_sign = rtdt::Int::signed_size(len, a_is_neg);
             result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
             return Ok(());
         }
@@ -528,7 +526,7 @@ pub(crate) unsafe fn int_add_impl(
             // Same sign: add magnitudes.
             let (ptr, len, capacity) = add_magnitude(rt, a_limbs, b_limbs)?;
             result.data = ptr;
-            result.size_and_sign = if a_is_neg { -(len as i32) } else { len as i32 };
+            result.size_and_sign = rtdt::Int::signed_size(len, a_is_neg);
             result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
         } else {
             // Different signs: subtract magnitudes.
@@ -542,13 +540,13 @@ pub(crate) unsafe fn int_add_impl(
                 // |a| > |b|: result has sign of a.
                 let (ptr, len, capacity) = sub_magnitude(rt, a_limbs, b_limbs)?;
                 result.data = ptr;
-                result.size_and_sign = if a_is_neg { -(len as i32) } else { len as i32 };
+                result.size_and_sign = rtdt::Int::signed_size(len, a_is_neg);
                 result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
             } else {
                 // |a| < |b|: result has sign of b.
                 let (ptr, len, capacity) = sub_magnitude(rt, b_limbs, a_limbs)?;
                 result.data = ptr;
-                result.size_and_sign = if b_is_neg { -(len as i32) } else { len as i32 };
+                result.size_and_sign = rtdt::Int::signed_size(len, b_is_neg);
                 result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
             }
         }
@@ -630,11 +628,7 @@ pub(crate) unsafe fn int_mul_impl(
         let result_is_neg = a_is_neg != b_is_neg;
 
         result.data = result_ptr;
-        result.size_and_sign = if result_is_neg {
-            -(result_len as i32)
-        } else {
-            result_len as i32
-        };
+        result.size_and_sign = rtdt::Int::signed_size(result_len as usize, result_is_neg);
         result.capacity = rtdt::Index(capacity as rtdt::IndexRepr);
 
         Ok(())
@@ -703,13 +697,13 @@ unsafe fn add_assign_signed(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u32]
         // The magnitudes add, keeping the sign.
         let max_len = a_len.max(b_len);
         if max_len >= MAX_LIMBS {
-            return Err(rt.fail(TOO_LARGE));
+            return Err(rt.out_of_memory());
         }
         if max_len + 1 > capacity {
             return unsafe { add_assign_elsewhere(rt, a, b_limbs, b_neg) };
         }
         let len = add_assign_magnitude(buf, a_len, b_limbs);
-        a.size_and_sign = if a_neg { -(len as i32) } else { len as i32 };
+        a.size_and_sign = rtdt::Int::signed_size(len, a_neg);
         return Ok(());
     }
 
@@ -725,16 +719,15 @@ unsafe fn add_assign_signed(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u32]
     }
     let len = sub_assign_magnitude(buf, a_len, b_limbs, order > 0);
     let negative = if order > 0 { a_neg } else { b_neg };
-    a.size_and_sign = if negative { -(len as i32) } else { len as i32 };
+    a.size_and_sign = rtdt::Int::signed_size(len, negative);
     Ok(())
 }
 
 /// Add into `a` through a new buffer, for a sum that doesn't fit `a`'s.
 unsafe fn add_assign_elsewhere(rt: &mut RtLocal, a: &mut rtdt::Int, b_limbs: &[u32], b_neg: bool) -> RtResult {
-    let b_len = b_limbs.len() as i32;
     let b = rtdt::Int {
         data: b_limbs.as_ptr(),
-        size_and_sign: if b_neg { -b_len } else { b_len },
+        size_and_sign: rtdt::Int::signed_size(b_limbs.len(), b_neg),
         capacity: rtdt::Index::ZERO,
     };
     unsafe {
@@ -902,11 +895,7 @@ pub(crate) unsafe fn int_div_checked_impl(
         let result_is_neg = a_is_neg != b_is_neg;
 
         result.data = q_ptr;
-        result.size_and_sign = if result_is_neg {
-            -(q_len as i32)
-        } else {
-            q_len as i32
-        };
+        result.size_and_sign = rtdt::Int::signed_size(q_len as usize, result_is_neg);
         result.capacity = rtdt::Index(q_capacity as rtdt::IndexRepr);
     }
     Ok(())
@@ -1067,11 +1056,7 @@ pub(crate) unsafe fn int_from_limbs_impl(
             std::ptr::copy_nonoverlapping(limbs_ptr, new_limbs, limb_count as usize);
 
             result.data = new_limbs as *const u32;
-            result.size_and_sign = if negative {
-                -(limb_count as i32)
-            } else {
-                limb_count as i32
-            };
+            result.size_and_sign = rtdt::Int::signed_size(limb_count as usize, negative);
             result.capacity = rtdt::Index(count);
         }
 

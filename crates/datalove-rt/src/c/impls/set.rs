@@ -984,7 +984,7 @@ pub unsafe fn btreeset_insert_impl(
         // A set as long as an index counts takes nothing more, even an
         // update: whether the key is new isn't known until it's in.
         if (*set_ptr).len.0 == rtdt::IndexRepr::MAX {
-            return Err(rt.fail("a set can hold no more elements than an index can count"));
+            return Err(rt.out_of_memory());
         }
 
         let root = (*set_ptr).root as *mut SetNode;

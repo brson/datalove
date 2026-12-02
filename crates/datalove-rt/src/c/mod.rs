@@ -28,7 +28,9 @@
 //!   be had, a list, string, set, map or table longer than an index counts,
 //!   an int too large to hold -- fails the call: it returns
 //!   `RtStatus::Error`, having said why (`RtLocal::fail`, as `dtlv_rti_fail`
-//!   does for a native), and an allocation returns null. Every call that
+//!   does for a native), and an allocation returns null. A collection or int
+//!   past what its size counts is reported as out of memory, as though the
+//!   memory had been asked for and refused (`RtLocal::out_of_memory`). Every call that
 //!   allocates can fail so, and only the calls that can fail return a
 //!   status. What a failed call leaves half built is the runtime's still, and
 //!   is freed with the rest of its memory when the program stops.

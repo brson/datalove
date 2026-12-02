@@ -411,6 +411,16 @@ The `index` and `offset` types are 32-bit by default, or 64-bit when the
 which is not exposed to the language.
 The size of `index` is less than or equal to the platform pointer size.
 
+**Growing past what a size counts is running out of memory.** A list,
+string, map, set or table holds at most as many elements as an `index`
+counts, and an `int` at most as many 32-bit limbs as an `offset` counts.
+Growing one further fails as though the memory for it had been asked for and
+refused: the program ends with `Error: out of memory`, and nothing in the
+types says that an operation can. With `index-64` the limits are past what
+an address space holds, so the two cannot be told apart. With a 32-bit
+`index` a collection reaches its limit at 4 GiB of one-byte elements, which a
+machine may have to give.
+
 **A count is always a `u32`.** Every bit count, shift amount and rotate
 amount in `sys/std`, and the exponent of every fixed-width integer's `pow_*`,
 is a `u32`, whatever the width of the value it counts or shifts:

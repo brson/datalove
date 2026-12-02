@@ -1763,7 +1763,7 @@ proptest! {
 // ============================================================================
 
 /// A fake `Int` of `limbs` limbs, over limbs that aren't there.
-fn fake_int(limbs: i32) -> datalove_rtdt::Int {
+fn fake_int(limbs: datalove_rtdt::OffsetRepr) -> datalove_rtdt::Int {
     datalove_rtdt::Int {
         data: std::ptr::NonNull::<u32>::dangling().as_ptr(),
         size_and_sign: limbs,
@@ -1771,7 +1771,8 @@ fn fake_int(limbs: i32) -> datalove_rtdt::Int {
     }
 }
 
-/// Test that results too long for an `Int`'s size fail rather than truncate.
+/// Test that results too long for an `Int`'s size fail as out of memory
+/// rather than truncate.
 ///
 /// Each should fail before reading a limb.
 #[test]
@@ -1781,8 +1782,9 @@ fn test_int_results_too_large() -> AnyResult<()> {
     let mut tydesc_table = TyDescTable::new(&db);
     let (zero_ptr, tydesc) = instantiate_int(&db, &rt, &mut tydesc_table, ": int / 0")?;
 
-    let huge = fake_int(i32::MAX);
-    let half = fake_int(1 << 30);
+    let max = datalove_rtdt::OffsetRepr::MAX;
+    let huge = fake_int(max);
+    let half = fake_int(max / 2 + 1);
     let mut result = fake_int(0);
     let result_ptr = &mut result as *mut datalove_rtdt::Int as *mut u8;
     let as_in = |i: &datalove_rtdt::Int| i as *const datalove_rtdt::Int as *const u8;
@@ -1792,22 +1794,27 @@ fn test_int_results_too_large() -> AnyResult<()> {
             rt.handle(), AnyRef::new(as_in(&huge)), &*tydesc, AnyRef::new(zero_ptr), &*tydesc, AnyOut::new(result_ptr), &*tydesc);
         assert_eq!(status, RtStatus::Error);
         assert_eq!(result.size_and_sign, 0);
+        assert_eq!(datalove_rt::c::take_failure(rt.handle()), "out of memory");
 
         let status = datalove_rt::c::dtlv_rti_int_mul(
             rt.handle(), AnyRef::new(as_in(&half)), &*tydesc, AnyRef::new(as_in(&half)), &*tydesc, AnyOut::new(result_ptr), &*tydesc);
         assert_eq!(status, RtStatus::Error);
         assert_eq!(result.size_and_sign, 0);
 
-        let status = datalove_rt::c::dtlv_rti_int_from_limbs(
-            rt.handle(),
-            std::ptr::NonNull::<u32>::dangling().as_ptr(),
-            i32::MAX as u32 + 1,
-            false,
-            AnyOut::new(result_ptr),
-            &*tydesc,
-        );
-        assert_eq!(status, RtStatus::Error);
-        assert_eq!(result.size_and_sign, 0);
+        // A count of limbs given as a `u32` passes what an int holds only
+        // where its size is 32 bits.
+        if (u32::MAX as usize) > datalove_rtdt::Int::MAX_LIMBS {
+            let status = datalove_rt::c::dtlv_rti_int_from_limbs(
+                rt.handle(),
+                std::ptr::NonNull::<u32>::dangling().as_ptr(),
+                datalove_rtdt::Int::MAX_LIMBS as u32 + 1,
+                false,
+                AnyOut::new(result_ptr),
+                &*tydesc,
+            );
+            assert_eq!(status, RtStatus::Error);
+            assert_eq!(result.size_and_sign, 0);
+        }
 
         cleanup_value(&rt, zero_ptr, tydesc);
     }

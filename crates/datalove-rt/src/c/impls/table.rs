@@ -133,7 +133,7 @@ pub unsafe fn table_push_row_impl(
         if table.len >= table.capacity {
             // A table as long as an index counts takes no more rows.
             if table.capacity.0 == rtdt::IndexRepr::MAX {
-                return Err(rt.fail("a table can hold no more rows than an index can count"));
+                return Err(rt.out_of_memory());
             }
             let new_capacity = table.capacity.0.saturating_mul(2).max(4);
             table_grow(rt, table, &column_tydescs, new_capacity)?;

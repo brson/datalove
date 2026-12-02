@@ -511,11 +511,7 @@ fn instantiate_hex_bigint(rt: datalove_rt::c::LocalRtHandle, db: &dyn crate::Db,
 
         let int_ptr = dest_ptr as *mut rtdt::Int;
         (*int_ptr).data = limbs_ptr;
-        (*int_ptr).size_and_sign = if is_negative {
-            -(limbs.len() as i32)
-        } else {
-            limbs.len() as i32
-        };
+        (*int_ptr).size_and_sign = rtdt::Int::signed_size(limbs.len(), is_negative);
         (*int_ptr).capacity = rtdt::Index(limbs.len() as rtdt::IndexRepr);
 
         Ok(dest_ptr as *const u8)
@@ -553,11 +549,7 @@ fn instantiate_bigint(rt: datalove_rt::c::LocalRtHandle, db: &dyn crate::Db, int
 
         let int_ptr = dest_ptr as *mut rtdt::Int;
         (*int_ptr).data = limbs_ptr;
-        (*int_ptr).size_and_sign = if is_negative {
-            -(limbs.len() as i32)
-        } else {
-            limbs.len() as i32
-        };
+        (*int_ptr).size_and_sign = rtdt::Int::signed_size(limbs.len(), is_negative);
         (*int_ptr).capacity = rtdt::Index(limbs.len() as rtdt::IndexRepr);
 
         Ok(dest_ptr as *const u8)

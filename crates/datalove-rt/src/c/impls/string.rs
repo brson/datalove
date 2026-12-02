@@ -50,8 +50,8 @@ pub unsafe fn string_destroy_local(
 
 /// Appends bytes to a string, reallocating if necessary.
 ///
-/// The bytes must be UTF-8. Fails, with the string unchanged, if the result
-/// would be longer than an index can count.
+/// The bytes must be UTF-8. Fails as out of memory, with the string unchanged,
+/// if the result would be longer than an index can count.
 pub unsafe fn string_push_bytes_local(
     rt: &mut RtLocal,
     string_value_mut: *mut u8,
@@ -68,7 +68,7 @@ pub unsafe fn string_push_bytes_local(
         let string = &mut *(string_value_mut as *mut rtdt::String);
         let old_size = string.size().0;
         let Some(new_size) = old_size.checked_add(bytes_len) else {
-            return Err(rt.fail("a string can hold no more bytes than an index can count"));
+            return Err(rt.out_of_memory());
         };
 
         // Reallocate if needed, to double the capacity or enough for the new

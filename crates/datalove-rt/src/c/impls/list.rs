@@ -530,7 +530,7 @@ pub unsafe fn list_fill_impl(
 ///
 /// Every path that adds elements comes through here first, so that a list's
 /// size can't pass its capacity, and its capacity can't pass what an index
-/// counts. A list that would outgrow the index is an error, not a wrap.
+/// counts. A list that would outgrow the index is out of memory, not a wrap.
 ///
 /// Inlined into its callers, which have room already or a list with no buffer
 /// yet far more often than one to grow. A first buffer is allocated here, without
@@ -545,7 +545,7 @@ unsafe fn reserve(
 ) -> RtResult {
     let mut list = unsafe { ListMut::new(list_ptr, element_ty) };
     let Some(required) = list.size().checked_add(additional) else {
-        return Err(rt.fail("a list can hold no more elements than an index can count"));
+        return Err(rt.out_of_memory());
     };
     if required <= list.capacity() {
         return Ok(());
