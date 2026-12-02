@@ -31,6 +31,16 @@ pub fn files() -> StaticFs {
     StaticFs::new(FILES)
 }
 
+/// One of the library's files as text, by its path, as `sys/std/u8.dfm`.
+///
+/// For a reader that wants a module's source as it ships without loading the
+/// library: worldgen reads the signatures it may call from it.
+pub fn source(path: &str) -> Option<&'static str> {
+    FILES.iter()
+        .find(|(name, _)| *name == path)
+        .map(|(_, bytes)| str::from_utf8(bytes).expect("a library file is UTF-8"))
+}
+
 /// The system library this binary carries.
 pub fn system_library() -> SystemLibrary {
     let mut library = load_library(&files(), "sys", Path::new("sys"))

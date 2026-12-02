@@ -16,27 +16,14 @@ use datalove_datafun_intrinsics::{INTRINSICS, IntrinsicType};
 
 use crate::context::{FunctionSig, ModuleInfo, Param, ParamMode};
 
-/// The modules read, by name, and their sources.
+/// The modules read, by name, from the library the binary carries.
 ///
 /// Not `list`, `map`, `set`, `option`, `result`, `tensor` and `mem`, whose
 /// functions are generic, nor `fixedint`, `float` and `ord`, which declare
 /// the bounds.
-const SOURCES: &[(&str, &str)] = &[
-    ("bool", include_str!("../../../sys/std/bool.dfm")),
-    ("u8", include_str!("../../../sys/std/u8.dfm")),
-    ("u16", include_str!("../../../sys/std/u16.dfm")),
-    ("u32", include_str!("../../../sys/std/u32.dfm")),
-    ("u64", include_str!("../../../sys/std/u64.dfm")),
-    ("i8", include_str!("../../../sys/std/i8.dfm")),
-    ("i16", include_str!("../../../sys/std/i16.dfm")),
-    ("i32", include_str!("../../../sys/std/i32.dfm")),
-    ("i64", include_str!("../../../sys/std/i64.dfm")),
-    ("index", include_str!("../../../sys/std/index.dfm")),
-    ("offset", include_str!("../../../sys/std/offset.dfm")),
-    ("int", include_str!("../../../sys/std/int.dfm")),
-    ("f32", include_str!("../../../sys/std/f32.dfm")),
-    ("f64", include_str!("../../../sys/std/f64.dfm")),
-    ("string", include_str!("../../../sys/std/string.dfm")),
+const MODULES: &[&str] = &[
+    "bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64",
+    "index", "offset", "int", "f32", "f64", "string",
 ];
 
 /// Functions not called, by module and name: each makes something as large
@@ -46,7 +33,8 @@ const NOT_CALLED: &[(&str, &str)] = &[("int", "factorial"), ("int", "pow"), ("st
 
 /// Every module read, with the functions of it the generator can call.
 pub fn std_modules<'db>() -> Vec<ModuleInfo<'db>> {
-    SOURCES.iter()
+    MODULES.iter()
+        .map(|name| (name, datalove_sys_packages::source(&fmt!("sys/std/{name}.dfm")).X()))
         .map(|(name, source)| ModuleInfo {
             library: "sys".S(),
             package: "std".S(),

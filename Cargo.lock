@@ -1722,6 +1722,7 @@ dependencies = [
  "datalove-datafun-intrinsics",
  "datalove-datafun-parser",
  "datalove-datalit",
+ "datalove-sys-packages",
  "rustmax",
  "salsa",
 ]

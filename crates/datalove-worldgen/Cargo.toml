@@ -14,6 +14,10 @@ salsa.workspace = true
 datalove-datalit.workspace = true
 datalove-datafun-ast.workspace = true
 datalove-datafun-intrinsics.workspace = true
+# For the standard library's sources, which the generator reads the functions
+# it may call from. Including them from `sys/` by path reached above this
+# crate's root, which cargo does not package.
+datalove-sys-packages.workspace = true
 
 [dev-dependencies]
 datalove-datafun.workspace = true
