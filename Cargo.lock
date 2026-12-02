@@ -1050,7 +1050,7 @@ dependencies = [
 
 [[package]]
 name = "datalove"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun",
@@ -1072,7 +1072,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-bench"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-ct",
@@ -1097,11 +1097,11 @@ dependencies = [
 
 [[package]]
 name = "datalove-buildinfo"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "datalove-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove",
@@ -1117,7 +1117,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-ct"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "rustmax",
@@ -1126,7 +1126,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-buildinfo",
@@ -1163,7 +1163,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-ast"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datalit",
@@ -1175,7 +1175,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-c-aot"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun-intrinsics",
@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-common"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-ct",
@@ -1198,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-compiler"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-ct",
@@ -1228,7 +1228,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-const"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun-ir",
@@ -1237,7 +1237,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-cranelift"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "cranelift-codegen",
@@ -1255,7 +1255,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-cranelift-aot"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "cranelift-codegen",
@@ -1270,7 +1270,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-cranelift-jit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "cranelift-codegen",
@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-interp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun-intrinsics",
@@ -1300,14 +1300,14 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-intrinsics"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "datalove-datafun-ir"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun-intrinsics",
@@ -1321,7 +1321,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-lower"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun-ast",
@@ -1337,7 +1337,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-ownership"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun-ast",
@@ -1351,7 +1351,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-parser"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-ct",
@@ -1366,7 +1366,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-pkg"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-exampletest",
@@ -1378,7 +1378,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-resolve"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-ct",
@@ -1392,7 +1392,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-sema"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun-ast",
@@ -1406,7 +1406,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datafun-tycheck"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-ct",
@@ -1425,7 +1425,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datalit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-diagnostic",
@@ -1441,7 +1441,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-datalit-bin"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datalit",
@@ -1454,7 +1454,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-diagnostic"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "salsa",
@@ -1462,14 +1462,14 @@ dependencies = [
 
 [[package]]
 name = "datalove-diagnostic-codes"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "enum-iterator",
 ]
 
 [[package]]
 name = "datalove-doc-fixtures"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun-parser",
@@ -1486,14 +1486,14 @@ dependencies = [
 
 [[package]]
 name = "datalove-exampletest"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rustmax",
 ]
 
 [[package]]
 name = "datalove-formal-tests"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun",
@@ -1511,7 +1511,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-fuzz"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun",
@@ -1537,7 +1537,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-paths"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "datalove-rti",
  "rustmax",
@@ -1545,7 +1545,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-pkg-manifest"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "datalove-vio",
  "serde",
@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-repl"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun",
@@ -1569,7 +1569,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-repl-rat"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crossterm",
  "datalove-repl",
@@ -1581,7 +1581,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-rider-sys-std"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "datalove-rt",
  "datalove-rtdt",
@@ -1590,7 +1590,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-rt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "datalove-rtdt",
  "datalove-rti",
@@ -1599,7 +1599,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-rt-tests"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datalit",
@@ -1612,18 +1612,18 @@ dependencies = [
 
 [[package]]
 name = "datalove-rtdt"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "datalove-rti"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "datalove-rtdt",
 ]
 
 [[package]]
 name = "datalove-script-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-ct",
@@ -1639,7 +1639,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-script-steps"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-ct",
@@ -1654,7 +1654,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-sys-packages"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun",
@@ -1666,7 +1666,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-tests"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun",
@@ -1695,14 +1695,14 @@ dependencies = [
 
 [[package]]
 name = "datalove-vio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "datalove-wasm-smoke"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "datalove-datafun",
  "datalove-datafun-common",
@@ -1714,7 +1714,7 @@ dependencies = [
 
 [[package]]
 name = "datalove-worldgen"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun",

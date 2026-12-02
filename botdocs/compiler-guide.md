@@ -955,7 +955,7 @@ has gone says so, naming the directory, rather than leaving cargo to report a
 missing path. `datalove --version` prints which kind of build it is.
 
 So `cargo install datalove-cli` from a registry is meant to work, and the
-workspace is published to crates.io (0.1.0 at the time of writing). Every crate
+workspace is published to crates.io (0.2.0 at the time of writing). Every crate
 but the test and bench ones publishes, `just publish-check` dry-runs it, and
 `just local-registry` builds a registry out of the tree to try the release path
 against before anything is uploaded. `datalove docs` still reads

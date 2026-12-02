@@ -36,6 +36,35 @@ outside the workspace stops compiling.
 The commit message says how many commits went in, what changed, and why that
 picked the position it picked. The existing ones are the model.
 
+## Releasing the workspace
+
+The `datalove-*` crates share `[workspace.package]`'s version. It appears in
+four places and all four move together:
+
+- `Cargo.toml`, the `version` field of `[workspace.package]`.
+- `Cargo.toml`, every entry of the workspace dependency list, which names each
+  crate by version as well as by path.
+- `sys/std/manifest.toml`, the `[rider]` version. A release build names the
+  std rider's crate by this, exactly, when it builds a native component, so if
+  it lags the workspace a user's AOT build asks the registry for the previous
+  release's rider.
+- `Cargo.lock`, which a `cargo check --workspace` rewrites.
+
+The prose that quotes the current version moves too: the docstring of
+`scripts/local-registry.py` and the publishing paragraph of
+`compiler-guide.md`.
+
+Commit as `Release datalove X.Y.Z` and tag it `vX.Y.Z`, lightweight. A
+`bcts` release that goes out with it is its own commit and tag, first.
+
+Pre-1.0, so the minor is the breaking position here as for `bcts`. Nothing
+outside this workspace builds on these crates yet, and every release so far
+has changed public shapes, so expect to take the minor.
+
+Before tagging, `just publish-check` and then `just local-registry` with the
+`cargo install` it describes. A new dependency cycle shows up in the first
+and nowhere else; see below.
+
 ## Publishing the workspace
 
 Four recipes in the justfile, each with a comment saying when it is the right

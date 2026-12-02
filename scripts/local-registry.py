@@ -10,7 +10,7 @@ Run through `just local-registry`, which vendors the third-party crates
 first. This packages ours and adds them beside those. Then:
 
     cargo install --offline --locked --root <somewhere> \
-        datalove-cli --version 0.1.0
+        datalove-cli --version 0.2.0
 
 with a `CARGO_HOME` whose `config.toml` replaces `crates-io` with this
 directory. `CARGO_HOME` rather than `.cargo/config.toml` because the compiler
