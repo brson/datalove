@@ -394,7 +394,6 @@ publish-check:
 # it is testable, against crates nobody published.
 local-registry DIR="target/local-registry":
     cargo vendor --versioned-dirs {{DIR}}
-    cargo package --workspace --no-verify
     uv run --no-project scripts/local-registry.py {{DIR}}
 
 # Publish the workspace in one shot.
