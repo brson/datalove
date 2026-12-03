@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use crate::read::{
-    DecodeError, DecodeErrorKind, Reader, read_name, read_varint, read_varint_usize,
+    DecodeError, DecodeErrorKind, Reader, is_identifier, read_name, read_string, read_varint, read_varint_usize,
 };
 use datalove_rtdt::bisim::UnionFind;
 use datalove_rtdt::shapes::{Shape, ShapeId, TyBuilder};
@@ -104,8 +104,23 @@ fn read_tree(r: &mut Reader<'_>, scope: &mut Scope, depth: usize) -> Result<TyTr
         tag::ERROR => scalar(TyTag::Error),
         tag::ATOM => Ok(TyTree::Atom(read_name(r)?)),
         tag::TERM => {
-            let name = read_name(r)?;
-            Ok(TyTree::Term(name, Box::new(read_tree(r, scope, depth + 1)?)))
+            // A term is named by an identifier, but for the temporal types,
+            // which are carried as terms under names no program can write and
+            // only over their own tuple of integers.
+            let start = r.pos();
+            let name = read_string(r)?;
+            let temporal = datalove_rtdt::temporal::TemporalKind::from_term_name(&name);
+            if temporal.is_none() && !is_identifier(&name) {
+                return Err(DecodeError { at: start, kind: DecodeErrorKind::BadName });
+            }
+            let payload = read_tree(r, scope, depth + 1)?;
+            if let Some(kind) = temporal {
+                let own = TyTree::Tuple(kind.fields().iter().map(|f| TyTree::Scalar(f.tag())).collect());
+                if payload != own {
+                    return Err(DecodeError { at: start, kind: DecodeErrorKind::BadTemporal });
+                }
+            }
+            Ok(TyTree::Term(name, Box::new(payload)))
         }
         tag::TUPLE => {
             let n = read_count(r)?;

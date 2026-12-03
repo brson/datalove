@@ -37,6 +37,9 @@ pub enum DecodeErrorKind {
     Unguarded,
     /// A type written in a form other than its canonical one.
     NotCanonical,
+    /// A temporal type's term over anything but its own tuple, or a temporal
+    /// value naming no such date or time.
+    BadTemporal,
     /// Values nested deeper than the decoder allows.
     TooDeep,
     /// Bytes left over after the value.

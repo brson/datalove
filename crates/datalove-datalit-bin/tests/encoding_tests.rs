@@ -195,6 +195,15 @@ const VALUES: &[&str] = &[
     "data [1, 2]",
     "data : u8 / 3",
     "data data 1",
+    "#2024-06-19",
+    "#14:30:00.5",
+    "#2024-06-19T14:30:00",
+    "#1969-12-31T23:59:59.5Z",
+    "#-PT0.5S",
+    ": span / #PT90M",
+    "#-P1Y2M3DT4H5M6S",
+    "#{ #2024-01-02, #2023-12-31 }",
+    "data #2024-06-19",
     r#"error "oops""#,
     ": rec T [?T] / [some [], none, some [none]]",
     ": rec T (int, [T]) / (1, [(2, []), (3, [(4, [])])])",
@@ -232,6 +241,12 @@ const ASCENDING: &[(&str, &[&str])] = &[
     ("enum { atom A, term B int, atom C }", &["atom A", "term B -1", "term B 1", "atom C"]),
     ("[|u8, 1|]", &["[| |]", "[| 9 |]", "[| 1 2 |]", "[| 1 3 |]"]),
     ("[|u8, 2|]", &["[| 1 2 | 1 2 |]", "[| 2 1 | 1 2 |]", "[| 2 1 | 1 3 |]"]),
+    ("date", &["#-000044-03-15", "#1969-12-31", "#2024-02-29", "#2024-03-01"]),
+    ("time", &["#00:00:00", "#00:00:00.000000001", "#14:30:00", "#23:59:59.999999999"]),
+    ("datetime", &["#1969-12-31T23:59:59", "#2024-06-19T00:00:00", "#2024-06-19T14:30:00"]),
+    ("timestamp", &["#1969-12-31T23:59:59.5Z", "#1970-01-01T00:00:00Z", "#2024-06-19T14:30:00Z"]),
+    ("duration", &["#-PT1.5S", "#-PT1S", "#-PT0.5S", "#PT0S", "#PT0.5S", "#PT1S"]),
+    ("span", &["#-P2Y", "#-P1Y", "#P1M", "#P1Y"]),
     ("{| x: int, y: string |}", &[r#"{| x, y |}"#, r#"{| x, y; 1, "a" |}"#, r#"{| x, y; 1, "a"; 0, "" |}"#, r#"{| x, y; 1, "b" |}"#]),
 ];
 
@@ -325,6 +340,13 @@ fn malformed_bytes_are_refused() {
         ("#{u8}", &[1, 2, 1, 2, 0], bin::DecodeErrorKind::NotAscending),
         ("enum { atom A, atom B }", &[b'C', 0, 1], bin::DecodeErrorKind::NoSuchVariant),
         ("?u8", &[2], bin::DecodeErrorKind::BadByte(2)),
+        // 2024-13-01: the year with its sign bit flipped, then a month 13.
+        ("date", &[0x87, 0xE8, 13, 1], bin::DecodeErrorKind::BadTemporal),
+        // 23:59:60, a leap second.
+        ("time", &[23, 59, 60, 0, 0, 0, 0, 0], bin::DecodeErrorKind::BadTemporal),
+        // A temporal type's name over a payload that is not its own.
+        ("data", &[rtdt::tyenc::tag::TERM, b'#', b'd', b'a', b't', b'e', 0, 1, rtdt::tyenc::tag::TUPLE, 1, rtdt::tyenc::tag::BOOL, 1],
+            bin::DecodeErrorKind::BadTemporal),
         // A list of a recursive type cannot hold itself without a collection.
         ("data", &[rtdt::tyenc::tag::REC, rtdt::tyenc::tag::OPTION, rtdt::tyenc::tag::VAR, 0], bin::DecodeErrorKind::Unguarded),
         // A binder nothing refers to is not the canonical form.
@@ -338,7 +360,8 @@ fn malformed_bytes_are_refused() {
             "enum { atom A, atom B }" => fmt!(": {ty} / atom A"),
             "?u8" => ": ?u8 / none".S(),
             _ => fmt!(": {ty} / {}", match *ty {
-                "bool" => "true", "string" => "\"\"", "#{u8}" => "#{}", _ => "0",
+                "bool" => "true", "string" => "\"\"", "#{u8}" => "#{}",
+                "date" => "#2024-06-19", "time" => "#14:30:00", _ => "0",
             }),
         };
         let v = fx.must_load(&hint);

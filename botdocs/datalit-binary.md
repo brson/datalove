@@ -120,8 +120,9 @@ a term over a tuple of integers, under a name no program can write --
 is encoded as that term: tag `44`, the name, and the tuple's type. The fields
 are `datalove_rtdt::temporal::TemporalKind::fields`, most significant first,
 so the encoding of a value sorts chronologically for all but a `span`, which
-sorts field by field. A value decoded from bytes is not checked against the
-calendar.
+sorts field by field. The decoder admits one of those names only over its own
+tuple, and a value only if it names a real date or time in range
+(`BadTemporal`): bytes cannot make a month 13 that no literal can.
 
 A descriptor of a recursive type is a graph with a cycle in it, and the
 runtime takes two descriptors to be one type when they unfold to the same

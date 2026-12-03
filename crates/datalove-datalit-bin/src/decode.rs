@@ -124,6 +124,38 @@ impl Pass<'_, '_> {
         self.r.flag()
     }
 
+    /// Read or build a temporal value: its fields read as any tuple's, then
+    /// held to the calendar.
+    ///
+    /// Checked on the first pass as on the second, since bytes naming no date
+    /// make no value, so the fields are read into a buffer of the largest
+    /// layout's size rather than into `dest`, which is null on the first.
+    unsafe fn temporal(&mut self, kind: rtdt::temporal::TemporalKind, payload: TyDescRef<'_>, dest: *mut u8) -> Result<(), DecodeError> {
+        let at = self.r.pos();
+        let mut buf = [0u64; 4];
+        let base = buf.as_mut_ptr() as *mut u8;
+        unsafe {
+            for field in payload.iter_tuple_fields() {
+                let to = base.add(field.offset() as usize);
+                match field.tydesc().type_tag() {
+                    TyTag::U8 => *to = u8::from_be_bytes(self.r.array()?),
+                    TyTag::I16 => (to as *mut u16).write(u16::from_be_bytes(self.r.array()?) ^ (1 << 15)),
+                    TyTag::U32 => (to as *mut u32).write(u32::from_be_bytes(self.r.array()?)),
+                    TyTag::I32 => (to as *mut u32).write(u32::from_be_bytes(self.r.array()?) ^ (1 << 31)),
+                    TyTag::I64 => (to as *mut u64).write(u64::from_be_bytes(self.r.array()?) ^ (1 << 63)),
+                    t => unreachable!("the type decoder admits a temporal term only over its own fields, not {t:?}"),
+                }
+            }
+            if !rtdt::temporal::read(kind, base).is_valid() {
+                return Err(self.err(at, DecodeErrorKind::BadTemporal));
+            }
+            if self.build.is_some() {
+                std::ptr::copy_nonoverlapping(base, dest, kind.size());
+            }
+        }
+        Ok(())
+    }
+
     /// Read or build a value. `dest` is null on the first pass.
     unsafe fn value(&mut self, td: TyDescRef<'_>, dest: *mut u8, depth: usize) -> Result<(), DecodeError> {
         if depth > MAX_VALUE_DEPTH {
@@ -198,7 +230,13 @@ impl Pass<'_, '_> {
                     }
                 }
                 TyTag::Atom => {}
-                TyTag::Term => self.value(td.term_info().1, dest, depth + 1)?,
+                TyTag::Term => {
+                    let (name, payload) = td.term_info();
+                    match rtdt::temporal::TemporalKind::from_term_name(name) {
+                        Some(kind) => self.temporal(kind, payload, dest)?,
+                        None => self.value(payload, dest, depth + 1)?,
+                    }
+                }
                 TyTag::Enum => {
                     let at = self.r.pos();
                     let name = read_string(&mut self.r)?;

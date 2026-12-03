@@ -369,6 +369,9 @@ Where it went, and what was decided on the way:
   (`sys/std/rider/src/temporal.rs`). jiff is used for `date.add_span`,
   `date.until` and the datetime pair, and nothing else; it builds into the AOT
   component through cargo like the rest of the rider.
+- **The binary decoder** admits a temporal term's name only over the type's
+  own tuple, which an identifier check would otherwise have refused, and holds
+  each value to the calendar on its checking pass (`BadTemporal`).
 - **Not generated.** `formal-tests` refuses the six with `todo!`, worldgen and
   `ast_gen`'s random types do not pick them, and the coverage test lists them
   as not yet generated. `ast_gen` can write a value of each when asked.
