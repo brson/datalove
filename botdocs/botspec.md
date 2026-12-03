@@ -2765,6 +2765,12 @@ Neither family takes the other's literals. An integer literal where a float
 is expected is a mismatch rather than a conversion, and the same in reverse;
 `f64.from_int` and `int.from_f64` are the named conversions.
 
+A duration literal with hours, minutes and seconds only is the one temporal
+literal whose type is inferred: it is a `span` where one is expected, as in
+`let s: span = #PT90M` or beside a `span` in a list, and falls back to
+`duration`. Every other temporal literal names its type by its form
+(Section 2.2).
+
 ## Appendix A. Command-Line Interface
 
 | Command | Description |

@@ -67,6 +67,7 @@ big-endian.
 | `string` | escaped bytes |
 | tuple, struct | the fields in order |
 | `term A T` | the payload |
+| `date`, `time`, `datetime`, `timestamp`, `duration`, `span` | as the term each is carried as, below: its integer fields in order |
 | enum | the variant's name, then its payload if it has one |
 | `?T` | `00` for `none`; `01` then the payload for `some` |
 | `!T` | `00` then the `error` for `er`; `01` then the payload for `ok` |
@@ -112,6 +113,15 @@ the type's parts.
 | `70`, `71` | `data`, `error` | |
 | `90` | binder | the type it binds |
 | `91` | reference | `varint` de Bruijn index of a binder |
+
+The temporal types have no tags of their own. Below the type checker each is
+a term over a tuple of integers, under a name no program can write --
+`#date`, `#time`, `#datetime`, `#timestamp`, `#duration` and `#span` -- and
+is encoded as that term: tag `44`, the name, and the tuple's type. The fields
+are `datalove_rtdt::temporal::TemporalKind::fields`, most significant first,
+so the encoding of a value sorts chronologically for all but a `span`, which
+sorts field by field. A value decoded from bytes is not checked against the
+calendar.
 
 A descriptor of a recursive type is a graph with a cycle in it, and the
 runtime takes two descriptors to be one type when they unfold to the same

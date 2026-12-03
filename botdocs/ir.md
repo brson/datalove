@@ -219,6 +219,9 @@ The rules:
 - A tuple or struct lays its fields out in order, each at its own alignment,
   with the whole rounded up to the widest field's alignment.
 - A `Term` is transparent over its payload.
+- The temporal types have no `IrType` of their own: each is a `Term` over a
+  tuple of integers under a name no program can write, made by
+  `IrType::temporal`. See `datalove_rtdt::temporal`.
 - An enum is a `u32` discriminant followed by the payload, each variant's
   payload at the first offset past the discriminant that satisfies *that
   variant's* alignment. Variants of differing alignment therefore have

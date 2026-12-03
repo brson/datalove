@@ -177,6 +177,7 @@ Three places have to agree, and all three derive from the same `.dli` line.
    It is `unsafe` to call: the caller promises every pointer. Each argument
    Rust can name the type of is a reference to it -- `&rtdt::String` for a
    `ref` string, `&mut rtdt::List` for a `mut` list, `&f64` for an `f64`,
+   `&rtdt::temporal::Date` for a `date` and so on for the other temporal types,
    `&rtdt::TyDesc` for every descriptor -- and a result is a
    `&mut MaybeUninit<T>`, `&mut MaybeUninit<rtdt::Index>` for an `index`. A
    consumed aggregate is a `&mut`, being handed over to be taken. A value at a
