@@ -22,6 +22,10 @@ datalove-rtdt.workspace = true
 # resolves them against the runtime it is loaded into, rather than carrying a
 # second copy of one.
 datalove-rti.workspace = true
+# Calendar arithmetic for the temporal types: adding a span to a date, and the
+# span between two. Without its default features: no time zone database and
+# no system clock, neither of which `sys/std` reads.
+jiff = { version = "0.2.15", default-features = false, features = ["std"] }
 
 # A test harness is an executable, and an executable cannot leave the runtime
 # functions this crate calls undefined the way a shared library can. So tests

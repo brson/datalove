@@ -1,0 +1,72 @@
+----------
+scriptunit-fragment
+----------
+
+// The temporal modules of `sys/std`: fields, construction, conversions,
+// calendar arithmetic, printing and reading.
+require module sys/std/date
+require module sys/std/time
+require module sys/std/datetime
+require module sys/std/timestamp
+require module sys/std/duration
+require module sys/std/span
+require module sys/std/ord
+
+let d = #2024-01-31
+debuglog (date.year(d), date.month(d), date.day(d))
+debuglog date.weekday(d)
+debuglog date.day_of_year(#2024-12-31)
+debuglog date.add_span(d, #P1M)
+debuglog date.add_span(d, #-P1Y1D)
+debuglog date.add_span(#9999-12-31, #P1D)
+debuglog date.until(#2024-01-31, #2025-03-01)
+debuglog date.until(#2025-03-01, #2024-01-31)
+debuglog date.from_ymd(2023, 2, 29)
+debuglog date.from_ymd(2024, 2, 29)
+debuglog date.to_epoch_days(#1969-12-31)
+debuglog date.from_epoch_days(19893)
+debuglog date.to_string(d)
+debuglog date.parse(ref "2024-06-19")
+debuglog date.parse(ref "#2024-06-19")
+debuglog date.parse(ref "14:30:00")
+
+debuglog time.from_hms(23, 59, 59, 999999999)
+debuglog time.from_hms(24, 0, 0, 0)
+debuglog (time.hour(#14:30:15.25), time.minute(#14:30:15.25), time.second(#14:30:15.25), time.nanosecond(#14:30:15.25))
+debuglog time.to_string(#14:30:15.25)
+
+debuglog datetime.new(d, #12:00:00)
+debuglog datetime.time(#2024-06-19T14:30:00)
+debuglog datetime.add_span(#2024-06-19T23:00:00, #PT2H)
+debuglog datetime.until(#2024-06-19T23:00:00, #2024-06-21T01:30:00)
+debuglog datetime.to_timestamp_utc(#1970-01-01T00:00:01)
+
+let t = #2024-06-19T14:30:00Z
+debuglog timestamp.unix_seconds(t)
+debuglog timestamp.unix_seconds(#1969-12-31T23:59:59.5Z)
+debuglog timestamp.subsec_nanos(#1969-12-31T23:59:59.5Z)
+debuglog timestamp.add(t, #PT1H)
+debuglog timestamp.since(t, #2024-06-19T14:00:00Z)
+debuglog timestamp.since(#2024-06-19T14:00:00Z, t)
+debuglog timestamp.to_datetime_utc(t)
+debuglog timestamp.from_unix_seconds(-1, 500000000)
+debuglog timestamp.from_unix_seconds(0, 1000000000)
+debuglog timestamp.parse(ref "2024-06-19T10:30:00-04:00")
+
+debuglog duration.from_millis(-1500)
+debuglog (duration.whole_seconds(#-PT1.5S), duration.subsec_nanos(#-PT1.5S))
+debuglog duration.add(#PT1H, #PT30M)
+debuglog duration.negate(#-PT0.5S)
+debuglog duration.to_span(#PT5400S)
+debuglog duration.parse(ref "P1D")
+debuglog duration.to_string(#PT0S)
+
+debuglog span.to_duration(#PT90M)
+debuglog span.to_duration(#P1D)
+debuglog span.negate(#P1Y2M)
+debuglog (span.years(#-P1Y2M), span.months(#-P1Y2M))
+debuglog span.parse(ref "P1Y")
+
+debuglog ord.compare(ref #2024-01-01, ref #2023-12-31)
+debuglog ord.compare(ref #-PT1S, ref #PT0S)
+debuglog ord.compare(ref #-P2Y, ref #-P1Y)

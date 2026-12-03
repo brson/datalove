@@ -125,6 +125,19 @@ impl<'db> Parser<'db> {
         }
     }
 
+    /// Build the expression for a temporal literal, or report why it does not
+    /// read.
+    fn temporal_expr(&mut self, temporal: parser_util::Temporal) -> ast::Expr<'db> {
+        match temporal.literal {
+            Ok(literal) => ast::Expr::Temporal(ast::ExprTemporal { literal }),
+            Err(error) => {
+                let ts = TextSpan::new(self.source_text(), temporal.span);
+                let (message, label) = parser_util::temporal_complaint(error);
+                self.emit_expr_error(ts, &message, DCode::BadTemporal, &label)
+            }
+        }
+    }
+
     /// One entry of a map, `key -> value`.
     pub(super) fn parse_map_entry(&mut self) -> ast::ExprMapEntry<'db> {
         let key = self.parse_expr_full();
@@ -147,6 +160,9 @@ impl<'db> Parser<'db> {
         // A number, taking the sign written against it where there is one.
         if let Some(number) = parser_util::eat_number(self) {
             return self.number_expr(number);
+        }
+        if let Some(temporal) = parser_util::eat_temporal(self) {
+            return self.temporal_expr(temporal);
         }
 
         // A `-` no number follows is nothing else in datalit.

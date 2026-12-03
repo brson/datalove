@@ -139,7 +139,7 @@ where such a name is declared (P064), and free everywhere else.
 | value (`let`, `var` and `const` names and patterns, `if`/`else` `\|name\|` and `case term` bindings, `for` names, the const `require data` binds) | `true` `false` `none` `some` `ok` `er` `data` `error` `atom` `term` `enum` `not` `icall` | they start an expression |
 | parameter | the value words, and `mut` `out` `ref` `const` | the mode is written where the name is |
 | function | the value words | a call is read like a value |
-| type alias, type parameter, `rec` name | `bool` `u8`..`u64` `i8`..`i64` `index` `offset` `f32` `f64` `int` `string` `data` `error` `atom` `term` `enum` `rec` | they are types, or start one |
+| type alias, type parameter, `rec` name | `bool` `u8`..`u64` `i8`..`i64` `index` `offset` `f32` `f64` `int` `string` `date` `time` `datetime` `timestamp` `duration` `span` `data` `error` `atom` `term` `enum` `rec` | they are types, or start one |
 | module or rider (the alias `require` gives it) | the value words | a qualified call is read like a value |
 | field, column, variant | nothing | no word means anything else there |
 
@@ -261,6 +261,31 @@ or a `\u{...}` that names no scalar value (`\u{D800}`), is D039, in both
 languages. A string may span lines; the newline is part of it.
 
 **Booleans** are `true` and `false`.
+
+**Temporal literals** are `#` and ISO 8601, written without spaces:
+
+```datalove
+#2024-06-19                     // date
+#14:30:00.5                     // time
+#2024-06-19T14:30:00            // datetime
+#2024-06-19T14:30:00Z           // timestamp
+#2024-06-19T14:30:00-04:00      // timestamp, read as 18:30:00Z
+#PT1H30M                        // duration
+#-P1Y2M3DT4H5M6S                // span
+```
+
+The form names the type (Section 3.1), but for a duration with hours,
+minutes and seconds only, which is a `duration` unless a `span` is expected.
+One with a year, month, week or day is a `span`, a day not always being 24
+hours. A week is read as seven days, and a fraction may only be on the
+seconds, to nine digits. Years run from -9999 to 9999, and outside 0 to 9999
+are written with a sign and six digits: `#-000044-03-15`. A time has no leap
+second. A literal that names no such date or time, `#2023-02-29`, is D062,
+and a duration too large for its type is T067.
+
+The literal is read from what is glued to the `#`, as a number is: words and
+`-`, `+`, `:` and `.`. A value prints as the literal that reads it back, a
+timestamp in UTC.
 
 ### 2.3 Comments
 
@@ -404,6 +429,12 @@ module or rider.
 | `f32`, `f64` | Floating-point numbers |
 | `int` | Arbitrary-precision integer |
 | `string` | UTF-8 string |
+| `date` | Calendar date, proleptic Gregorian |
+| `time` | Time of day, to the nanosecond |
+| `datetime` | Date and time of day, with no time zone |
+| `timestamp` | Instant, as seconds and nanoseconds since 1970-01-01T00:00:00Z |
+| `duration` | Exact length of time, signed, to the nanosecond |
+| `span` | Length of time in calendar units: years, months, days, hours, minutes, seconds and nanoseconds |
 
 The `index` and `offset` types are 32-bit by default, or 64-bit when the
 `index-64` feature is enabled.
@@ -441,6 +472,17 @@ unsigned type of the same width, so `i32.abs_diff` gives a `u32` and
 `offset.abs_diff` gives an `index`. `int.abs_diff` gives an `int`, and the
 generic `fixedint.abs_diff<T>` gives a `?T`, which is `none` where the
 difference does not fit `T`.
+
+**The temporal types** are copy and fixed-size, and have no operators but
+`==` and `!=`: what is done with them is done by `sys/std/date`,
+`sys/std/time`, `sys/std/datetime`, `sys/std/timestamp`, `sys/std/duration`
+and `sys/std/span`. There are no time zones and no leap seconds, and no
+function reads the clock. A `span`'s exact length depends on where it is
+measured from, so it is added to a date or a datetime rather than compared
+with a `duration`; its fields all have the one sign, and it is not balanced
+between units, so `#PT90M != #PT1H30M`. Every temporal type is ordered by
+`sys/std/ord`, the first five chronologically and a `span` field by field,
+larger units first.
 
 ### 3.2 Collection Types
 
@@ -826,7 +868,8 @@ in another case, `Int`, gets the same treatment, with the spelling it meant.
 Types are classified as *copy* or *linear*.
 
 **Copy types** can be freely duplicated: `bool`, fixed-width integers (`u8`
-through `u64`, `i8` through `i64`), `index`, `offset`, `f32`, `f64`, and unit.
+through `u64`, `i8` through `i64`), `index`, `offset`, `f32`, `f64`, the six
+temporal types, and unit.
 Atoms are always copy. A term, option, tuple or struct is copy if everything in
 it is, and an enum if all its variant payloads are.
 
@@ -973,7 +1016,7 @@ a function's type parameters. `a < b` is an unclosed `<` (D055).
 The ordering operators `.<`, `.>`, `<=` and `>=` take numeric operands only.
 Order strings with `string.cmp`, and anything else with `sys/std/ord`.
 
-`==` and `!=` take a number, `bool`, `string`, unit or an atom, and an option,
+`==` and `!=` take a number, `bool`, `string`, a temporal type, unit or an atom, and an option,
 tuple, struct, term or enum whose parts all do. Such a value is compared part by
 part. Floats compare by IEEE 754 wherever they are, so an option `n` holding a
 NaN has `n != n`, and `(0.0, 1) == (-0.0, 1)`. Lists, sets, maps, tables,

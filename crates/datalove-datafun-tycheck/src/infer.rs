@@ -221,6 +221,13 @@ fn infer_unhinted<'db>(ctx: &mut TypeContext<'db>, expr: ExprFun<'db>) -> PType<
         ExprFunKind::Int(_) => lit(ctx, LiteralKind::Int),
         ExprFunKind::Hex(_) => lit(ctx, LiteralKind::Hex),
         ExprFunKind::Float(_) => lit(ctx, LiteralKind::Float),
+        ExprFunKind::Temporal(t) => {
+            use datalit::ast::TemporalLiteral;
+            match t.literal {
+                TemporalLiteral::Duration(d) if !d.has_calendar_units() => lit(ctx, LiteralKind::Duration),
+                literal => PType::Known(DT::Temporal(datalit::tycheck::temporal_literal_kind(&literal, &DT::Bool))),
+            }
+        }
 
         ExprFunKind::Tuple(ExprTuple { elements }) => {
             PType::AnonTuple(elements.iter().map(|e| infer(ctx, at(*e))).collect())

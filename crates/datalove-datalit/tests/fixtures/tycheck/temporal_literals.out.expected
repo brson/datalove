@@ -1,0 +1,193 @@
+{
+  "ast": {
+    "expr": {
+      "Hinted": {
+        "inner": {
+          "expr": {
+            "AnonStruct": {
+              "fields": [
+                {
+                  "name": "a",
+                  "value": {
+                    "expr": {
+                      "Temporal": "-000044-03-15"
+                    }
+                  }
+                },
+                {
+                  "name": "b",
+                  "value": {
+                    "expr": {
+                      "Temporal": "14:30:00.5"
+                    }
+                  }
+                },
+                {
+                  "name": "c",
+                  "value": {
+                    "expr": {
+                      "Temporal": "2024-06-19T14:30:00"
+                    }
+                  }
+                },
+                {
+                  "name": "d",
+                  "value": {
+                    "expr": {
+                      "Temporal": "2024-06-19T18:30:00Z"
+                    }
+                  }
+                },
+                {
+                  "name": "e",
+                  "value": {
+                    "expr": {
+                      "Temporal": "-PT0.5S"
+                    }
+                  }
+                },
+                {
+                  "name": "f",
+                  "value": {
+                    "expr": {
+                      "Temporal": "P15DT1H"
+                    }
+                  }
+                },
+                {
+                  "name": "g",
+                  "value": {
+                    "expr": {
+                      "Temporal": "PT90M"
+                    }
+                  }
+                },
+                {
+                  "name": "h",
+                  "value": {
+                    "expr": {
+                      "Set": {
+                        "elements": [
+                          {
+                            "expr": {
+                              "Temporal": "2024-01-02"
+                            }
+                          },
+                          {
+                            "expr": {
+                              "Temporal": "2023-12-31"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "type_hint": {
+          "AnonStruct": {
+            "fields": [
+              {
+                "name": "a",
+                "type_hint": {
+                  "Temporal": "date"
+                }
+              },
+              {
+                "name": "b",
+                "type_hint": {
+                  "Temporal": "time"
+                }
+              },
+              {
+                "name": "c",
+                "type_hint": {
+                  "Temporal": "datetime"
+                }
+              },
+              {
+                "name": "d",
+                "type_hint": {
+                  "Temporal": "timestamp"
+                }
+              },
+              {
+                "name": "e",
+                "type_hint": {
+                  "Temporal": "duration"
+                }
+              },
+              {
+                "name": "f",
+                "type_hint": {
+                  "Temporal": "span"
+                }
+              },
+              {
+                "name": "g",
+                "type_hint": {
+                  "Temporal": "span"
+                }
+              },
+              {
+                "name": "h",
+                "type_hint": {
+                  "Set": {
+                    "element_type": {
+                      "Temporal": "date"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "diagnostics": [],
+  "errors": [],
+  "root_type": {
+    "fields": [
+      {
+        "name": "a",
+        "type": "date"
+      },
+      {
+        "name": "b",
+        "type": "time"
+      },
+      {
+        "name": "c",
+        "type": "datetime"
+      },
+      {
+        "name": "d",
+        "type": "timestamp"
+      },
+      {
+        "name": "e",
+        "type": "duration"
+      },
+      {
+        "name": "f",
+        "type": "span"
+      },
+      {
+        "name": "g",
+        "type": "span"
+      },
+      {
+        "name": "h",
+        "type": {
+          "element_type": "date",
+          "kind": "Set"
+        }
+      }
+    ],
+    "kind": "AnonStruct"
+  }
+}

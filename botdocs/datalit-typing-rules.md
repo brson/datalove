@@ -76,6 +76,7 @@ The abstract syntax of types:
 ```
 T ::= bool | u8 | u16 | u32 | u64 | i8 | i16 | i32 | i64
     | index | offset | f32 | f64 | int | string | data | error
+    | date | time | datetime | timestamp | duration | span
     | (T₁, ..., Tₙ)                    tuple; () is unit
     | {ℓ₁: T₁, ..., ℓₙ: Tₙ}            struct
     | [T]                              list
@@ -102,7 +103,7 @@ v ::= atom a | term a T                enum variant
 The abstract syntax of expressions:
 
 ```
-e ::= true | false | n | h | r | s
+e ::= true | false | n | h | r | s | t
     | (e₁, ..., eₙ)                    tuple; one element needs a trailing comma
     | {ℓ₁ = e₁, ..., ℓₙ = eₙ}
     | [e₁, ..., eₙ]
@@ -274,6 +275,7 @@ if nothing decides:
 | `int` | an integer literal | integer types | `int` |
 | `hex` | a hex literal | unsigned integers, `index`, `int`, `f32`, `f64` | `int` |
 | `float` | a float literal | `f32`, `f64` | `f64` |
+| `duration` | a duration literal with time units only | `duration`, `span` | `duration` |
 | `atom a` | `atom a` | `atom a`, any enum | `atom a` |
 | `term a τ` | `term a e` | `term a T`, any enum | `term a default(τ)` |
 
@@ -289,6 +291,10 @@ The rules, with `α:c` a fresh variable of class `c`:
 α:int            α:hex            α:float
 ------- (Inf-Int)   ------- (Inf-Hex)   ------- (Inf-Float)
 ⊢ n ⇝ α          ⊢ h ⇝ α          ⊢ r ⇝ α
+
+t a temporal literal of a form naming K      t a duration literal with time units only    α:duration
+------------------------------------------ (Inf-Temporal)   ------------------------------------------------------- (Inf-Temporal)
+⊢ t ⇝ K                                                     ⊢ t ⇝ α
 
 ------------------ (Inf-TypedExpr)
 ⊢ (: T / e) ⇝ T
@@ -426,7 +432,7 @@ equivalent type. Because `≡` is equality and not subtyping, this rule never
 converts anything. It is the fallback, used only when no rule below matches
 the pair of expression form and expected type (see
 [Rule selection](#rule-selection)). Every form but `true`,
-`false` and a string has a rule below for each type head it can have, so for
+`false`, a string and a temporal literal has a rule below for each type head it can have, so for
 those forms the fallback is reached only on a head mismatch, and fails.
 
 ### Numeric literals
@@ -463,6 +469,29 @@ and does not check against a signed type: `: i32 / 0xFF` falls through to
 An integer literal does not check against a float type and a float literal
 does not check against an integer type. Both fall through to `Check-Subsume`
 and fail.
+
+### Temporal literals
+
+```
+t a temporal literal of a form naming K
+------------------------------------------ (Check-Temporal)
+⊢ t ⇐ K
+
+t a duration literal with time units only    t ∈ ⟦span⟧
+------------------------------------------------------- (Check-Temporal)
+⊢ t ⇐ span
+```
+
+`t` is written `#` and ISO 8601 ([Datalit Grammar](datalit-ebnf.md)). Each
+form names its type: a date `date`, a time `time`, a date and time `datetime`,
+the same with `Z` or an offset `timestamp`, and a duration `span` if it has a
+year, month, week or day and `duration` if it does not. A duration with time
+units only is also a `span`, so it alone has a second rule.
+
+A form naming `K` checks only against `K`, and against anything else is T022.
+A duration must fit the type it is checked against, its seconds an `i64` for
+a `duration` and each of its units an `i32` for a `span`, else T067:
+`: span / #PT9999999999S` is too large for a span's seconds.
 
 ### Tuples and structs
 
@@ -579,8 +608,8 @@ The checker (`check` in `check.rs`) decides which in this order:
    back to subsumption. So `[1, 2] ⇐ [u8]` uses `Check-List` and checks each
    element against `u8`.
 4. `none` or `er e` against anything but an option or result is T032.
-5. Otherwise `Check-Subsume` applies. For `true`, `false` and string
-   literals its failure is reported as T022. For anything else it always
+5. Otherwise `Check-Subsume` applies. For `true`, `false`, string and
+   temporal literals its failure is reported as T022. For anything else it always
    fails, reported as T032 with the expression's inferred type, `_` standing
    for what is undecided: `: int / [none]` finds `[?_]`.
 
@@ -631,7 +660,7 @@ forms it shares; its own table lists which
 | T014 | check | Hex literal too wide for an `f64` bit pattern |
 | T015 | check | Integer or hex literal out of range for `index` |
 | T016 | synth | A type left open with nothing to decide it: by `none`, `er e`, `enum {e}` or an empty collection |
-| T022 | check | `true`, `false` or a string literal against another type |
+| T022 | check | `true`, `false`, a string or a temporal literal against another type |
 | T032 | check | `Check-Subsume` failed, or `none` / `er` against a non-option / non-result |
 | T038 | check | Tuple length mismatch |
 | T039 | check | Struct field count mismatch |
@@ -651,6 +680,7 @@ forms it shares; its own table lists which
 | T064 | hint | A `rec`'s name used with no collection between it and its `rec` |
 | T065 | hint | A recursive type in a map's key or a set's element |
 | T066 | hint | A type parameter inside a recursive type; datafun only, datalit having none |
+| T067 | check | A duration literal too large for the `duration` or `span` it is checked against |
 
 ## Implementation
 

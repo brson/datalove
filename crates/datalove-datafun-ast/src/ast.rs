@@ -957,6 +957,8 @@ pub enum ExprFunKind<'db> {
     Float(ExprFloat<'db>),
     Hex(ExprHex<'db>),
     String(ExprString<'db>),
+    /// A temporal literal, `#` and ISO 8601.
+    Temporal(datalove_datalit::ast::ExprTemporal),
 
     // Collection expressions.
     List(ExprList),

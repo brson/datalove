@@ -453,6 +453,13 @@ unsafe fn pretty_term(
 ) -> RtResult {
     unsafe {
         let (name, payload_ty) = tydesc.term_info();
+        // A temporal type is a term under a name no program can write, and
+        // prints as the literal it reads back as.
+        if let Some(kind) = rtdt::temporal::TemporalKind::from_term_name(name) {
+            let mut text = std::string::String::new();
+            rtdt::temporal::write_literal(kind, value_ref, &mut text);
+            return push_str(rt, string_mut, string_tydesc, text.as_bytes());
+        }
         push_str(rt, string_mut, string_tydesc, b"term ")?;
         push_str(rt, string_mut, string_tydesc, name.as_bytes())?;
         push_str(rt, string_mut, string_tydesc, b" ")?;

@@ -167,6 +167,12 @@ fn rust_type(ty: &str) -> Option<&'static str> {
         "u32" => "u32",
         "u64" => "u64",
         "u8" | "bool" => "u8",
+        "date" => "rtdt::temporal::Date",
+        "time" => "rtdt::temporal::Time",
+        "datetime" => "rtdt::temporal::DateTime",
+        "timestamp" => "rtdt::temporal::Timestamp",
+        "duration" => "rtdt::temporal::Duration",
+        "span" => "rtdt::temporal::Span",
         _ if ty.starts_with("[|") => "rtdt::Tensor",
         _ if ty.starts_with('[') => "rtdt::List",
         _ if ty.starts_with("#{") => "rtdt::Set",
@@ -176,7 +182,8 @@ fn rust_type(ty: &str) -> Option<&'static str> {
 }
 
 fn is_scalar(ty: &str) -> bool {
-    matches!(ty, "index" | "offset" | "f64" | "f32" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "bool")
+    matches!(ty, "index" | "offset" | "f64" | "f32" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "bool"
+        | "date" | "time" | "datetime" | "timestamp" | "duration" | "span")
 }
 
 /// Whether type `ty` mentions the type parameter `tp`.

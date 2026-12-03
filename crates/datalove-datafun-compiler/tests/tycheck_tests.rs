@@ -21,6 +21,7 @@ fn type_hint_to_string(db: &dyn salsa::Database, type_hint: &datalove_datalit::a
         TypeHint::F32 => "f32".S(),
         TypeHint::F64 => "f64".S(),
         TypeHint::String => "string".S(),
+        TypeHint::Temporal(kind) => kind.name().S(),
         TypeHint::Int => "int".S(),
         TypeHint::Result(inner) => {
             let inner_str = type_hint_to_string(db, &inner.inner_type);
@@ -167,6 +168,11 @@ fn error_to_json(error: &datalove_datafun_tycheck::TypeError) -> rmx::serde_json
                 "kind": "TryReturnTypeMismatch",
                 "operator": operator,
                 "return_type": return_type
+            })
+        }
+        TypeError::TemporalOutOfRange => {
+            json!({
+                "kind": "TemporalOutOfRange"
             })
         }
         TypeError::IntOutOfRange => {

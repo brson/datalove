@@ -1,0 +1,40 @@
+{
+  "ast": {
+    "expr": {
+      "Hinted": {
+        "inner": {
+          "expr": {
+            "Temporal": "P1D"
+          }
+        },
+        "type_hint": {
+          "Temporal": "duration"
+        }
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "code": "T022",
+      "labels": [
+        {
+          "message": "expected `duration`, found `span`",
+          "span": [
+            13,
+            17
+          ],
+          "text": "#P1D"
+        }
+      ],
+      "message": "mismatched types"
+    }
+  ],
+  "errors": [
+    {
+      "actual": "span",
+      "expected": "duration",
+      "kind": "TypeMismatch"
+    }
+  ],
+  "root_type": "duration"
+}

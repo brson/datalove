@@ -74,6 +74,11 @@ impl<'db> TyDescTable<'db> {
             Type::F64 => scalar(rtdt::TyTag::F64),
             Type::Int => scalar(rtdt::TyTag::Int),
             Type::String => scalar(rtdt::TyTag::String),
+            Type::Temporal(kind) => {
+                let fields = kind.fields().iter().map(|f| self.builder.intern(scalar(f.tag()))).collect();
+                let payload = self.builder.intern(Shape::Tuple(fields));
+                Shape::Term(kind.term_name().into(), payload)
+            }
             Type::Data => scalar(rtdt::TyTag::Data),
             Type::Error => scalar(rtdt::TyTag::Error),
             Type::AnonTuple(t) => Shape::Tuple(t.fields.iter().map(|f| self.intern(f)).collect()),

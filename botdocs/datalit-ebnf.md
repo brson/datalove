@@ -73,7 +73,9 @@ type           = option_type | result_type | list_type | tuple_type
 scalar_type    = "bool" | "u8" | "u16" | "u32" | "u64"
                | "i8" | "i16" | "i32" | "i64"
                | "index" | "offset" | "f32" | "f64"
-               | "int" | "string" | "data" | "error" ;
+               | "int" | "string" | "data" | "error"
+               | "date" | "time" | "datetime" | "timestamp"
+               | "duration" | "span" ;
 option_type    = "?", type ;
 result_type    = "!", type ;
 list_type      = "[", type, [ "," ], "]" ;
@@ -97,7 +99,7 @@ type_field_list = type_field, { ",", type_field }, [ "," ] ;
 type_field     = NAME, ":", type ;                 (* D048; names unique: D038 *)
 
 (* ===== Expressions ===== *)
-expr           = none_lit | bool_lit | numeric_lit | string_lit
+expr           = none_lit | bool_lit | numeric_lit | temporal_lit | string_lit
                | option_expr | result_expr | existential_expr
                | group_expr | tuple_expr | list_expr | struct_expr
                | map_expr | set_expr | tensor_expr | table_expr
@@ -147,6 +149,7 @@ NAME           = ? an ASCII word not beginning with a digit ? ;
                  (* keywords allowed; non-ASCII: D043 *)
 newline        = ? a newline in a table, outside brackets nested in it ? ;
 numeric_lit    = number, ? no "." or word glued after it ? ;
+temporal_lit   = temporal, ? no "-" or "+" or ":" or "." glued after it ? ;
 
 (* Written in characters, each one glued run of tokens. *)
 number         = float_lit | hex_lit | int_lit ;   (* malformed: D019; suffixed: D060 *)
@@ -161,6 +164,23 @@ string_lit     = '"', { string_char }, '"' ;       (* unterminated: D020 *)
 string_char    = escape_seq | ? any character except '"' and '\', newlines included ? ;
 escape_seq     = "\", ( '"' | "\" | "n" | "r" | "t" | "0"
                | "u{", hex_digit, { hex_digit }, "}" ) ;  (* 1-6 digits, a scalar value: D039 *)
+temporal       = "#", ( date, [ "T", time, [ zone ] ] | time | duration ) ;
+                 (* malformed, or no such date or time: D062 *)
+date           = ( year4 | ( "+" | "-" ), year4, digit, digit ), "-", digit, digit, "-", digit, digit ;
+year4          = digit, digit, digit, digit ;
+time           = digit, digit, ":", digit, digit, ":", digit, digit, [ ".", fraction ] ;
+zone           = "Z" | ( "+" | "-" ), digit, digit, ":", digit, digit ;
+duration       = [ "-" ], "P", ( date_units, [ "T", time_units ] | "T", time_units ) ;
+date_units     = count, "Y", [ count, "M" ], [ count, "W" ], [ count, "D" ]
+               | count, "M", [ count, "W" ], [ count, "D" ]
+               | count, "W", [ count, "D" ]
+               | count, "D" ;
+time_units     = count, "H", [ count, "M" ], [ seconds ]
+               | count, "M", [ seconds ]
+               | seconds ;
+seconds        = count, [ ".", fraction ], "S" ;
+count          = digit, { digit } ;
+fraction       = digit, { digit } ;                (* at most 9: D062 *)
 digit          = "0" .. "9" ;
 hex_digit      = digit | "a" .. "f" | "A" .. "F" ;
 ```
@@ -169,7 +189,7 @@ hex_digit      = digit | "a" .. "f" | "A" .. "F" ;
 
 The parser refuses some text the grammar derives, by the rules below, and
 then only with these codes: D023, D030, D038, D039, D040, D041, D042, D045,
-D057. Everything else it refuses, the grammar does not derive, and everything
+D057, D062. Everything else it refuses, the grammar does not derive, and everything
 it accepts, the grammar does. `crates/datalove-doc-fixtures` checks this (see
 [Checking the grammar](#checking-the-grammar)).
 
@@ -201,6 +221,13 @@ it accepts, the grammar does. `crates/datalove-doc-fixtures` checks this (see
   (D057): `rec int [int]` and `rec rec [rec]` are refused. What a `rec` may
   hold is the type checker's business (T062 to T065, in
   [the typing rules](datalit-typing-rules.md)).
+- **Temporal literals.** A `#` and ISO 8601, read from the words, `-`, `+`,
+  `:` and `.` glued to it, as a number is; `->` is a token of its own, so
+  `%{ #2024-01-01->5 }` keeps its arrow. The text must name a
+  real date or time, in years -9999 to 9999, with at most nine digits of
+  fraction, else D062: `#2023-02-29`, `#24:00:00`, `#23:59:60`. Which type a
+  duration is, `duration` or `span`, is the type checker's business (T067,
+  in [the typing rules](datalit-typing-rules.md)).
 - **Tensor shape.** Without a header, the body splits on runs of exactly
   rank minus one commas, and recursively below that; groups along one axis
   must have the same shape (D023). A comma run with nothing before or after it
@@ -242,6 +269,20 @@ D020       +1
 D020       .5
 D019       1.
 D060       1u8
+ok         #2024-06-19
+ok         #-000044-03-15
+ok         #14:30:00.5
+ok         #2024-06-19T14:30:00
+ok         #2024-06-19T14:30:00-04:00
+ok         #-PT0.5S
+ok         #P1Y2M3DT4H5M6S
+ok         %{ #2024-01-01->5 }
+D062       #2023-02-29
+D062       #24:00:00
+D062       #14:30
+D062       #P
+D062       # 2024-06-19
+D062       [| #2024-01-01-1 |]
 ok         {none = 1}
 ok         atom true
 D059       True
@@ -399,6 +440,7 @@ Parse errors. File:line is where each is emitted; `type_hint.rs`,
 | D059 | A bare identifier | `expr.rs:244` |
 | D060 | A number with a suffix | `expr.rs:85` |
 | D061 | A signed hex literal | `expr.rs:135` |
+| D062 | A malformed temporal literal, or one naming no such date or time | `expr.rs:180`, through `parser_util.rs` `eat_temporal` |
 
 D001 to D016 were the ownership codes, now O001 to O016
 ([spec Section 11.1](botspec.md#111-errors)), and are retired.

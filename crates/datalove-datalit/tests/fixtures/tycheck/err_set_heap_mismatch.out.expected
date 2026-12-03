@@ -13,7 +13,14 @@
           {
             "expr": {
               "ParseError": {
-                "message": "unexpected token in expression"
+                "message": "bad temporal literal: malformed temporal literal"
+              }
+            }
+          },
+          {
+            "expr": {
+              "Int": {
+                "value": "3"
               }
             }
           }

@@ -168,7 +168,7 @@ pub fn substitute_type_params<'db>(
         Type::Bool | Type::U8 | Type::I8 | Type::U16 | Type::I16
         | Type::U32 | Type::I32 | Type::U64 | Type::I64
         | Type::Index | Type::Offset | Type::F32 | Type::F64
-        | Type::Int | Type::String | Type::Data | Type::Error
+        | Type::Int | Type::String | Type::Temporal(_) | Type::Data | Type::Error
         | Type::Atom(_) | Type::RecVar(_) => ty.C(),
     }
 }
@@ -202,7 +202,7 @@ pub fn contains_type_param(ty: &Type<'_>) -> bool {
         Type::Bool | Type::U8 | Type::I8 | Type::U16 | Type::I16
         | Type::U32 | Type::I32 | Type::U64 | Type::I64
         | Type::Index | Type::Offset | Type::F32 | Type::F64
-        | Type::Int | Type::String | Type::Data | Type::Error
+        | Type::Int | Type::String | Type::Temporal(_) | Type::Data | Type::Error
         | Type::Atom(_) | Type::RecVar(_) => false,
     }
 }
@@ -238,7 +238,7 @@ pub fn mentions_type_param<'db>(ty: &Type<'db>, name: InternedText<'db>) -> bool
         Type::Bool | Type::U8 | Type::I8 | Type::U16 | Type::I16
         | Type::U32 | Type::I32 | Type::U64 | Type::I64
         | Type::Index | Type::Offset | Type::F32 | Type::F64
-        | Type::Int | Type::String | Type::Data | Type::Error
+        | Type::Int | Type::String | Type::Temporal(_) | Type::Data | Type::Error
         | Type::Atom(_) | Type::RecVar(_) => false,
     }
 }

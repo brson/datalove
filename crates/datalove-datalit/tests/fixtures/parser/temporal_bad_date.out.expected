@@ -1,0 +1,38 @@
+{
+  "ast": {
+    "expr": {
+      "List": {
+        "elements": [
+          {
+            "expr": {
+              "ParseError": {
+                "message": "bad temporal literal: no such date or time"
+              }
+            }
+          },
+          {
+            "expr": {
+              "Temporal": "2024-02-29"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "code": "D062",
+      "labels": [
+        {
+          "message": "no such date or time",
+          "span": [
+            1,
+            12
+          ],
+          "text": "#2023-02-29"
+        }
+      ],
+      "message": "bad temporal literal: no such date or time"
+    }
+  ]
+}

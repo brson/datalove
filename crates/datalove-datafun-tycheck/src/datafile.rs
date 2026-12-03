@@ -57,6 +57,7 @@ fn describe(error: &DatalitTypeError) -> String {
         DatalitTypeError::ExtraField(field) => fmt!("a struct has the field `{field}`, which the type does not"),
         DatalitTypeError::FieldOrderMismatch => S("a struct's fields are not in the order the type gives them"),
         DatalitTypeError::IntOutOfRange => S("an integer is out of range for its type"),
+        DatalitTypeError::TemporalOutOfRange => S("a duration is out of range for its type"),
         DatalitTypeError::VariantNotFound(variant) => fmt!("the type has no variant `{variant}`"),
         DatalitTypeError::ArityMismatch { expected, actual } => {
             fmt!("expected {expected} elements, found {actual}")

@@ -57,6 +57,11 @@ fn write_expr<'db>(
             out.push_str(h.value.as_str(db));
         }
 
+        Expr::Temporal(t) => {
+            out.push('#');
+            out.push_str(&t.literal.S());
+        }
+
         Expr::String(s) => {
             out.push_str(s.value.as_str(db));
         }

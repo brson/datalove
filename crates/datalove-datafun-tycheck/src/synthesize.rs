@@ -224,6 +224,7 @@ fn is_construction(kind: &ExprFunKind<'_>) -> bool {
             | ExprFunKind::Float(_)
             | ExprFunKind::Hex(_)
             | ExprFunKind::String(_)
+            | ExprFunKind::Temporal(_)
             | ExprFunKind::List(_)
             | ExprFunKind::Set(_)
             | ExprFunKind::Map(_)
@@ -451,6 +452,16 @@ pub fn synthesize_unhinted<'db>(
             let ty = Type::Datalit(datalit::tycheck::Type::String);
             Ok(ty)
         }
+        // A temporal literal is the type its form names; a duration with time
+        // units only is a `duration` when nothing asks for a `span`.
+        ExprFunKind::Temporal(t) => {
+            let kind = datalit::tycheck::temporal_literal_kind(&t.literal, &datalit::tycheck::Type::Bool);
+            let ty = datalit::tycheck::Type::Temporal(kind);
+            if t.literal.value(kind).is_err() {
+                return Err(ctx.error_temporal_out_of_range(expr, &ty));
+            }
+            Ok(Type::Datalit(ty))
+        }
 
         // Collection types.
         ExprFunKind::List(list_expr) => {
@@ -596,6 +607,9 @@ fn equality_blocker<'db>(ty: &Type<'db>) -> Option<Type<'db>> {
     match dt {
         T::Bool | T::U8 | T::I8 | T::U16 | T::I16 | T::U32 | T::I32 | T::U64 | T::I64
         | T::Index | T::Offset | T::F32 | T::F64 | T::Int | T::String | T::Atom(_) => None,
+        // Compared field by field, as the term it is carried as; a `span`
+        // is equal only to one with the same units, so `PT90M != PT1H30M`.
+        T::Temporal(_) => None,
         T::AnonTuple(tuple) => tuple.fields.iter().find_map(blocker),
         T::AnonStruct(st) => st.fields.iter().find_map(|f| blocker(&f.ty)),
         T::Option(opt) => blocker(&opt.inner_type),

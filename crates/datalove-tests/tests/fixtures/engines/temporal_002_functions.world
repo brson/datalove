@@ -1,0 +1,44 @@
+----------
+module local/test/main
+----------
+
+// Temporal values passed, returned and compared across calls, by value and
+// by reference.
+fun later(a: date, b: date): date
+    if a == b
+        ret #1970-01-01
+    end if
+    ret b
+end fun
+
+fun keep(ref t: timestamp, mut seen: [timestamp]): (timestamp, span)
+    ret (t, #P1Y)
+end fun
+
+fun swap(mut a: time, mut b: time)
+    let c = a
+    set a = b
+    set b = c
+end fun
+
+----------
+scriptunit-fragment
+----------
+
+require module local/test/main
+import main.later
+import main.keep
+import main.swap
+
+var i: u32 = 0
+loop while i .< 3
+    debuglog later(#2024-06-19, #2024-06-20)
+    debuglog later(#2024-06-19, #2024-06-19)
+    set i +!= 1
+end loop
+var ts: [timestamp] = []
+debuglog keep(ref #2000-01-01T00:00:00Z, mut ts)
+var a = #01:00:00
+var b = #02:00:00.5
+call swap(mut a, mut b)
+debuglog (a, b)

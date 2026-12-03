@@ -1,0 +1,118 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "module",
+            name: Some("local/test/main"),
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    fn later(p0, p1):
+                    block0:
+                        v0 = eq p0, p1
+                        branch v0, block1, block2
+                    block1:
+                        v1 = const (1970i16, 1u8, 1u8)
+                        v2 = move v1
+                        return v2
+                    block2:
+                        goto block3
+                    block3:
+                        v3 = copy p1
+                        return v3
+                    
+                    fn keep(p0, p1):
+                    block0:
+                        v0 = copy p0
+                        v1 = const (1i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32)
+                        v2 = move v1
+                        v3 = pack tuple/2 {v0, v2}
+                        return v3
+                    
+                    fn swap(p0, p1):
+                    block0:
+                        v0 = copy p0
+                        v1 = copy p1
+                        store p0, v1
+                        store p1, v0
+                        return
+                """,
+            ),
+            output: "",
+        ),
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = const 0u32
+                        store.copy s0, v0
+                        goto block1
+                    block1:
+                        v1 = const 3u32
+                        v2 = lt s0, v1
+                        branch v2, block2, block5
+                    block2:
+                        v3 = const (2024i16, 6u8, 19u8)
+                        v4 = move v3
+                        v5 = const (2024i16, 6u8, 20u8)
+                        v6 = move v5
+                        v7 = call m0.u0(v4, v6)
+                        debuglog v7
+                        v8 = const (2024i16, 6u8, 19u8)
+                        v9 = move v8
+                        v10 = const (2024i16, 6u8, 19u8)
+                        v11 = move v10
+                        v12 = call m0.u0(v9, v11)
+                        debuglog v12
+                        v13 = const 1u32
+                        v14 = add.assign.checked s0, v13
+                        branch v14, block3, block4
+                    block3:
+                        v15 = const "arithmetic overflow"
+                        v16 = error_from v15
+                        v17 = err v16
+                        unit_early_return v17
+                    block4:
+                        goto block1
+                    block5:
+                        v18 = list []
+                        store.move.tracked s1, v18
+                        v19 = const (946684800i64, 0i32)
+                        v20 = move v19
+                        v21 = call m0.u1(v20, s1)
+                        debuglog v21
+                        v22 = const (1u8, 0u8, 0u8, 0u32)
+                        v23 = move v22
+                        store.copy s2, v23
+                        v24 = const (2u8, 0u8, 0u8, 500000000u32)
+                        v25 = move v24
+                        store.copy s3, v25
+                        v26 = call m0.u2(s2, s3)
+                        v27 = load.copy s2
+                        v28 = load.copy s3
+                        v29 = pack tuple/2 {v27, v28}
+                        debuglog v29
+                        unit_end_drop.tracked s1
+                        unit_end
+                """,
+            ),
+            output: "(fragment executed)",
+            debug_output: Some("#2024-06-20\n#1970-01-01\n#2024-06-20\n#1970-01-01\n#2024-06-20\n#1970-01-01\n(#2000-01-01T00:00:00Z, #P1Y)\n(#02:00:00.5, #01:00:00)\n"),
+        ),
+    ],
+)

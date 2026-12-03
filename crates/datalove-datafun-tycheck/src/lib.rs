@@ -349,7 +349,8 @@ pub fn is_copy_type<'db>(db: &'db dyn salsa::Database, ty: &datalove_datalit::ty
         | DatalitType::U32 | DatalitType::I32
         | DatalitType::U64 | DatalitType::I64
         | DatalitType::Index | DatalitType::Offset
-        | DatalitType::F32 | DatalitType::F64 => true,
+        | DatalitType::F32 | DatalitType::F64
+        | DatalitType::Temporal(_) => true,
 
         // Bigint is move (heap-allocated).
         DatalitType::Int => false,

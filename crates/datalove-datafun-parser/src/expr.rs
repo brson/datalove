@@ -801,6 +801,20 @@ operation in the payload, or the whole constructor to apply it to what is built"
                             ts,
                         )
                     }
+                    TokenKind::Sigil(Sigil::Hash) => {
+                        let temporal = parser_util::eat_temporal(self).expect("a `#` is at the cursor");
+                        let ts = TextSpan::new(self.source_text(), temporal.span.C());
+                        match temporal.literal {
+                            Ok(literal) => self.create_expr(
+                                ast::ExprFunKind::Temporal(datalove_datalit::ast::ExprTemporal { literal }),
+                                ts,
+                            ),
+                            Err(error) => {
+                                let (message, label) = parser_util::temporal_complaint(error);
+                                self.emit_expr_error(ts, &message, DCode::BadTemporal, &label)
+                            }
+                        }
+                    }
                     _ => {
                         let ts = self.peek_text_span();
                         // Consumed, because a caller that reads expressions

@@ -52,7 +52,8 @@
     "i8" "i16" "i32" "i64"
     "index" "offset"
     "f32" "f64" "int"
-    "string")
+    "string"
+    "date" "time" "datetime" "timestamp" "duration" "span")
   "Primitive type names.")
 
 (defconst datalove-mode--builtins

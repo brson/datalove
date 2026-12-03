@@ -440,6 +440,7 @@ pub fn is_linear_type(type_hint: &TypeHint<'_>) -> bool {
         | TypeHint::Offset
         | TypeHint::F32
         | TypeHint::F64
+        | TypeHint::Temporal(_)
         | TypeHint::Atom(_) => false,
         TypeHint::Option(o) => is_linear_type(&o.inner_type),
         TypeHint::AnonTuple(t) => t.fields.iter().any(is_linear_type),

@@ -111,6 +111,11 @@ fn error_to_json(error: &datalove_datafun_tycheck::TypeError) -> rmx::serde_json
                 "return_type": return_type
             })
         }
+        TypeError::TemporalOutOfRange => {
+            json!({
+                "kind": "TemporalOutOfRange"
+            })
+        }
         TypeError::IntOutOfRange => {
             json!({
                 "kind": "IntOutOfRange"

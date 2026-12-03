@@ -53,6 +53,7 @@ pub fn datafun_expr_to_datalit_serde<'db>(
         ast::ExprFunKind::String(e) => datalit::ast_serde::Expr::String(datalit::ast_serde::ExprString {
             value: e.value.as_str(db).S(),
         }),
+        ast::ExprFunKind::Temporal(e) => datalit::ast_serde::Expr::Temporal(e.literal.S()),
         ast::ExprFunKind::List(e) => {
             let elements = e.elements.iter()
                 .map(|elem| datafun_expr_to_datalit_serde(db, expr.at(*elem)))
@@ -253,6 +254,7 @@ pub struct TypecheckResultSerde {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TypeSerde {
     Bool, U8, I8, U16, I16, U32, I32, U64, I64, Usize, Isize, F32, F64, Int, String,
+    Temporal { name: String },
     AnonTuple { fields: Vec<TypeSerde> },
     AnonStruct { fields: Vec<(String, TypeSerde)> },
 
@@ -343,6 +345,7 @@ fn datalit_type_to_serde<'db>(
         Type::F64 => TypeSerde::F64,
         Type::Int => TypeSerde::Int,
         Type::String => TypeSerde::String,
+        Type::Temporal(kind) => TypeSerde::Temporal { name: kind.name().S() },
         Type::AnonTuple(t) => TypeSerde::AnonTuple {
             fields: t.fields.iter().map(|f| datalit_type_to_serde(db, f.C())).collect(),
         },

@@ -28,6 +28,7 @@ pub enum TypeHint {
     F64,
     Int,
     String,
+    Temporal(String),
     AnonTuple(TypeHintAnonTuple),
     AnonStruct(TypeHintAnonStruct),
 
@@ -138,6 +139,8 @@ pub enum Expr {
     Float(ExprFloat),
     Hex(ExprHex),
     String(ExprString),
+    /// The literal as it reads back, without its `#`.
+    Temporal(String),
     AnonTuple(ExprAnonTuple),
     AnonStruct(ExprAnonStruct),
 
@@ -319,6 +322,7 @@ impl TypeHint {
             crate::ast::TypeHint::F64 => TypeHint::F64,
             crate::ast::TypeHint::Int => TypeHint::Int,
             crate::ast::TypeHint::String => TypeHint::String,
+            crate::ast::TypeHint::Temporal(kind) => TypeHint::Temporal(kind.name().S()),
             crate::ast::TypeHint::AnonTuple(t) => TypeHint::AnonTuple(TypeHintAnonTuple::from_ast(db, t)),
             crate::ast::TypeHint::AnonStruct(t) => TypeHint::AnonStruct(TypeHintAnonStruct::from_ast(db, t)),
 
@@ -446,6 +450,7 @@ impl Expr {
             crate::ast::Expr::Float(e) => Expr::Float(ExprFloat::from_ast(db, e)),
             crate::ast::Expr::Hex(e) => Expr::Hex(ExprHex::from_ast(db, e)),
             crate::ast::Expr::String(e) => Expr::String(ExprString::from_ast(db, e)),
+            crate::ast::Expr::Temporal(e) => Expr::Temporal(e.literal.S()),
             crate::ast::Expr::AnonTuple(e) => Expr::AnonTuple(ExprAnonTuple::from_ast(db, e)),
             crate::ast::Expr::AnonStruct(e) => Expr::AnonStruct(ExprAnonStruct::from_ast(db, e)),
 

@@ -487,6 +487,29 @@ impl IrType {
         Self::from_type_hint_inner(db, ty, type_params)
     }
 
+    /// A temporal type as it is carried below the type checker: a term over
+    /// a tuple of integers, under a name no program can write. See
+    /// `datalove_rtdt::temporal`.
+    pub fn temporal(kind: datalove_rtdt::temporal::TemporalKind) -> IrType {
+        use datalove_rtdt::temporal::Field;
+        let fields = kind.fields().iter().map(|f| match f {
+            Field::U8 => IrType::U8,
+            Field::I16 => IrType::I16,
+            Field::U32 => IrType::U32,
+            Field::I32 => IrType::I32,
+            Field::I64 => IrType::I64,
+        }).collect();
+        IrType::Term(kind.term_name().S(), Box::new(IrType::Tuple(fields)))
+    }
+
+    /// The temporal kind of a type, if it is one.
+    pub fn temporal_kind(&self) -> Option<datalove_rtdt::temporal::TemporalKind> {
+        match self {
+            IrType::Term(name, _) => datalove_rtdt::temporal::TemporalKind::from_term_name(name),
+            _ => None,
+        }
+    }
+
     /// Convert from AST TypeHint to IR type.
     fn from_type_hint_inner<'db>(
         db: &'db dyn salsa::Database,
@@ -518,6 +541,7 @@ impl IrType {
             TypeHint::Offset => IrType::Offset,
             TypeHint::F32 => IrType::F32,
             TypeHint::F64 => IrType::F64,
+            TypeHint::Temporal(kind) => IrType::temporal(*kind),
             TypeHint::Int => IrType::Int,
             TypeHint::String => IrType::String,
             TypeHint::Data => IrType::Data,
@@ -663,6 +687,7 @@ impl IrType {
             DlType::Offset => IrType::Offset,
             DlType::F32 => IrType::F32,
             DlType::F64 => IrType::F64,
+            DlType::Temporal(kind) => IrType::temporal(*kind),
             DlType::Int => IrType::Int,
             DlType::String => IrType::String,
             DlType::Data => IrType::Data,
@@ -1031,6 +1056,21 @@ pub enum ConstValue {
     Tensor { shape: Vec<u32>, elements: Vec<ConstValue> },
     /// Table with column names and row data.
     Table { columns: Vec<String>, rows: Vec<Vec<ConstValue>> },
+}
+
+impl ConstValue {
+    /// The tuple a temporal value is carried as, the payload of its term.
+    pub fn temporal_payload(value: &datalove_rtdt::temporal::Value) -> ConstValue {
+        use datalove_rtdt::temporal::Field;
+        let fields = value.kind().fields().iter().zip(value.fields()).map(|(field, v)| match field {
+            Field::U8 => ConstValue::U8(v as u8),
+            Field::I16 => ConstValue::I16(v as i16),
+            Field::U32 => ConstValue::U32(v as u32),
+            Field::I32 => ConstValue::I32(v as i32),
+            Field::I64 => ConstValue::I64(v),
+        }).collect();
+        ConstValue::Tuple(fields)
+    }
 }
 
 /// A shared const value that hashes by its shape rather than its contents.

@@ -904,6 +904,21 @@ fn lower_expression_here<'db>(
             ctx.emit_const(dest, (*value).C());
             Ok(dest)
         }
+        // A temporal value is a term over a tuple of integers, so it is built
+        // as a term literal is: its payload, moved into the term.
+        ExprFunKind::Temporal(t) => {
+            let ty = ctx.expr_type(expr);
+            let IrType::Term(_, payload_type) = &ty else {
+                panic!("temporal literal of type {ty:?} - typechecker should catch this");
+            };
+            let kind = ty.temporal_kind().expect("a temporal type");
+            let value = t.literal.value(kind).expect("the typechecker checked the literal fits");
+            let payload = ctx.fresh_value((**payload_type).C());
+            ctx.emit_const(payload, ConstValue::temporal_payload(&value));
+            let dest = ctx.fresh_value(ty);
+            ctx.emit(Instruction::Move { dest, src: Operand::Value(payload) });
+            Ok(dest)
+        }
         ExprFunKind::String(string_expr) => {
             let raw = string_expr.value.as_str(ctx.db);
             let content = super::literal::string_literal_value(raw);

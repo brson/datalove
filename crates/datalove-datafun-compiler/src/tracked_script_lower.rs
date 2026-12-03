@@ -437,6 +437,7 @@ fn find_const_refs_inner<'db>(
         | ExprFunKind::Float(_)
         | ExprFunKind::Hex(_)
         | ExprFunKind::String(_)
+        | ExprFunKind::Temporal(_)
         | ExprFunKind::Atom(_)
         | ExprFunKind::DataFile(_)
         | ExprFunKind::ParseError(_) => {}

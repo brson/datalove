@@ -5,6 +5,7 @@ use std::sync::Arc;
 use bct::text::InternedText;
 use bct::text::ByteSpan;
 use crate::type_syntax::TypeSyntax;
+pub use datalove_rtdt::temporal::{Literal as TemporalLiteral, TemporalKind};
 
 /// Span entry for a parsed expression.
 ///
@@ -118,6 +119,8 @@ pub enum TypeHint<'db> {
     F64,
     Int,
     String,
+    /// `date`, `time`, `datetime`, `timestamp`, `duration` or `span`.
+    Temporal(TemporalKind),
     AnonTuple(TypeHintAnonTuple<'db>),
     AnonStruct(TypeHintAnonStruct<'db>),
 
@@ -166,6 +169,7 @@ impl<'db> TypeHint<'db> {
             TypeHint::F64 => TypeSyntax::word("f64"),
             TypeHint::Int => TypeSyntax::word("int"),
             TypeHint::String => TypeSyntax::word("string"),
+            TypeHint::Temporal(kind) => TypeSyntax::word(kind.name()),
             TypeHint::Data => TypeSyntax::word("data"),
             TypeHint::Error => TypeSyntax::word("error"),
             TypeHint::Alias(alias) => TypeSyntax::word(alias.name.as_str(db)),
@@ -320,6 +324,8 @@ pub enum Expr<'db> {
     /// Hex literal. Can be int or f32 bit pattern depending on type context.
     Hex(ExprHex<'db>),
     String(ExprString<'db>),
+    /// A temporal literal, `#` and ISO 8601: `#2024-06-19`, `#PT5S`.
+    Temporal(ExprTemporal),
     AnonTuple(ExprAnonTuple<'db>),
     AnonStruct(ExprAnonStruct<'db>),
 
@@ -366,6 +372,12 @@ pub struct ExprHex<'db> {
 #[derive(salsa::SalsaValue)]
 pub struct ExprString<'db> {
     pub value: InternedText<'db>,
+}
+
+/// A temporal literal, read and checked when it was parsed.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct ExprTemporal {
+    pub literal: TemporalLiteral,
 }
 
 #[derive(Clone, Hash, PartialEq, Eq)]

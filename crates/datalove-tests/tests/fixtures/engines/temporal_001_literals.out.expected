@@ -1,0 +1,123 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = const (2024i16, 6u8, 19u8)
+                        v1 = move v0
+                        debuglog v1
+                        v2 = const (-44i16, 3u8, 15u8)
+                        v3 = move v2
+                        debuglog v3
+                        v4 = const (14u8, 30u8, 0u8, 500000000u32)
+                        v5 = move v4
+                        debuglog v5
+                        v6 = const (2024i16, 6u8, 19u8, 14u8, 30u8, 0u8, 0u32)
+                        v7 = move v6
+                        debuglog v7
+                        v8 = const (1718807400i64, 0i32)
+                        v9 = move v8
+                        debuglog v9
+                        v10 = const (1718821800i64, 0i32)
+                        v11 = move v10
+                        debuglog v11
+                        v12 = const (5400i64, 0i32)
+                        v13 = move v12
+                        debuglog v13
+                        v14 = const (-1i64, 500000000i32)
+                        v15 = move v14
+                        debuglog v15
+                        v16 = const (0i32, 0i32, 15i32, 0i32, 0i32, 0i32, 0i32)
+                        v17 = move v16
+                        debuglog v17
+                        v18 = const (-1i32, -2i32, -3i32, -4i32, -5i32, -6i32, -250000000i32)
+                        v19 = move v18
+                        debuglog v19
+                        v20 = const (0i32, 0i32, 0i32, 0i32, 90i32, 0i32, 0i32)
+                        v21 = move v20
+                        debuglog v21
+                        v22 = const (0i32, 0i32, 0i32, 0i32, 0i32, 1i32, 0i32)
+                        v23 = move v22
+                        v24 = const (0i32, 0i32, 1i32, 0i32, 0i32, 0i32, 0i32)
+                        v25 = move v24
+                        v26 = list [v23, v25]
+                        debuglog v26
+                        v27 = const (2024i16, 1u8, 31u8)
+                        v28 = move v27
+                        v29 = pack tuple/2 {v28, v28}
+                        debuglog v29
+                        v30 = const (12u8, 0u8, 0u8, 0u32)
+                        v31 = move v30
+                        v32 = pack struct {v31, v28}
+                        debuglog v32
+                        v33 = const (946684800i64, 1i32)
+                        v34 = move v33
+                        v35 = some v34
+                        debuglog v35
+                        v36 = const (2024i16, 1u8, 31u8)
+                        v37 = move v36
+                        v38 = eq v28, v37
+                        debuglog v38
+                        v39 = const (2024i16, 2u8, 1u8)
+                        v40 = move v39
+                        v41 = ne v28, v40
+                        debuglog v41
+                        v42 = const (0i32, 0i32, 0i32, 1i32, 30i32, 0i32, 0i32)
+                        v43 = move v42
+                        v44 = eq v21, v43
+                        debuglog v44
+                        v45 = const (5400i64, 0i32)
+                        v46 = move v45
+                        v47 = const (5400i64, 0i32)
+                        v48 = move v47
+                        v49 = eq v46, v48
+                        debuglog v49
+                        v50 = const (2024i16, 1u8, 2u8)
+                        v51 = move v50
+                        v52 = const (2023i16, 12u8, 31u8)
+                        v53 = move v52
+                        v54 = const (-44i16, 3u8, 15u8)
+                        v55 = move v54
+                        v56 = #{v51, v53, v55}
+                        debuglog v56
+                        drop v56
+                        v57 = const (0i64, 0i32)
+                        v58 = move v57
+                        v59 = const (-1i64, 500000000i32)
+                        v60 = move v59
+                        v61 = const (-2i64, 500000000i32)
+                        v62 = move v61
+                        v63 = const (1i64, 0i32)
+                        v64 = move v63
+                        v65 = #{v58, v60, v62, v64}
+                        debuglog v65
+                        drop v65
+                        v66 = const (1704067200i64, 0i32)
+                        v67 = move v66
+                        v68 = const 1int
+                        v69 = const (-1i64, 500000000i32)
+                        v70 = move v69
+                        v71 = const 2int
+                        v72 = %{v67: v68, v70: v71}
+                        debuglog v72
+                        drop v72
+                        unit_end_drop v26
+                        unit_end
+                """,
+            ),
+            output: "(fragment executed)",
+            debug_output: Some("#2024-06-19\n#-000044-03-15\n#14:30:00.5\n#2024-06-19T14:30:00\n#2024-06-19T14:30:00Z\n#2024-06-19T18:30:00Z\n#PT1H30M\n#-PT0.5S\n#P15D\n#-P1Y2M3DT4H5M6.25S\n#PT90M\n[#PT1S, #P1D]\n(#2024-01-31, #2024-01-31)\n{at = #12:00:00, on = #2024-01-31}\nsome #2000-01-01T00:00:00.000000001Z\ntrue\ntrue\nfalse\ntrue\n#{#-000044-03-15, #2023-12-31, #2024-01-02}\n#{#-PT1.5S, #-PT0.5S, #PT0S, #PT1S}\n%{#1969-12-31T23:59:59.5Z -> 2, #2024-01-01T00:00:00Z -> 1}\n"),
+        ),
+    ],
+)

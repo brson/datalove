@@ -72,6 +72,9 @@ pub enum LiteralKind {
     Int,
     Hex,
     Float,
+    /// An ISO 8601 duration with time units only, which is a `duration` or a
+    /// `span`. One with a day or longer unit is only a `span`, and is known.
+    Duration,
 }
 
 impl LiteralKind {
@@ -79,6 +82,7 @@ impl LiteralKind {
         match self {
             LiteralKind::Int | LiteralKind::Hex => Type::Int,
             LiteralKind::Float => Type::F64,
+            LiteralKind::Duration => Type::Temporal(TemporalKind::Duration),
         }
     }
 }
@@ -126,6 +130,9 @@ impl<'db> Class<'db> {
                 is_unsigned_int_type(t) || is_bigint_type(t) || is_float_type(t)
             }
             (Class::Literal(LiteralKind::Float), PType::Known(t)) => is_float_type(t),
+            (Class::Literal(LiteralKind::Duration), PType::Known(t)) => {
+                matches!(t, Type::Temporal(TemporalKind::Duration | TemporalKind::Span))
+            }
             // An atom literal is an atom of its name, and a term literal a
             // term: neither is a value of the other kind, though the names
             // agree.
@@ -642,6 +649,15 @@ pub fn infer_unhinted<'db>(
         // Rule: Inf-Bool, Inf-String
         Expr::True | Expr::False => PType::Known(Type::Bool),
         Expr::String(_) => PType::Known(Type::String),
+        // Rule: Inf-Temporal
+        Expr::Temporal(t) => match t.literal {
+            TemporalLiteral::Date(_) => PType::Known(Type::Temporal(TemporalKind::Date)),
+            TemporalLiteral::Time(_) => PType::Known(Type::Temporal(TemporalKind::Time)),
+            TemporalLiteral::DateTime(_) => PType::Known(Type::Temporal(TemporalKind::DateTime)),
+            TemporalLiteral::Timestamp(_) => PType::Known(Type::Temporal(TemporalKind::Timestamp)),
+            TemporalLiteral::Duration(d) if d.has_calendar_units() => PType::Known(Type::Temporal(TemporalKind::Span)),
+            TemporalLiteral::Duration(_) => uni.fresh(Class::Literal(LiteralKind::Duration), Origin::None),
+        },
         // Rule: Inf-Int, Inf-Hex, Inf-Float
         Expr::Int(_) => uni.fresh(Class::Literal(LiteralKind::Int), Origin::None),
         Expr::Hex(_) => uni.fresh(Class::Literal(LiteralKind::Hex), Origin::None),

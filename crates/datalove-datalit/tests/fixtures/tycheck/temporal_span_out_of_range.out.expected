@@ -1,0 +1,38 @@
+{
+  "ast": {
+    "expr": {
+      "Hinted": {
+        "inner": {
+          "expr": {
+            "Temporal": "PT9999999999S"
+          }
+        },
+        "type_hint": {
+          "Temporal": "span"
+        }
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "code": "T067",
+      "labels": [
+        {
+          "message": "too large for `span`",
+          "span": [
+            9,
+            23
+          ],
+          "text": "#PT9999999999S"
+        }
+      ],
+      "message": "duration literal out of range"
+    }
+  ],
+  "errors": [
+    {
+      "kind": "TemporalOutOfRange"
+    }
+  ],
+  "root_type": "span"
+}

@@ -3,7 +3,7 @@
 //! Provides TypeContext for tracking bindings and errors during typechecking,
 //! and ScriptTypeContext for tracking accumulated bindings across script units.
 
-use datalove_diagnostic_codes::{Code, FCode};
+use datalove_diagnostic_codes::{Code, FCode, TCode};
 use rmx::prelude::*;
 use bct::text::{InternedText, TextSpan};
 
@@ -908,6 +908,23 @@ replace the view rather than the elements it shows. Index down to single element
             note: InternedText::new(self.db, note.S()),
         });
         TypeError::IntOutOfRange
+    }
+
+    /// T067: a duration literal too large for `duration` or `span`.
+    pub fn error_temporal_out_of_range(
+        &mut self,
+        expr: ExprFun<'db>,
+        ty: &datalove_datalit::tycheck::Type<'db>,
+    ) -> TypeError {
+        let ty_str = datalove_datalit::tycheck::type_to_string(self.db, ty);
+        self.pending_diagnostics.push(PendingDiagnostic::LiteralOutOfRange {
+            expr_key: expr.key(),
+            module_id: self.current_module_id,
+            code: InternedText::new(self.db, TCode::TemporalOutOfRange.as_str().S()),
+            message: InternedText::new(self.db, fmt!("duration literal out of range for type {ty_str}")),
+            note: InternedText::new(self.db, fmt!("a `{ty_str}` holds no duration this long")),
+        });
+        TypeError::TemporalOutOfRange
     }
 
     pub fn error_invalid_operand_type(&mut self, expr: ExprFun<'db>, op: &str, ty: &str) -> TypeError {

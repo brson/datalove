@@ -23,14 +23,14 @@
             "key": {
               "expr": {
                 "ParseError": {
-                  "message": "unexpected token in expression"
+                  "message": "bad temporal literal: malformed temporal literal"
                 }
               }
             },
             "value": {
               "expr": {
-                "ParseError": {
-                  "message": "expected '->' between map key and value"
+                "String": {
+                  "value": "\"b\""
                 }
               }
             }

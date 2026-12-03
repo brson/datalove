@@ -328,6 +328,8 @@ pub enum ExprFunKind {
     Float(ExprFloat),
     Hex(ExprHex),
     String(ExprString),
+    /// The literal as it reads back, without its `#`.
+    Temporal(String),
 
     // Collection expressions.
     List(ExprList),
@@ -943,6 +945,7 @@ impl ExprFunKind {
             crate::ast::ExprFunKind::Float(e) => ExprFunKind::Float(ExprFloat::from_ast(db, e)),
             crate::ast::ExprFunKind::Hex(e) => ExprFunKind::Hex(ExprHex::from_ast(db, e)),
             crate::ast::ExprFunKind::String(e) => ExprFunKind::String(ExprString::from_ast(db, e)),
+            crate::ast::ExprFunKind::Temporal(e) => ExprFunKind::Temporal(e.literal.S()),
 
             // Collection expressions.
             crate::ast::ExprFunKind::List(e) => ExprFunKind::List(ExprList::from_ast(db, arena, e)),

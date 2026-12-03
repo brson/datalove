@@ -8,7 +8,7 @@
               "payload": {
                 "expr": {
                   "ParseError": {
-                    "message": "unexpected token in expression"
+                    "message": "bad temporal literal: malformed temporal literal"
                   }
                 }
               }

@@ -405,6 +405,7 @@ pub enum TypeError {
     /// there is no function to return from.
     TryReturnTypeMismatch { operator: String, return_type: Option<String> },
     IntOutOfRange,
+    TemporalOutOfRange,
     MissingField(String),
     ExtraField(String),
     FieldOrderMismatch,
@@ -551,6 +552,7 @@ impl std::fmt::Display for TypeError {
                 write!(f, "`{operator}` can return early, and there is no function here to return from")
             }
             TypeError::IntOutOfRange => write!(f, "integer literal out of range for its type"),
+            TypeError::TemporalOutOfRange => write!(f, "duration literal out of range for its type"),
             TypeError::MissingField(name) => write!(f, "missing field `{name}`"),
             TypeError::ExtraField(name) => write!(f, "unexpected field `{name}`"),
             TypeError::FieldOrderMismatch => write!(f, "the fields are not in the order the type has them"),
@@ -615,6 +617,7 @@ impl From<datalove_datalit::tycheck::TypeError> for TypeError {
             datalove_datalit::tycheck::TypeError::ExtraField(name) => TypeError::ExtraField(name),
             datalove_datalit::tycheck::TypeError::FieldOrderMismatch => TypeError::FieldOrderMismatch,
             datalove_datalit::tycheck::TypeError::IntOutOfRange => TypeError::IntOutOfRange,
+            datalove_datalit::tycheck::TypeError::TemporalOutOfRange => TypeError::TemporalOutOfRange,
             datalove_datalit::tycheck::TypeError::VariantNotFound(name) => TypeError::VariantNotFound(name),
             datalove_datalit::tycheck::TypeError::ArityMismatch { expected, actual } => {
                 TypeError::ArityMismatch { expected, actual }

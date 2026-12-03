@@ -1,0 +1,264 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = const (2024i16, 1u8, 31u8)
+                        v1 = move v0
+                        v2 = call m1.u1(v1)
+                        v3 = call m1.u2(v1)
+                        v4 = call m1.u3(v1)
+                        v5 = pack tuple/3 {v2, v3, v4}
+                        debuglog v5
+                        v6 = call m1.u4(v1)
+                        debuglog v6
+                        v7 = const (2024i16, 12u8, 31u8)
+                        v8 = move v7
+                        v9 = call m1.u5(v8)
+                        debuglog v9
+                        v10 = const (0i32, 1i32, 0i32, 0i32, 0i32, 0i32, 0i32)
+                        v11 = move v10
+                        v12 = call m1.u8(v1, v11)
+                        debuglog v12
+                        v13 = const (-1i32, 0i32, -1i32, 0i32, 0i32, 0i32, 0i32)
+                        v14 = move v13
+                        v15 = call m1.u8(v1, v14)
+                        debuglog v15
+                        v16 = const (9999i16, 12u8, 31u8)
+                        v17 = move v16
+                        v18 = const (0i32, 0i32, 1i32, 0i32, 0i32, 0i32, 0i32)
+                        v19 = move v18
+                        v20 = call m1.u8(v17, v19)
+                        debuglog v20
+                        v21 = const (2024i16, 1u8, 31u8)
+                        v22 = move v21
+                        v23 = const (2025i16, 3u8, 1u8)
+                        v24 = move v23
+                        v25 = call m1.u9(v22, v24)
+                        debuglog v25
+                        v26 = const (2025i16, 3u8, 1u8)
+                        v27 = move v26
+                        v28 = const (2024i16, 1u8, 31u8)
+                        v29 = move v28
+                        v30 = call m1.u9(v27, v29)
+                        debuglog v30
+                        v31 = const 2023i16
+                        v32 = const 2u8
+                        v33 = const 29u8
+                        v34 = call m1.u0(v31, v32, v33)
+                        debuglog v34
+                        v35 = const 2024i16
+                        v36 = const 2u8
+                        v37 = const 29u8
+                        v38 = call m1.u0(v35, v36, v37)
+                        debuglog v38
+                        v39 = const (1969i16, 12u8, 31u8)
+                        v40 = move v39
+                        v41 = call m1.u6(v40)
+                        debuglog v41
+                        v42 = const 19893i64
+                        v43 = call m1.u7(v42)
+                        debuglog v43
+                        v44 = call m1.u10(v1)
+                        debuglog v44
+                        drop v44
+                        v45 = const "2024-06-19"
+                        v46 = call m1.u11(v45)
+                        drop v45
+                        debuglog v46
+                        v47 = const "#2024-06-19"
+                        v48 = call m1.u11(v47)
+                        drop v47
+                        debuglog v48
+                        v49 = const "14:30:00"
+                        v50 = call m1.u11(v49)
+                        drop v49
+                        debuglog v50
+                        v51 = const 23u8
+                        v52 = const 59u8
+                        v53 = const 59u8
+                        v54 = const 999999999u32
+                        v55 = call m8.u0(v51, v52, v53, v54)
+                        debuglog v55
+                        v56 = const 24u8
+                        v57 = const 0u8
+                        v58 = const 0u8
+                        v59 = const 0u32
+                        v60 = call m8.u0(v56, v57, v58, v59)
+                        debuglog v60
+                        v61 = const (14u8, 30u8, 15u8, 250000000u32)
+                        v62 = move v61
+                        v63 = call m8.u1(v62)
+                        v64 = const (14u8, 30u8, 15u8, 250000000u32)
+                        v65 = move v64
+                        v66 = call m8.u2(v65)
+                        v67 = const (14u8, 30u8, 15u8, 250000000u32)
+                        v68 = move v67
+                        v69 = call m8.u3(v68)
+                        v70 = const (14u8, 30u8, 15u8, 250000000u32)
+                        v71 = move v70
+                        v72 = call m8.u4(v71)
+                        v73 = pack tuple/4 {v63, v66, v69, v72}
+                        debuglog v73
+                        v74 = const (14u8, 30u8, 15u8, 250000000u32)
+                        v75 = move v74
+                        v76 = call m8.u5(v75)
+                        debuglog v76
+                        drop v76
+                        v77 = const (12u8, 0u8, 0u8, 0u32)
+                        v78 = move v77
+                        v79 = call m2.u0(v1, v78)
+                        debuglog v79
+                        v80 = const (2024i16, 6u8, 19u8, 14u8, 30u8, 0u8, 0u32)
+                        v81 = move v80
+                        v82 = call m2.u2(v81)
+                        debuglog v82
+                        v83 = const (2024i16, 6u8, 19u8, 23u8, 0u8, 0u8, 0u32)
+                        v84 = move v83
+                        v85 = const (0i32, 0i32, 0i32, 2i32, 0i32, 0i32, 0i32)
+                        v86 = move v85
+                        v87 = call m2.u3(v84, v86)
+                        debuglog v87
+                        v88 = const (2024i16, 6u8, 19u8, 23u8, 0u8, 0u8, 0u32)
+                        v89 = move v88
+                        v90 = const (2024i16, 6u8, 21u8, 1u8, 30u8, 0u8, 0u32)
+                        v91 = move v90
+                        v92 = call m2.u4(v89, v91)
+                        debuglog v92
+                        v93 = const (1970i16, 1u8, 1u8, 0u8, 0u8, 1u8, 0u32)
+                        v94 = move v93
+                        v95 = call m2.u5(v94)
+                        debuglog v95
+                        v96 = const (1718807400i64, 0i32)
+                        v97 = move v96
+                        v98 = call m9.u1(v97)
+                        debuglog v98
+                        v99 = const (-1i64, 500000000i32)
+                        v100 = move v99
+                        v101 = call m9.u1(v100)
+                        debuglog v101
+                        v102 = const (-1i64, 500000000i32)
+                        v103 = move v102
+                        v104 = call m9.u2(v103)
+                        debuglog v104
+                        v105 = const (3600i64, 0i32)
+                        v106 = move v105
+                        v107 = call m9.u3(v97, v106)
+                        debuglog v107
+                        v108 = const (1718805600i64, 0i32)
+                        v109 = move v108
+                        v110 = call m9.u4(v97, v109)
+                        debuglog v110
+                        v111 = const (1718805600i64, 0i32)
+                        v112 = move v111
+                        v113 = call m9.u4(v112, v97)
+                        debuglog v113
+                        v114 = call m9.u5(v97)
+                        debuglog v114
+                        v115 = const -1i64
+                        v116 = const 500000000u32
+                        v117 = call m9.u0(v115, v116)
+                        debuglog v117
+                        v118 = const 0i64
+                        v119 = const 1000000000u32
+                        v120 = call m9.u0(v118, v119)
+                        debuglog v120
+                        v121 = const "2024-06-19T10:30:00-04:00"
+                        v122 = call m9.u7(v121)
+                        drop v121
+                        debuglog v122
+                        v123 = const -1500i64
+                        v124 = call m3.u1(v123)
+                        debuglog v124
+                        v125 = const (-2i64, 500000000i32)
+                        v126 = move v125
+                        v127 = call m3.u3(v126)
+                        v128 = const (-2i64, 500000000i32)
+                        v129 = move v128
+                        v130 = call m3.u4(v129)
+                        v131 = pack tuple/2 {v127, v130}
+                        debuglog v131
+                        v132 = const (3600i64, 0i32)
+                        v133 = move v132
+                        v134 = const (1800i64, 0i32)
+                        v135 = move v134
+                        v136 = call m3.u5(v133, v135)
+                        debuglog v136
+                        v137 = const (-1i64, 500000000i32)
+                        v138 = move v137
+                        v139 = call m3.u7(v138)
+                        debuglog v139
+                        v140 = const (5400i64, 0i32)
+                        v141 = move v140
+                        v142 = call m3.u8(v141)
+                        debuglog v142
+                        v143 = const "P1D"
+                        v144 = call m3.u10(v143)
+                        drop v143
+                        debuglog v144
+                        v145 = const (0i64, 0i32)
+                        v146 = move v145
+                        v147 = call m3.u9(v146)
+                        debuglog v147
+                        drop v147
+                        v148 = const (0i32, 0i32, 0i32, 0i32, 90i32, 0i32, 0i32)
+                        v149 = move v148
+                        v150 = call m7.u8(v149)
+                        debuglog v150
+                        v151 = const (0i32, 0i32, 1i32, 0i32, 0i32, 0i32, 0i32)
+                        v152 = move v151
+                        v153 = call m7.u8(v152)
+                        debuglog v153
+                        v154 = const (1i32, 2i32, 0i32, 0i32, 0i32, 0i32, 0i32)
+                        v155 = move v154
+                        v156 = call m7.u7(v155)
+                        debuglog v156
+                        v157 = const (-1i32, -2i32, 0i32, 0i32, 0i32, 0i32, 0i32)
+                        v158 = move v157
+                        v159 = call m7.u0(v158)
+                        v160 = const (-1i32, -2i32, 0i32, 0i32, 0i32, 0i32, 0i32)
+                        v161 = move v160
+                        v162 = call m7.u1(v161)
+                        v163 = pack tuple/2 {v159, v162}
+                        debuglog v163
+                        v164 = const "P1Y"
+                        v165 = call m7.u10(v164)
+                        drop v164
+                        debuglog v165
+                        v166 = const (2024i16, 1u8, 1u8)
+                        v167 = move v166
+                        v168 = const (2023i16, 12u8, 31u8)
+                        v169 = move v168
+                        v170 = call m6.u0(v167, v169) <term<#date, tuple<i16, u8, u8>>>
+                        debuglog v170
+                        v171 = const (-1i64, 0i32)
+                        v172 = move v171
+                        v173 = const (0i64, 0i32)
+                        v174 = move v173
+                        v175 = call m6.u0(v172, v174) <term<#duration, tuple<i64, i32>>>
+                        debuglog v175
+                        v176 = const (-2i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32)
+                        v177 = move v176
+                        v178 = const (-1i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32)
+                        v179 = move v178
+                        v180 = call m6.u0(v177, v179) <term<#span, tuple<i32, i32, i32, i32, i32, i32, i32>>>
+                        debuglog v180
+                        unit_end
+                """,
+            ),
+            output: "(fragment executed)",
+            debug_output: Some("(2024, 1, 31)\n3\n366\nsome #2024-02-29\nsome #2023-01-30\nnone\n#P1Y1M1D\n#-P1Y1M1D\nnone\nsome #2024-02-29\n-1\nsome #2024-06-19\n\"2024-01-31\"\nsome #2024-06-19\nsome #2024-06-19\nnone\nsome #23:59:59.999999999\nnone\n(14, 30, 15, 250000000)\n\"14:30:15.25\"\n#2024-01-31T12:00:00\n#14:30:00\nsome #2024-06-20T01:00:00\n#P1DT2H30M\n#1970-01-01T00:00:01Z\n1718807400\n-1\n500000000\nsome #2024-06-19T15:30:00Z\n#PT30M\n#-PT30M\n#2024-06-19T14:30:00\nsome #1969-12-31T23:59:59.5Z\nnone\nsome #2024-06-19T14:30:00Z\n#-PT1.5S\n(-1, -500000000)\nsome #PT1H30M\nsome #PT0.5S\nsome #PT1H30M\nnone\n\"PT0S\"\nsome #PT1H30M\nnone\n#-P1Y2M\n(-1, -2)\nsome #P1Y\n1\n-1\n-1\n"),
+        ),
+    ],
+)

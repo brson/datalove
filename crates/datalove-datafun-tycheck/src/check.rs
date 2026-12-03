@@ -343,6 +343,25 @@ fn check_unhinted<'db>(
             }
         }
 
+        // A temporal literal checks against the type its form names, and a
+        // duration with time units only against `span` as well.
+        ExprFunKind::Temporal(t) => {
+            if let Type::Datalit(expected_dt) = expected {
+                let kind = datalit::tycheck::temporal_literal_kind(&t.literal, expected_dt);
+                if *expected_dt == datalit::tycheck::Type::Temporal(kind) {
+                    if t.literal.value(kind).is_err() {
+                        return Err(ctx.error_temporal_out_of_range(expr, expected_dt));
+                    }
+                    ctx.store_expr_type(expr, &expected);
+                    return Ok(());
+                }
+            }
+            let synthesized = synthesize_for_subsumption(ctx, expr)?;
+            let expected_str = type_to_string(db, expected);
+            let actual_str = type_to_string(db, &synthesized);
+            Err(ctx.error_type_mismatch(expr, FCode::Mismatch, &expected_str, &actual_str, "type mismatch"))
+        }
+
         // A float literal checks against either float type, and nothing else.
         ExprFunKind::Float(_) => {
             if is_float_type(expected) {

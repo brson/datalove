@@ -24,6 +24,7 @@ pub use api::{
 pub use types::{
     // Type representation.
     Type,
+    temporal_literal_kind,
     OpenLiteral,
     TypeAnonTuple,
     TypeAnonStruct,

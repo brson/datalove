@@ -33,7 +33,8 @@ Sigils are defined in the `bcts` crate (`lexer.rs`).
 
 ### Hash
 - `#` - Hash
-  - Part of `#{` set open sigil
+  - Temporal literals: `#2024-06-19`, `#PT1H30M`
+  - Part of `#{` set open sigil, which is a token of its own
 
 ### Percent
 - `%` - Percent

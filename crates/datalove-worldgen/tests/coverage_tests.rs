@@ -79,7 +79,7 @@ kind_names!(statement_name, Statement, Statement<'_>, ALL_STATEMENTS, [
 
 kind_names!(expr_name, ExprFunKind, ExprFunKind<'_>, ALL_EXPRS, [
     BinOp, FunctionCall, Tuple, UnaryOp, TryOption, TryResult, CloneCoerce,
-    FieldProj, True, False, None, Int, Float, Hex, String, List, Set, Map,
+    FieldProj, True, False, None, Int, Float, Hex, String, Temporal, List, Set, Map,
     Tensor, AnonStruct, Some, Ok, Er, Data, Error, Table, Atom,
     Term, EnumLiteral, Hinted, Index, Place, ParseError, IntrinsicCall, DataFile,
 ]);
@@ -99,7 +99,7 @@ kind_names!(param_mode_name, ParamMode, ParamMode, ALL_PARAM_MODES, [In, Out, Re
 
 kind_names!(type_name, TypeHint, TypeHint<'_>, ALL_TYPES, [
     Bool, U8, I8, U16, I16, U32, I32, U64, I64, Index, Offset, F32, F64, Int,
-    String, AnonTuple, AnonStruct, List, Map, Set, Option, Result, Tensor,
+    String, Temporal, AnonTuple, AnonStruct, List, Map, Set, Option, Result, Tensor,
     Table, Data, Error, Alias, Atom, Term, Enum, Rec, ParseError,
 ]);
 
@@ -197,6 +197,7 @@ const NOT_YET_GENERATED: &[(&str, &str, &str)] = &[
     // A hint on a place folds into the place, and is counted under the two
     // hinted place shapes.
     ("expr", "ParseError", "a parse error means the generator wrote something wrong"),
+    ("expr", "Temporal", "temporal types are new, and the Lean model the generated scripts are checked against has none"),
 
 
 
@@ -204,6 +205,7 @@ const NOT_YET_GENERATED: &[(&str, &str, &str)] = &[
     // A type parameter parses as an alias too, and those are everywhere.
     // `TypeParams` tells the two apart, so an alias count is alias references.
     ("type", "ParseError", "a parse error means the generator wrote something wrong"),
+    ("type", "Temporal", "temporal types are new, and the Lean model the generated scripts are checked against has none"),
 
     ("shape", "require of a rider", "natives need a rider to resolve against"),
 
@@ -336,7 +338,8 @@ fn walk_expr<'db>(
             sub(e.index, cov);
         }
         ExprFunKind::True | ExprFunKind::False | ExprFunKind::None => {}
-        ExprFunKind::Int(_) | ExprFunKind::Float(_) | ExprFunKind::Hex(_) | ExprFunKind::String(_) => {}
+        ExprFunKind::Int(_) | ExprFunKind::Float(_) | ExprFunKind::Hex(_) | ExprFunKind::String(_)
+        | ExprFunKind::Temporal(_) => {}
         ExprFunKind::List(e) => e.elements.iter().for_each(|a| sub(*a, cov)),
         ExprFunKind::Set(e) => e.elements.iter().for_each(|a| sub(*a, cov)),
         ExprFunKind::Map(e) => {

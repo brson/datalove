@@ -286,3 +286,73 @@ native fun float_e<T>(): T where { T is float, }
 // destroyed. See `sys/std/mem`.
 intrinsic native fun mem_replace<T>(mut dest: T, src: T): T
 intrinsic native fun mem_swap<T>(mut a: T, mut b: T)
+
+// --- Temporal types ---
+//
+// Dates, times, instants and lengths of time; see `sys/std/date` and its
+// neighbours. A constructor that can be handed a value naming no such date or
+// time, and an operation that can leave the range of years -9999 to 9999,
+// answer with an option.
+
+native fun date_from_ymd(year: i16, month: u8, day: u8): ?date
+native fun date_year(self: date): i16
+native fun date_month(self: date): u8
+native fun date_day(self: date): u8
+native fun date_weekday(self: date): u8
+native fun date_day_of_year(self: date): u16
+native fun date_to_epoch_days(self: date): i64
+native fun date_from_epoch_days(days: i64): ?date
+native fun date_add_span(self: date, span: span): ?date
+native fun date_until(self: date, other: date): span
+native fun date_to_string(self: date): string
+native fun date_parse(ref text: string): ?date
+
+native fun time_from_hms(hour: u8, minute: u8, second: u8, nanos: u32): ?time
+native fun time_hour(self: time): u8
+native fun time_minute(self: time): u8
+native fun time_second(self: time): u8
+native fun time_nanosecond(self: time): u32
+native fun time_to_string(self: time): string
+native fun time_parse(ref text: string): ?time
+
+native fun datetime_new(date: date, time: time): datetime
+native fun datetime_date(self: datetime): date
+native fun datetime_time(self: datetime): time
+native fun datetime_add_span(self: datetime, span: span): ?datetime
+native fun datetime_until(self: datetime, other: datetime): span
+native fun datetime_to_timestamp_utc(self: datetime): timestamp
+native fun datetime_to_string(self: datetime): string
+native fun datetime_parse(ref text: string): ?datetime
+
+native fun timestamp_from_unix_seconds(seconds: i64, nanos: u32): ?timestamp
+native fun timestamp_unix_seconds(self: timestamp): i64
+native fun timestamp_subsec_nanos(self: timestamp): u32
+native fun timestamp_add(self: timestamp, duration: duration): ?timestamp
+native fun timestamp_since(self: timestamp, earlier: timestamp): duration
+native fun timestamp_to_datetime_utc(self: timestamp): datetime
+native fun timestamp_to_string(self: timestamp): string
+native fun timestamp_parse(ref text: string): ?timestamp
+
+native fun duration_from_seconds(seconds: i64): duration
+native fun duration_from_millis(millis: i64): duration
+native fun duration_from_nanos(nanos: i64): duration
+native fun duration_whole_seconds(self: duration): i64
+native fun duration_subsec_nanos(self: duration): i32
+native fun duration_add(self: duration, other: duration): ?duration
+native fun duration_sub(self: duration, other: duration): ?duration
+native fun duration_negate(self: duration): ?duration
+native fun duration_to_span(self: duration): ?span
+native fun duration_to_string(self: duration): string
+native fun duration_parse(ref text: string): ?duration
+
+native fun span_years(self: span): i32
+native fun span_months(self: span): i32
+native fun span_days(self: span): i32
+native fun span_hours(self: span): i32
+native fun span_minutes(self: span): i32
+native fun span_seconds(self: span): i32
+native fun span_nanos(self: span): i32
+native fun span_negate(self: span): span
+native fun span_to_duration(self: span): ?duration
+native fun span_to_string(self: span): string
+native fun span_parse(ref text: string): ?span

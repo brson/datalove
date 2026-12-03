@@ -97,6 +97,10 @@ pub fn parse_type_hint<'db, S: TypeHintStream<'db>>(stream: &mut S) -> ast::Type
         Some("f64") => { stream.eat_word("f64"); ast::TypeHint::F64 }
         Some("int") => { stream.eat_word("int"); ast::TypeHint::Int }
         Some("string") => { stream.eat_word("string"); ast::TypeHint::String }
+        Some(word) if let Some(kind) = ast::TemporalKind::from_name(word) => {
+            stream.eat_word(word);
+            ast::TypeHint::Temporal(kind)
+        }
         Some("data") => { stream.eat_word("data"); ast::TypeHint::Data }
         Some("error") => { stream.eat_word("error"); ast::TypeHint::Error }
         Some("atom") => {

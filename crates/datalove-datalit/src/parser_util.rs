@@ -11,6 +11,61 @@ pub use bct::parser_util::{
 // Re-export TextSpan from bct for convenience.
 pub use bct::text::TextSpan;
 
+/// A temporal literal as read: where it is written, `#` included, and what
+/// it says.
+pub struct Temporal {
+    pub span: std::ops::Range<usize>,
+    pub literal: Result<datalove_rtdt::temporal::Literal, datalove_rtdt::temporal::ParseError>,
+}
+
+/// Reads a temporal literal, `#` and ISO 8601, if one is at the cursor.
+///
+/// The lexer breaks `#2024-06-19T14:30:00Z` into `2024`, `-`, `06`, `-`,
+/// `19T14`, `:` and so on, so the literal is read as far as its pieces are
+/// glued -- words, `-`, `+`, `:` and `.` -- and its text taken from the source
+/// over them, as a number is. A map's arrow is a token of its own, so
+/// `%{ #2024-01-01->5 }` keeps it.
+///
+/// Shared by both parsers, so that the two languages read a literal alike.
+pub fn eat_temporal<'db, S: TokenStreamExt<'db>>(stream: &mut S) -> Option<Temporal> {
+    use bct::lexer::{Sigil, TokenKind};
+    use bct::bracer::TreeToken;
+    if !stream.peek_sigil(Sigil::Hash) {
+        return None;
+    }
+    let start = stream.peek()?.span().start;
+    let mut end = stream.peek()?.span().end;
+    stream.next();
+    while stream.glued_left() {
+        let span = match stream.peek() {
+            Some(TreeToken::Token(token)) if matches!(
+                token.kind,
+                TokenKind::Word | TokenKind::Sigil(Sigil::Minus | Sigil::Plus | Sigil::Colon | Sigil::Dot)
+            ) => token.span(),
+            _ => break,
+        };
+        end = span.end;
+        stream.next();
+    }
+    let text = &stream.text()[start + 1..end];
+    Some(Temporal { span: start..end, literal: datalove_rtdt::temporal::parse(text) })
+}
+
+/// What to say about a temporal literal that does not read.
+pub fn temporal_complaint(error: datalove_rtdt::temporal::ParseError) -> (String, String) {
+    use datalove_rtdt::temporal::ParseError;
+    let label = match error {
+        ParseError::Malformed => "write a date `#2024-06-19`, a time `#14:30:00`, \
+            a datetime `#2024-06-19T14:30:00`, a timestamp `#2024-06-19T14:30:00Z`, \
+            or a duration `#PT1H30M`",
+        ParseError::Invalid => "no such date or time",
+        ParseError::OutOfRange => "years run from -9999 to 9999",
+        ParseError::CalendarUnitsInDuration => "a duration has no years, months, weeks or days",
+        ParseError::OtherKind => unreachable!("reading a literal does not ask for a kind"),
+    };
+    (rmx::std::format!("bad temporal literal: {error}"), label.S())
+}
+
 /// What to say about a number written with letters on the end.
 ///
 /// datalove has no numeric suffixes: a type is written in a hint before the
@@ -153,6 +208,7 @@ pub const PARAMETER_MODE_WORDS: &[&str] = &["mut", "out", "ref", "const"];
 pub const PRIMITIVE_TYPE_NAMES: &[&str] = &[
     "bool", "u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64",
     "index", "offset", "f32", "f64", "int", "string", "data", "error",
+    "date", "time", "datetime", "timestamp", "duration", "span",
 ];
 
 /// Words that are a type, or start one, where a type is read.

@@ -497,6 +497,52 @@ fn unfold_name<'db>(ty: &TypeHint<'db>, name: InternedText<'db>, whole: &TypeHin
     }
 }
 
+/// A temporal literal of the kind, over the whole of its range.
+pub fn gen_temporal_literal(rng: &mut SeededRng, kind: TemporalKind) -> TemporalLiteral {
+    use datalove_rtdt::temporal::{Date, DateTime, IsoDuration, Time, Timestamp};
+    let date = |rng: &mut SeededRng| {
+        let min = Date { year: -9999, month: 1, day: 1 }.to_epoch_days();
+        let max = Date { year: 9999, month: 12, day: 31 }.to_epoch_days();
+        Date::from_epoch_days(rng.random_range(min..=max)).expect("in range")
+    };
+    let nanos = |rng: &mut SeededRng| if rng.random_bool(0.5) { 0 } else { rng.random_range(0..1_000_000_000) };
+    let time = |rng: &mut SeededRng| Time {
+        hour: rng.random_range(0..24),
+        minute: rng.random_range(0..60),
+        second: rng.random_range(0..60),
+        nanos: nanos(rng),
+    };
+    let duration = |rng: &mut SeededRng, calendar: bool| {
+        let unit = |rng: &mut SeededRng, max: u64| if rng.random_bool(0.5) { 0 } else { rng.random_range(0..=max) };
+        let mut d = IsoDuration {
+            negative: rng.random_bool(0.5),
+            hours: unit(rng, 100_000),
+            minutes: unit(rng, 1000),
+            seconds: unit(rng, 1000),
+            nanos: nanos(rng),
+            ..IsoDuration::default()
+        };
+        if calendar {
+            d.years = unit(rng, 1000);
+            d.months = unit(rng, 1000);
+            d.days = unit(rng, 100_000);
+        }
+        d
+    };
+    match kind {
+        TemporalKind::Date => TemporalLiteral::Date(date(rng)),
+        TemporalKind::Time => TemporalLiteral::Time(time(rng)),
+        TemporalKind::DateTime => TemporalLiteral::DateTime(DateTime { date: date(rng), time: time(rng) }),
+        TemporalKind::Timestamp => {
+            let dt = DateTime { date: date(rng), time: time(rng) };
+            let ts: Timestamp = dt.to_timestamp_utc();
+            TemporalLiteral::Timestamp(ts)
+        }
+        TemporalKind::Duration => TemporalLiteral::Duration(duration(rng, false)),
+        TemporalKind::Span => TemporalLiteral::Duration(duration(rng, true)),
+    }
+}
+
 /// Generate a value matching the given type hint.
 pub fn gen_expr_matching_type<'db>(
     db: &'db dyn salsa::Database,
@@ -528,6 +574,7 @@ pub fn gen_expr_matching_type<'db>(
         TypeHint::F64 => gen_f64_expr(db, rng, config),
         TypeHint::Int => gen_int_expr(db, rng, config, i64::MIN, i64::MAX),
         TypeHint::String => gen_string_expr(db, rng),
+        TypeHint::Temporal(kind) => Expr::Temporal(ExprTemporal { literal: gen_temporal_literal(rng, kind) }),
         TypeHint::AnonTuple(th) => {
             let elements: Vec<_> = th
                 .fields

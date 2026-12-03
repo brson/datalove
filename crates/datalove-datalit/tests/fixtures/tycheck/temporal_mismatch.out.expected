@@ -1,0 +1,40 @@
+{
+  "ast": {
+    "expr": {
+      "Hinted": {
+        "inner": {
+          "expr": {
+            "Temporal": "2024-06-19"
+          }
+        },
+        "type_hint": {
+          "Temporal": "time"
+        }
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "code": "T022",
+      "labels": [
+        {
+          "message": "expected `time`, found `date`",
+          "span": [
+            9,
+            20
+          ],
+          "text": "#2024-06-19"
+        }
+      ],
+      "message": "mismatched types"
+    }
+  ],
+  "errors": [
+    {
+      "actual": "date",
+      "expected": "time",
+      "kind": "TypeMismatch"
+    }
+  ],
+  "root_type": "time"
+}

@@ -1,0 +1,10 @@
+----------
+scriptunit-fragment
+----------
+
+// A day is no exact length, so a duration with one is a span and not a
+// duration; a duration too large for a span's seconds; and a date where a
+// time is expected.
+let a: duration = #P1D
+let b: span = #PT9999999999S
+let c: time = #2024-06-19

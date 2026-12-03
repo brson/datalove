@@ -100,6 +100,7 @@ pub fn hint_to_json(db: &Db, hint: &TypeHint<'_>) -> Value {
         TypeHint::Rec(r) => json!(["rec", r.name.as_str(db), hint_to_json(db, &r.body)]),
         TypeHint::Alias(a) => json!(["name", a.name.as_str(db)]),
         TypeHint::ParseError(_) => panic!("the generator makes no parse errors"),
+        TypeHint::Temporal(_) => todo!("the Lean model has no temporal types, and the generators make none"),
         _ => unreachable!("scalars are handled above"),
     }
 }
@@ -127,6 +128,7 @@ pub fn type_to_json(db: &dyn salsa::Database, ty: &Type<'_>) -> Value {
         Type::String => json!("string"),
         Type::Data => json!("data"),
         Type::Error => json!("error"),
+        Type::Temporal(_) => todo!("the Lean model has no temporal types, and the generators make none"),
         Type::AnonTuple(t) => json!(["tuple", t.fields.iter().map(|f| type_to_json(db, f)).collect::<Vec<_>>()]),
         Type::AnonStruct(s) => json!(["struct", named(&s.fields)]),
         Type::Table(t) => json!(["table", named(&t.columns)]),
@@ -482,6 +484,7 @@ pub fn expr_to_json(db: &Db, expr: &ExprFull<'_>) -> Value {
         Expr::Enum(e) => json!(["enum", expr_to_json(db, &e.variant)]),
         Expr::Hinted(h) => json!(["hint", hint_to_json(db, &h.type_hint), expr_to_json(db, &h.inner)]),
         Expr::ParseError(_) => panic!("expressions with parse errors are skipped before encoding"),
+        Expr::Temporal(_) => todo!("the Lean model has no temporal literals, and the generators make none"),
     }
 }
 

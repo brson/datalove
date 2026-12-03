@@ -40,6 +40,9 @@ pub const INTERFACE: &str = include_str!("../rider.dli");
 // crate uses it to find these functions without a shared library.
 include!(concat!(env!("OUT_DIR"), "/symbols.rs"));
 
+mod temporal;
+pub use temporal::*;
+
 const OK: u8 = 1;
 
 /// Write a new string result by allocating through the runtime.

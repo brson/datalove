@@ -1,0 +1,64 @@
+{
+  "ast": {
+    "expr": {
+      "List": {
+        "elements": [
+          {
+            "expr": {
+              "AnonTuple": {
+                "elements": [
+                  {
+                    "expr": {
+                      "Temporal": "2024-06-19"
+                    }
+                  },
+                  {
+                    "expr": {
+                      "Temporal": "14:30:00"
+                    }
+                  },
+                  {
+                    "expr": {
+                      "Temporal": "2024-06-19T14:30:00"
+                    }
+                  },
+                  {
+                    "expr": {
+                      "Temporal": "2024-06-19T14:30:00Z"
+                    }
+                  },
+                  {
+                    "expr": {
+                      "Temporal": "PT1H"
+                    }
+                  },
+                  {
+                    "expr": {
+                      "Temporal": "P1M"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "diagnostics": [],
+  "errors": [],
+  "root_type": {
+    "element_type": {
+      "fields": [
+        "date",
+        "time",
+        "datetime",
+        "timestamp",
+        "duration",
+        "span"
+      ],
+      "kind": "AnonTuple"
+    },
+    "kind": "List"
+  }
+}

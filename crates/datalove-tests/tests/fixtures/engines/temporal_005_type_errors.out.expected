@@ -1,0 +1,23 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Error",
+                errors: [
+                    "error[F016]: mismatched types: expected `duration`, found `span`",
+                    "error[T067]: duration literal out of range for type span",
+                    "error[F016]: mismatched types: expected `time`, found `date`",
+                ],
+            ),
+            ownership: OwnershipResult(
+                status: "Skipped",
+            ),
+            lowering: LoweringResult(
+                status: "Skipped",
+            ),
+            output: "",
+        ),
+    ],
+)

@@ -131,7 +131,7 @@ Several rules test a type against a class:
 | `Fix` | `u8` `u16` `u32` `u64` `i8` `i16` `i32` `i64` `index` `offset` |
 | `Float` | `f32` `f64` |
 | `Num` | `Fix ∪ Float ∪ {int}` |
-| `Eq` | `Num`, `bool`, `string`, `atom a`; and `()`, tuples, structs, `?T`, `term a T` and enums whose components are all in `Eq` |
+| `Eq` | `Num`, `bool`, `string`, the temporal types, `atom a`; and `()`, tuples, structs, `?T`, `term a T` and enums whose components are all in `Eq` |
 
 `Eq` excludes lists, sets, maps, tables, tensors, results, `data`, `error`,
 type parameters and recursive types, at any depth.
@@ -150,7 +150,8 @@ judgment: annotation (`Syn-TypedExpr`, `Check-Hinted`), subsumption, the
 literal rules, tuples, structs, collections, tensors, tables, the option,
 result, `data` and `error` constructors, atoms, terms and enums. Their
 diagnostics are datalit's T-codes here, since the forms are datalit's: a
-literal out of range is T005 to T015 or T061 by its type, a literal of the
+literal out of range is T005 to T015 or T061 by its type, or T067 for a
+duration, a literal of the
 wrong shape T038, T039, T042, T048, T049 or T054 to T056, a form left open
 with nothing expected T016, an atom or term not the expected variant T057,
 and an enum literal against a type that is not an enum T058. A plain

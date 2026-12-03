@@ -1,0 +1,38 @@
+----------
+scriptunit-fragment
+----------
+
+// Each temporal literal form, read back as it prints: a timestamp with an
+// offset in UTC, a duration balanced into hours, a span as written. A
+// duration with time units only is a span where one is expected.
+debuglog #2024-06-19
+debuglog #-000044-03-15
+debuglog #14:30:00.5
+debuglog #2024-06-19T14:30:00
+debuglog #2024-06-19T14:30:00Z
+debuglog #2024-06-19T14:30:00-04:00
+debuglog #PT90M
+debuglog #-PT0.5S
+debuglog #P2W1D
+debuglog #-P1Y2M3DT4H5M6.25S
+let s: span = #PT90M
+debuglog s
+let ds: [span] = [#PT1S, #P1D]
+debuglog ds
+
+// Copy values in aggregates, options and collections, and `==`, which
+// compares a span field by field.
+let d = #2024-01-31
+debuglog (d, d)
+debuglog { at = #12:00:00, on = d }
+debuglog some #2000-01-01T00:00:00.000000001Z
+debuglog d == #2024-01-31
+debuglog d != #2024-02-01
+debuglog s == #PT1H30M
+debuglog #PT90M == #PT1H30M
+
+// Sets and maps keep their keys in time order, a duration's nanoseconds
+// counting up from below.
+debuglog #{ #2024-01-02, #2023-12-31, #-000044-03-15 }
+debuglog #{ #PT0S, #-PT0.5S, #-PT1.5S, #PT1S }
+debuglog %{ #2024-01-01T00:00:00Z->1, #1969-12-31T23:59:59.5Z->2 }

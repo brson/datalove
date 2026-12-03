@@ -1,0 +1,23 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "ParseError",
+                errors: [
+                    "error[D062]: bad temporal literal: no such date or time",
+                    "error[D062]: bad temporal literal: malformed temporal literal",
+                    "error[D062]: bad temporal literal: no such date or time",
+                ],
+            ),
+            ownership: OwnershipResult(
+                status: "Skipped",
+            ),
+            lowering: LoweringResult(
+                status: "Skipped",
+            ),
+            output: "",
+        ),
+    ],
+)

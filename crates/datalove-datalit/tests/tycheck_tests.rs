@@ -31,6 +31,7 @@ fn type_to_json(db: &datalove_datalit::Database, ty: &datalove_datalit::tycheck:
         Type::F64 => json!("f64"),
         Type::Int => json!("int"),
         Type::String => json!("string"),
+        Type::Temporal(kind) => json!(kind.name()),
         Type::Data => json!("data"),
         Type::Error => json!("error"),
 
@@ -163,6 +164,11 @@ fn error_to_json(error: &datalove_datalit::tycheck::TypeError) -> rmx::serde_jso
         TypeError::CannotSynthesize => {
             json!({
                 "kind": "CannotSynthesize"
+            })
+        }
+        TypeError::TemporalOutOfRange => {
+            json!({
+                "kind": "TemporalOutOfRange"
             })
         }
         TypeError::ParseError => {

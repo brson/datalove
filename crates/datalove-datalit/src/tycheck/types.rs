@@ -14,7 +14,7 @@
 use datalove_diagnostic_codes::TCode;
 use rmx::prelude::*;
 use bct::text::InternedText;
-use crate::ast::{TypeHint, TypeHintAlias};
+use crate::ast::{TemporalKind, TemporalLiteral, TypeHint, TypeHintAlias};
 use crate::type_syntax::TypeSyntax;
 use std::borrow::Cow;
 
@@ -41,6 +41,8 @@ pub enum Type<'db> {
     F64,
     Int,
     String,
+    /// `date`, `time`, `datetime`, `timestamp`, `duration` or `span`.
+    Temporal(TemporalKind),
     AnonTuple(TypeAnonTuple<'db>),
     AnonStruct(TypeAnonStruct<'db>),
 
@@ -157,7 +159,7 @@ fn substitute<'db>(ty: &Type<'db>, depth: u32, whole: &Type<'db>) -> Type<'db> {
         }),
         Type::Bool | Type::U8 | Type::I8 | Type::U16 | Type::I16 | Type::U32 | Type::I32
         | Type::U64 | Type::I64 | Type::Index | Type::Offset | Type::F32 | Type::F64
-        | Type::Int | Type::String | Type::Data | Type::Error | Type::Atom(_) | Type::Var(_) => ty.C(),
+        | Type::Int | Type::String | Type::Temporal(_) | Type::Data | Type::Error | Type::Atom(_) | Type::Var(_) => ty.C(),
     }
 }
 
@@ -179,7 +181,7 @@ pub fn contains_rec(ty: &Type<'_>) -> bool {
         Type::Enum(e) => e.variants.iter().any(|v| v.payload.as_deref().is_some_and(contains_rec)),
         Type::Bool | Type::U8 | Type::I8 | Type::U16 | Type::I16 | Type::U32 | Type::I32
         | Type::U64 | Type::I64 | Type::Index | Type::Offset | Type::F32 | Type::F64
-        | Type::Int | Type::String | Type::Data | Type::Error | Type::Atom(_) | Type::Var(_) => false,
+        | Type::Int | Type::String | Type::Temporal(_) | Type::Data | Type::Error | Type::Atom(_) | Type::Var(_) => false,
     }
 }
 
@@ -285,6 +287,8 @@ pub enum TypeError {
     ExtraField(String),
     FieldOrderMismatch,
     IntOutOfRange,
+    /// A duration literal too large for the type it is checked against.
+    TemporalOutOfRange,
     VariantNotFound(String),
     ArityMismatch { expected: usize, actual: usize },
     /// A recursive type that is not well formed.
@@ -360,6 +364,7 @@ impl std::fmt::Display for TypeError {
             TypeError::ExtraField(name) => write!(f, "unexpected field `{name}`"),
             TypeError::FieldOrderMismatch => write!(f, "the fields are not in the order the type has them"),
             TypeError::IntOutOfRange => write!(f, "integer literal out of range for its type"),
+            TypeError::TemporalOutOfRange => write!(f, "duration literal out of range for its type"),
             TypeError::VariantNotFound(name) => write!(f, "no variant `{name}`"),
             TypeError::ArityMismatch { expected, actual } => write!(f, "expected {expected} elements, found {actual}"),
             TypeError::Rec(error) => write!(f, "{error}"),
@@ -412,6 +417,24 @@ pub fn is_unsigned_int_type(ty: &Type<'_>) -> bool {
     matches!(ty, Type::U8 | Type::U16 | Type::U32 | Type::U64 | Type::Index)
 }
 
+/// The temporal type a temporal literal is, checked against `expected`.
+///
+/// Every form names its type but a duration with time units only, which is
+/// a `span` where one is expected and a `duration` otherwise.
+pub fn temporal_literal_kind(literal: &TemporalLiteral, expected: &Type<'_>) -> TemporalKind {
+    match literal {
+        TemporalLiteral::Date(_) => TemporalKind::Date,
+        TemporalLiteral::Time(_) => TemporalKind::Time,
+        TemporalLiteral::DateTime(_) => TemporalKind::DateTime,
+        TemporalLiteral::Timestamp(_) => TemporalKind::Timestamp,
+        TemporalLiteral::Duration(d) if d.has_calendar_units() => TemporalKind::Span,
+        TemporalLiteral::Duration(_) => match expected {
+            Type::Temporal(TemporalKind::Span) => TemporalKind::Span,
+            _ => TemporalKind::Duration,
+        },
+    }
+}
+
 /// Check if a type is boolean.
 pub fn is_bool_type(ty: &Type<'_>) -> bool {
     matches!(ty, Type::Bool)
@@ -439,6 +462,7 @@ pub fn types_equivalent<'db>(db: &'db dyn crate::Db, t1: &Type<'db>, t2: &Type<'
         (Type::F64, Type::F64) => true,
         (Type::Int, Type::Int) => true,
         (Type::String, Type::String) => true,
+        (Type::Temporal(a), Type::Temporal(b)) => a == b,
         (Type::Data, Type::Data) => true,
 
         // Two type parameters are the same type only when they are the same
@@ -758,7 +782,7 @@ pub(crate) fn contains_var(ty: &Type<'_>) -> bool {
         Type::Enum(e) => e.variants.iter().any(|v| v.payload.as_deref().is_some_and(contains_var)),
         Type::Bool | Type::U8 | Type::I8 | Type::U16 | Type::I16 | Type::U32 | Type::I32
         | Type::U64 | Type::I64 | Type::Index | Type::Offset | Type::F32 | Type::F64
-        | Type::Int | Type::String | Type::Data | Type::Error | Type::Atom(_) | Type::RecVar(_) => false,
+        | Type::Int | Type::String | Type::Temporal(_) | Type::Data | Type::Error | Type::Atom(_) | Type::RecVar(_) => false,
     }
 }
 
@@ -784,6 +808,7 @@ fn convert_in<'db, E: From<TypeError>>(
         TypeHint::F64 => Type::F64,
         TypeHint::Int => Type::Int,
         TypeHint::String => Type::String,
+        TypeHint::Temporal(kind) => Type::Temporal(*kind),
         TypeHint::Data => Type::Data,
         TypeHint::Error => Type::Error,
 
@@ -981,6 +1006,7 @@ impl<'db> Type<'db> {
             Type::F64 => TypeSyntax::word("f64"),
             Type::Int => TypeSyntax::word("int"),
             Type::String => TypeSyntax::word("string"),
+            Type::Temporal(kind) => TypeSyntax::word(kind.name()),
             Type::Data => TypeSyntax::word("data"),
             Type::Error => TypeSyntax::word("error"),
             Type::Var(name) => TypeSyntax::word(name.as_str(db)),

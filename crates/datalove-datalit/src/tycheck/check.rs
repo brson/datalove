@@ -92,6 +92,40 @@ pub fn check<'db>(
             Ok(())
         }
 
+        // Rule: Check-Temporal - a literal of the type its form names, but for
+        // a duration with time units only, which is a `duration` or a `span`.
+        (Expr::Temporal(t), _) => {
+            let synthesized = Type::Temporal(temporal_literal_kind(&t.literal, expected));
+            if !types_equivalent(db, &synthesized, expected) {
+                let ts = ctx.get_span(expr);
+                DiagnosticBuilder::error(db, "mismatched types")
+                    .code(TCode::LiteralMismatch.as_str())
+                    .primary_label(ts.C(), &format!("expected `{}`, found `{}`",
+                        type_to_string(db, expected),
+                        type_to_string(db, &synthesized)))
+                    .emit_type();
+                return Err(TypeError::TypeMismatch {
+                    expected: type_to_string(db, expected),
+                    actual: type_to_string(db, &synthesized),
+                });
+            }
+            if let TemporalLiteral::Duration(d) = t.literal {
+                let fits = match expected {
+                    Type::Temporal(TemporalKind::Span) => d.to_span().is_ok(),
+                    _ => d.to_duration().is_ok(),
+                };
+                if !fits {
+                    let ts = ctx.get_span(expr);
+                    DiagnosticBuilder::error(db, "duration literal out of range")
+                        .code(TCode::TemporalOutOfRange.as_str())
+                        .primary_label(ts.C(), &format!("too large for `{}`", type_to_string(db, expected)))
+                        .emit_type();
+                    return Err(TypeError::TemporalOutOfRange);
+                }
+            }
+            Ok(())
+        }
+
         // Rule: Check-Int - integer literals against integer types.
         (Expr::Int(i), expected_int_ty) if is_fixed_int_type(expected_int_ty) || is_bigint_type(expected_int_ty) => {
             let value_str = i.value.as_str(db);

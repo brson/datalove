@@ -194,6 +194,7 @@ primary       = "true" | "false" | "none"
               | "icall", NAME, ~"(", [ arg_list ], ")"  (* P040, P041; spaced "(": P090 *)
               | number                                (* no sign: "-" is prefix_op *)
               | string_lit                            (* D039 *)
+              | temporal_lit                          (* D062 *)
               | value_name, ( ~"(", [ arg_list ], ")" | ? no "(" glued after it ? )
                                                       (* a call only when glued *)
               | paren | collection ;
@@ -246,6 +247,7 @@ type_name     = NAME - ( scalar_type | "atom" | "term" | "enum" | "rec" ) ;
                 (* each exclusion is P064, and the name is still taken *)
 scalar_type   = ? as in the datalit grammar ? ;
 number        = ( dec_number | hex_number ), ? no "." or word glued after it ? ;
+temporal_lit  = temporal, ? no "-" or "+" or ":" or "." glued after it ? ;
 
 (* Written in characters, each one glued run of tokens. *)
 dec_number    = digit_run, [ ".", digit_run ], [ ( "e" | "E" ), [ "+" | "-" ], digit_run ] ;
@@ -253,6 +255,7 @@ dec_number    = digit_run, [ ".", digit_run ], [ ( "e" | "E" ), [ "+" | "-" ], d
 hex_number    = "0", ( "x" | "X" ), hex_run ;
 field_index   = digit, { digit } ;              (* fits a u32, else P079 *)
 string_lit    = ? as in the datalit grammar ? ;
+temporal      = ? as in the datalit grammar ? ;
 digit_run     = ? as in the datalit grammar ? ;
 hex_run       = ? as in the datalit grammar ? ;
 digit         = ? as in the datalit grammar ? ;
@@ -262,7 +265,7 @@ digit         = ? as in the datalit grammar ? ;
 
 The parser refuses some text the grammar derives, by the rules below and the
 datalit grammar's, and then only with these codes: D023, D030, D038, D039,
-D040, D041, D042, D045, D057, P031, P049, P062, P065, P066, P072, P073, P074,
+D040, D041, D042, D045, D057, D062, P031, P049, P062, P065, P066, P072, P073, P074,
 P078, P079, P085, P091. Everything else it refuses, the grammar does not
 derive, and everything it accepts, the grammar does. A test checks this (see
 [Checking the grammar](#checking-the-grammar)).

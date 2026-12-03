@@ -10,6 +10,7 @@ pub mod tyenc;
 pub mod bisim;
 pub mod build;
 pub mod shapes;
+pub mod temporal;
 
 pub use any::{AnyMut, AnyOut, AnyOwned, AnyRef};
 

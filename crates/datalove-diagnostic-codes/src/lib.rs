@@ -234,6 +234,8 @@ codes! {
         NumberSuffix = 60,
         /// A signed hex literal.
         SignedHex = 61,
+        /// A temporal literal that does not read, or names no such date or time.
+        BadTemporal = 62,
     }
     retired = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 25];
 }
@@ -463,6 +465,8 @@ codes! {
         RecInKey = 65,
         /// A type parameter inside a recursive type.
         RecGeneric = 66,
+        /// A duration literal too large for `duration` or `span`.
+        TemporalOutOfRange = 67,
     }
     retired = [17, 18, 19, 20, 21, 51, 52, 60];
 }

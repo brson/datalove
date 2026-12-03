@@ -1,0 +1,10 @@
+: {a: date, b: time, c: datetime, d: timestamp, e: duration, f: span, g: span, h: #{date}} / {
+  a = #-000044-03-15,
+  b = #14:30:00.5,
+  c = #2024-06-19T14:30:00,
+  d = #2024-06-19T14:30:00-04:00,
+  e = #-PT0.5S,
+  f = #P2W1DT1H,
+  g = #PT90M,
+  h = #{ #2024-01-02, #2023-12-31 },
+}

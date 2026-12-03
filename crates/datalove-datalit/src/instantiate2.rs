@@ -170,6 +170,14 @@ fn instantiate_expr_into<'db>(
             instantiate_string(rt, db, string_expr, tydesc, dest_ptr)
         }
 
+        (Expr::Temporal(t), Type::Temporal(kind)) => {
+            let value = t.literal.value(*kind)
+                .map_err(|e| anyhow!("temporal literal `{}` is not a {}: {e}", t.literal, kind.name()))?;
+            // The checker chose the kind and checked that the value fits it.
+            unsafe { value.write(dest_ptr) };
+            Ok(dest_ptr)
+        }
+
         (Expr::AnonTuple(tuple_expr), Type::AnonTuple(tuple_ty)) => {
             let tydesc = tydesc_table.get_or_create(ty);
             instantiate_tuple(db, rt, &tuple_expr.elements, &tuple_ty.fields, tydesc_table, tydesc, dest_ptr, resolved)

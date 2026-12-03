@@ -3,8 +3,9 @@
 A design for six date and time types in datalit and Datafun, and the cheapest
 way to carry them through the compiler. Written December 2026 in response to
 `mandocs/drafts/temporal-types.md`, building on
-[the research survey](research/research-temporal-types.md). A feasibility
-study; nothing is implemented.
+[the research survey](research/research-temporal-types.md). Phases 1 to 5
+were implemented the same month, as an experiment; see
+[As built](#as-built). Phase 6, coverage, is not done.
 
 ## Contents
 
@@ -20,6 +21,7 @@ study; nothing is implemented.
 - [What must change, and what can wait](#what-must-change-and-what-can-wait)
 - [Phases](#phases)
 - [Open questions](#open-questions)
+- [As built](#as-built)
 
 ## The problem
 
@@ -313,18 +315,66 @@ lists that many proofs match over, so catching up touches every proof file.
 
 ## Open questions
 
-- **Which nanosecond rule for `duration`?** The floor rule keeps `nanos`
-  non-negative like `timestamp`'s; jiff's same-sign rule converts without
-  arithmetic. Both sort correctly.
-- **Should `span` have `==` at all?** Field-by-field equality is what the
-  runtime gives, and jiff deliberately keeps it off the plain operator.
-- **A flag bit or a name for printing?** Spending a `TyDesc.flags` bit is
-  cheaper at run time and is a change to what crosses the ABI.
-- **Should the Lean model gain the six before or after Datafun does?** The
-  oracle tests cannot see them until it does.
+The first three this section asked were settled by building it; see
+[As built](#as-built). What is left:
+
+- **When does the Lean model gain the six?** The oracle tests cannot see them
+  until it does, and every proof file matches over the closed lists they
+  would join.
+- **Should a `span` keep plain `==`?** It is allowed, field by field, which
+  is what the runtime gives. jiff keeps it off the plain operator for the
+  `PT90M`/`PT1H30M` surprise; nothing here has been written with spans yet to
+  say whether the surprise bites.
 
 The draft's six types are feasible because five of the six need nothing the
 runtime cannot already do, and the sixth needs only its sign moved. What
 remains is the type checker and the literal reader, which is where a new
 literal belongs anyway, and the rider, which is where the draft wanted the
 operations to begin with.
+
+## As built
+
+Everything in [the design in brief](#the-design-in-brief) holds, and runs
+on the IR walker, the bytecode, the JIT, the Cranelift AOT backend and the C
+backend, which agree on every program in
+`crates/datalove-tests/tests/fixtures/engines/temporal_*.world`. Below the
+type checker no backend gained a line for them: the term over a tuple was
+enough.
+
+Where it went, and what was decided on the way:
+
+- **The shared code is a module, not a crate.** `datalove_rtdt::temporal`
+  holds the layouts, validation, ISO reading and printing, and the term names.
+  `rtdt` already had no dependencies and was already depended on by datalit,
+  the runtime and the rider, so a new crate bought nothing.
+- **One variant each, not six.** `Type::Temporal(TemporalKind)`,
+  `TypeHint::Temporal` and `Expr::Temporal`/`ExprFunKind::Temporal`, so every
+  match the compiler forces is one arm. `IrType::temporal` makes the term.
+- **The reader takes everything glued.** Words, `-`, `+`, `:` and `.`, with no
+  look at what follows: `->` is a token of its own, so a map's arrow was never
+  at risk, and the simpler rule is what lets the grammar's end condition say
+  exactly what the parser does (`temporal_lit` in
+  [the datalit grammar](datalit-ebnf.md)).
+- **Duration nanoseconds take the floor rule**, as `timestamp`'s do: -0.5s is
+  `(-1, 500_000_000)`.
+- **A time needs its seconds**, and `:60` is refused, both D062.
+- **Printing checks the term's name** in `pretty_term`; no flag bit was
+  spent.
+- **`==` is allowed on all six**, `span` included, field by field, and the
+  spec says `#PT90M != #PT1H30M`.
+- **Diagnostics.** D062 for a literal that does not read, T067 for a
+  duration too large for its type. A literal of the wrong type is T022 in
+  datalit and F016 in Datafun, as for any literal.
+- **`sys/std`** has a module per type over 55 rider functions
+  (`sys/std/rider/src/temporal.rs`). jiff is used for `date.add_span`,
+  `date.until` and the datetime pair, and nothing else; it builds into the AOT
+  component through cargo like the rest of the rider.
+- **Not generated.** `formal-tests` refuses the six with `todo!`, worldgen and
+  `ast_gen`'s random types do not pick them, and the coverage test lists them
+  as not yet generated. `ast_gen` can write a value of each when asked.
+
+The engine fixtures turned up one bug that was not about temporal types:
+Cranelift compiled a `copy` of an aggregate from a place as the place's
+address, so `let c = a` of a `mut` parameter changed when `a` was set after.
+`compile_copy_value` in `datalove-datafun-cranelift` now copies the bytes;
+`1059_copy_of_a_mut_parameter` is the fixture.
