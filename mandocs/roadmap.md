@@ -44,14 +44,13 @@ Focus on ergonomic scripting experience and the REPL.
 
 ## In progress
 
-- ordered binary serialization
+- io pipelines
 - reactive algorithm documentation
 - runtime error handling
 
 
 ## On deck
 
-- io pipelines
 - recursive types documentation
 
 
