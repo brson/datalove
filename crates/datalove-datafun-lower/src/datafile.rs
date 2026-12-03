@@ -66,6 +66,15 @@ impl<'db> Reader<'db> {
                 ConstValue::String(string_literal_value(string.value.as_str(db)))
             }
 
+            // A temporal value is the term it is carried as, over its tuple.
+            (Expr::Temporal(temporal), ty) if let Some(kind) = ty.temporal_kind() => {
+                let value = temporal.literal.value(kind).expect("the typechecker checked the literal fits");
+                ConstValue::Enum {
+                    variant: kind.term_name().S(),
+                    payload: Some(Box::new(ConstValue::temporal_payload(&value))),
+                }
+            }
+
             (Expr::AnonTuple(tuple), IrType::Unit) if tuple.elements.is_empty() => ConstValue::Unit,
             (Expr::AnonTuple(tuple), IrType::Tuple(types)) => ConstValue::Tuple(
                 tuple.elements.iter().zip(types).map(|(e, t)| self.read(e, t)).collect(),

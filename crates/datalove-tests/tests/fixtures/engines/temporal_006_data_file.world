@@ -1,0 +1,28 @@
+// Temporal values read from data files: each form, a duration with time
+// units only as a span where the type at the `require` asks for one and as
+// a duration where nothing does, and a set, whose order is time order.
+----------
+data local/app/dates
+----------
+{
+  on = #2024-06-19,
+  at = #14:30:00.5,
+  when = #2024-06-19T14:30:00-04:00,
+  took = #-PT0.5S,
+  every = #PT90M,
+  seen = #{ #2024-01-02, #2023-12-31 },
+}
+----------
+data local/app/plain
+----------
+(#PT90M, #P1D, data #2024-01-01T00:00:00)
+----------
+scriptunit-fragment
+----------
+
+require data local/app/dates: {on: date, at: time, when: timestamp, took: duration, every: span, seen: #{date}}
+require data local/app/plain
+
+debuglog dates
+debuglog dates.on == #2024-06-19
+debuglog plain

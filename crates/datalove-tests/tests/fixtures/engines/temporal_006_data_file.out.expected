@@ -1,0 +1,35 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = const {on = enum #date((2024i16, 6u8, 19u8)), at = enum #time((14u8, 30u8, 0u8, 500000000u32)), when = enum #timestamp((1718821800i64, 0i32)), took = enum #duration((-1i64, 500000000i32)), every = enum #span((0i32, 0i32, 0i32, 0i32, 90i32, 0i32, 0i32)), seen = #{enum #date((2024i16, 1u8, 2u8)), enum #date((2023i16, 12u8, 31u8))}}
+                        v1 = const (enum #duration((5400i64, 0i32)), enum #span((0i32, 0i32, 1i32, 0i32, 0i32, 0i32, 0i32)), data enum #datetime((2024i16, 1u8, 1u8, 0u8, 0u8, 0u8, 0u32)))
+                        debuglog v0
+                        v2 = getfield v0.0
+                        v3 = const (2024i16, 6u8, 19u8)
+                        v4 = move v3
+                        v5 = eq v2, v4
+                        debuglog v5
+                        debuglog v1
+                        unit_end_drop v0
+                        unit_end_drop v1
+                        unit_end
+                """,
+            ),
+            output: "(fragment executed)",
+            debug_output: Some("{on = #2024-06-19, at = #14:30:00.5, when = #2024-06-19T18:30:00Z, took = #-PT0.5S, every = #PT90M, seen = #{#2023-12-31, #2024-01-02}}\ntrue\n(#PT1H30M, #P1D, data #2024-01-01T00:00:00)\n"),
+        ),
+    ],
+)
