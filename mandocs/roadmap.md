@@ -46,16 +46,17 @@ Focus on ergonomic scripting experience and the REPL.
 
 - io pipelines
 - reactive algorithm documentation
-- runtime error handling
 
 
 ## On deck
 
-- recursive types documentation
+- recursive types post and docs
+- update documentation for temporal types
 
 
 ## Punted
 
+- assert/abort semantics
 - cross-compilation - target and index size
 - split @ into clone/coerce?
 - work stacks for runtime traversals / dtors
