@@ -364,7 +364,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 self.compile_clone(builder, *dest, src)?;
             }
             Instruction::Copy { dest, src } => {
-                self.compile_copy(builder, *dest, src)?;
+                self.compile_copy_value(builder, *dest, src)?;
             }
             Instruction::Move { dest, src } => {
                 self.compile_copy(builder, *dest, src)?;

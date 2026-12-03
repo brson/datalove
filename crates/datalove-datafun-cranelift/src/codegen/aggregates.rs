@@ -28,6 +28,42 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         Ok(())
     }
 
+    /// Compile a copy: `compile_copy`, but for an aggregate read from a place.
+    ///
+    /// An aggregate held in memory is the address of its bytes, and a move
+    /// may take the address over, the place it came from not being read
+    /// again. A copy may not: the place lives on and can be written after,
+    /// as `let c = a` then `set a = b` writes a `mut` parameter, and a copy
+    /// sharing its bytes would change with it. So a copy from a place takes
+    /// the bytes, into words or into its own home. An SSA value is never
+    /// written once defined, so a copy of one may still share it.
+    pub(super) fn compile_copy_value(
+        &mut self,
+        builder: &mut FunctionBuilder,
+        dest: ValueId,
+        src: &Operand,
+    ) -> Result<(), CraneliftError> {
+        let ty = self.func.value_types[dest.0 as usize].C();
+        let from_place = !matches!(src, Operand::Value(_));
+        let in_memory = match types::ir_type_to_cranelift(&ty) {
+            CraneliftRepr::Aggregate(layout) => !ty.is_dynamic() && layout.size > 0,
+            CraneliftRepr::Scalar(_) => false,
+        };
+        if !from_place || !in_memory || self.words_of(src).is_some() {
+            return self.compile_copy(builder, dest, src);
+        }
+        if super::words::word_pieces(&ty).is_some() {
+            let words = self.operand_words(builder, src, &ty)?;
+            return self.define_words(builder, dest, words);
+        }
+        let from = self.get_operand_ptr(builder, src)?;
+        let home = self.dest_addr(builder, dest)?;
+        let CraneliftRepr::Aggregate(layout) = types::ir_type_to_cranelift(&ty) else { unreachable!() };
+        self.copy_bytes(builder, home, from, layout.size as u64);
+        self.values.insert(dest, home);
+        Ok(())
+    }
+
     /// Compile a pack instruction (tuple/struct creation).
     pub(super) fn compile_pack(
         &mut self,
