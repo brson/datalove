@@ -80,6 +80,11 @@ pub struct TypeWeights {
     /// [`gen_rec_type_hint`] writes. Picked only at the top of a type, since
     /// one cannot be a set's element or a map's key (T065).
     pub rec_type: u32,
+    /// One of the six temporal types, each as likely. A leaf, so it is
+    /// picked at any depth. The formal tests turn it off: the Lean model they
+    /// hold the generator's output to has no temporal types; see
+    /// `botdocs/formal.md`.
+    pub temporal_type: u32,
 }
 
 impl Default for TypeWeights {
@@ -116,6 +121,7 @@ impl Default for TypeWeights {
             error_type: 2,
             table_type: 2,
             rec_type: 0,
+            temporal_type: 3,
         }
     }
 }
@@ -155,6 +161,7 @@ impl TypeWeights {
             error_type: 0,
             table_type: 0,
             rec_type: 0,
+            temporal_type: 0,
         }
     }
 }
@@ -253,6 +260,8 @@ pub fn gen_type_hint<'db>(
         if config.type_weights.f64_type == 0 { leaf.f64_type = 0; }
         if config.type_weights.int_type == 0 { leaf.int_type = 0; }
         if config.type_weights.string_type == 0 { leaf.string_type = 0; }
+        // A leaf, but off unless asked for.
+        leaf.temporal_type = config.type_weights.temporal_type;
         leaf
     } else {
         config.type_weights.C()
@@ -293,6 +302,7 @@ pub fn gen_type_hint<'db>(
     add_choice(weights.usize_type, 24);
     add_choice(weights.isize_type, 25);
     add_choice(weights.table_type, 26);
+    add_choice(weights.temporal_type, 28);
     if depth == 0 {
         add_choice(weights.rec_type, 27);
     }
@@ -415,6 +425,7 @@ pub fn gen_type_hint<'db>(
             TypeHint::Table(TypeHintTable { columns })
         }
         27 => gen_rec_type_hint(db, rng, config),
+        28 => TypeHint::Temporal(TemporalKind::ALL[rng.random_range(0..TemporalKind::ALL.len())]),
         _ => TypeHint::Bool,
     }
 }

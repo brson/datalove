@@ -160,7 +160,7 @@ pub fn gen_module<'db>(
 
     // One of the standard library's modules half the time, whose functions
     // are called qualified.
-    let std_modules = crate::std_lib::std_modules();
+    let std_modules = crate::std_lib::std_modules(config);
     let mut std_functions = Vec::new();
     if config.has(Feature::StdModules) && rng.random_bool(0.5) {
         for module in crate::gen_script::pick_std_modules(rng, &std_modules, 1) {

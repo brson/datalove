@@ -311,6 +311,7 @@ fn test_type_weight_configuration() {
             error_type: 0,
             table_type: 0,
             rec_type: 0,
+            temporal_type: 0,
         },
         max_depth: 1,
         ..Default::default()

@@ -372,9 +372,14 @@ Where it went, and what was decided on the way:
 - **The binary decoder** admits a temporal term's name only over the type's
   own tuple, which an identifier check would otherwise have refused, and holds
   each value to the calendar on its checking pass (`BadTemporal`).
-- **Not generated.** `formal-tests` refuses the six with `todo!`, worldgen and
-  `ast_gen`'s random types do not pick them, and the coverage test lists them
-  as not yet generated. `ast_gen` can write a value of each when asked.
+- **Generated everywhere but the formal tests.** `ast_gen` picks them by
+  default (`TypeWeights::temporal_type`), and worldgen under
+  `Feature::Temporal`: literals of every form, `==` and `!=`, and calls into
+  the six `sys/std` modules. The formal tests turn both off, the Lean model
+  having none, and `formal-tests` refuses the six with `todo!` should one
+  get through. Generated testing found that a data file's temporal literal
+  had no reading in `datafun-lower/src/datafile.rs`; fixture
+  `temporal_006_data_file`.
 
 The engine fixtures turned up one bug that was not about temporal types:
 Cranelift compiled a `copy` of an aggregate from a place as the place's

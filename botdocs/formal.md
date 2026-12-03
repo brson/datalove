@@ -1271,9 +1271,12 @@ In rough order of what to do next:
 
 - **The temporal types.** `date`, `time`, `datetime`, `timestamp`,
   `duration` and `span` and their literals are not in the model.
-  `formal-tests` stops with `todo!` if it meets one, and neither `ast_gen`'s
-  random types nor worldgen generates one, so the oracle tests never see
-  them. Adding them means joining the closed lists in `Ty.lean`, `Hint.lean`
+  `formal-tests` stops with `todo!` if it meets one, so the oracle tests
+  turn them off where they generate: `lit_tests` sets `ast_gen`'s
+  `temporal_type` weight to 0, and `fun_tests` leaves out worldgen's
+  `Feature::Temporal`. Every other generated suite has them, and
+  `literal_equiv_tests` holds datalit and Datafun to the same answers on
+  them, which is the drift the oracle would otherwise catch. Adding them means joining the closed lists in `Ty.lean`, `Hint.lean`
   and `Lit.lean` that most proofs match over, and the class of a duration
   literal with time units only, which admits `duration` and `span`.
 

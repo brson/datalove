@@ -486,6 +486,7 @@ pub fn types_match<'db>(
         (TypeHint::F64, TypeHint::F64) => true,
         (TypeHint::Int, TypeHint::Int) => true,
         (TypeHint::String, TypeHint::String) => true,
+        (TypeHint::Temporal(a), TypeHint::Temporal(b)) => a == b,
         (TypeHint::Data, TypeHint::Data) => true,
         (TypeHint::Error, TypeHint::Error) => true,
         (TypeHint::List(la), TypeHint::List(lb)) => {

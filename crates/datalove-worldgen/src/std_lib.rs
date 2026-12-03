@@ -14,7 +14,9 @@ use datalove_datalit::ast::{TypeHint, TypeHintList, TypeHintOption, TypeHintResu
 
 use datalove_datafun_intrinsics::{INTRINSICS, IntrinsicType};
 
+use crate::config::{Feature, WorldGenConfig};
 use crate::context::{FunctionSig, ModuleInfo, Param, ParamMode};
+use datalove_datalit::ast::TemporalKind;
 
 /// The modules read, by name, from the library the binary carries.
 ///
@@ -24,6 +26,7 @@ use crate::context::{FunctionSig, ModuleInfo, Param, ParamMode};
 const MODULES: &[&str] = &[
     "bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64",
     "index", "offset", "int", "f32", "f64", "string",
+    "date", "time", "datetime", "timestamp", "duration", "span",
 ];
 
 /// Functions not called, by module and name: each makes something as large
@@ -31,9 +34,11 @@ const MODULES: &[&str] = &[
 /// billions. `int.factorial` of one did not finish in two minutes.
 const NOT_CALLED: &[(&str, &str)] = &[("int", "factorial"), ("int", "pow"), ("string", "repeat")];
 
-/// Every module read, with the functions of it the generator can call.
-pub fn std_modules<'db>() -> Vec<ModuleInfo<'db>> {
+/// Every module read, with the functions of it the generator can call: the
+/// temporal types' only if the config has them.
+pub fn std_modules<'db>(config: &WorldGenConfig) -> Vec<ModuleInfo<'db>> {
     MODULES.iter()
+        .filter(|name| config.has(Feature::Temporal) || TemporalKind::from_name(name).is_none())
         .map(|name| (name, datalove_sys_packages::source(&fmt!("sys/std/{name}.dfm")).X()))
         .map(|(name, source)| ModuleInfo {
             library: "sys".S(),
@@ -147,6 +152,7 @@ fn type_hint<'db>(text: &str) -> Option<TypeHint<'db>> {
         "f32" => TypeHint::F32,
         "f64" => TypeHint::F64,
         "string" => TypeHint::String,
+        name if let Some(kind) = TemporalKind::from_name(name) => TypeHint::Temporal(kind),
         _ => return None,
     })
 }
@@ -158,7 +164,7 @@ mod tests {
     /// Most of the library is read, and what is read is what a line says.
     #[test]
     fn reads_the_library() {
-        let modules = std_modules();
+        let modules = std_modules(&WorldGenConfig::everything());
         let count: usize = modules.iter().map(|m| m.functions.len()).sum();
         assert!(count > 500, "only {count} functions read");
         let string = modules.iter().find(|m| m.module == "string").X();

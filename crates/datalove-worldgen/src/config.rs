@@ -87,6 +87,10 @@ pub enum Feature {
     /// the end of its first, which is as far as the osr engine's threshold
     /// has to be passed for it to enter one.
     CountedLoops,
+    /// The temporal types, `date` through `span`, among the types picked, and
+    /// their literals among the values. The formal tests leave it out: the
+    /// Lean model has no temporal types.
+    Temporal,
 }
 
 impl Feature {
@@ -112,6 +116,7 @@ impl Feature {
         Feature::Hex,
         Feature::RecTypes,
         Feature::CountedLoops,
+        Feature::Temporal,
     ];
 }
 
@@ -288,6 +293,9 @@ impl WorldGenConfig {
         type_config.max_depth = 2;
         // Smaller collections.
         type_config.max_collection_size = 3;
+        if !features.contains(&Feature::Temporal) {
+            type_config.type_weights.temporal_type = 0;
+        }
 
         WorldGenConfig {
             features: features.iter().copied().collect(),
@@ -336,6 +344,9 @@ impl WorldGenConfig {
     pub fn without(mut self, features: &[Feature]) -> WorldGenConfig {
         for feature in features {
             self.features.remove(feature);
+        }
+        if !self.has(Feature::Temporal) {
+            self.type_config.type_weights.temporal_type = 0;
         }
         self
     }

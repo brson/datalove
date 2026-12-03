@@ -197,7 +197,6 @@ const NOT_YET_GENERATED: &[(&str, &str, &str)] = &[
     // A hint on a place folds into the place, and is counted under the two
     // hinted place shapes.
     ("expr", "ParseError", "a parse error means the generator wrote something wrong"),
-    ("expr", "Temporal", "temporal types are new, and the Lean model the generated scripts are checked against has none"),
 
 
 
@@ -205,7 +204,6 @@ const NOT_YET_GENERATED: &[(&str, &str, &str)] = &[
     // A type parameter parses as an alias too, and those are everywhere.
     // `TypeParams` tells the two apart, so an alias count is alias references.
     ("type", "ParseError", "a parse error means the generator wrote something wrong"),
-    ("type", "Temporal", "temporal types are new, and the Lean model the generated scripts are checked against has none"),
 
     ("shape", "require of a rider", "natives need a rider to resolve against"),
 

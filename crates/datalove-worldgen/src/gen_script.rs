@@ -99,7 +99,7 @@ pub fn gen_script_items<'db>(
             ctx.imported_functions.push(func);
         }
     }
-    let std_modules = crate::std_lib::std_modules();
+    let std_modules = crate::std_lib::std_modules(config);
     if config.has(Feature::StdModules) {
         let count = rng.random_range(config.std_modules.0..=config.std_modules.1) as usize;
         for module in pick_std_modules(rng, &std_modules, count) {

@@ -72,10 +72,9 @@ pub fn gen_type_alias<'db>(
     db: &'db dyn salsa::Database,
     rng: &mut SeededRng,
     name: &str,
-    _config: &WorldGenConfig,
+    config: &WorldGenConfig,
 ) -> (String, TypeHint<'db>) {
-    let type_config = ast_gen::AstGenConfig::default();
-    let type_hint = ast_gen::gen_type_hint(db, rng, &type_config, 0);
+    let type_hint = ast_gen::gen_type_hint(db, rng, &config.type_config, 0);
     (name.S(), type_hint)
 }
 
@@ -151,6 +150,7 @@ mod tests {
                     | TypeHint::F64
                     | TypeHint::Int
                     | TypeHint::String
+                    | TypeHint::Temporal(_)
             )
         }
 
@@ -185,9 +185,8 @@ mod tests {
 
         let (name, type_hint) = gen_type_alias(db, &mut rng, "MyType", &config);
         assert_eq!(name, "MyType");
-        // The type is any the default ast config makes, not one the world's
-        // config would.
-        let expected = ast_gen::gen_type_hint(db, &mut SeededRng::new(42), &ast_gen::AstGenConfig::default(), 0);
+        // The type is any the world's config makes.
+        let expected = ast_gen::gen_type_hint(db, &mut SeededRng::new(42), &config.type_config, 0);
         assert!(type_hint == expected);
     }
 

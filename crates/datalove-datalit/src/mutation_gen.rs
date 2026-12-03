@@ -250,6 +250,7 @@ fn apply_unknown_type_name(source: &str, rng: &mut SeededRng) -> Option<Mutation
     const NAMES: &[&str] = &[
         "bool", "u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64",
         "index", "offset", "f32", "f64", "int", "string",
+        "date", "time", "datetime", "timestamp", "duration", "span",
     ];
     let bytes = source.as_bytes();
     let word_byte = |b: u8| b.is_ascii_alphanumeric() || b == b'_';

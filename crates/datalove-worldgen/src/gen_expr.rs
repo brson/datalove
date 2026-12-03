@@ -639,8 +639,11 @@ pub fn gen_literal<'db>(
 
     let expr_str = pretty_expr(db, expr);
 
-    // Fixed-width integers need type hints because bare literals synthesize as `int`.
-    if needs_integer_type_hint(&type_hint) {
+    // Fixed-width integers need type hints because bare literals synthesize as
+    // `int`, and a span because one with time units only synthesizes as a
+    // `duration`.
+    let span = matches!(type_hint, TypeHint::Temporal(datalove_datalit::ast::TemporalKind::Span));
+    if needs_integer_type_hint(&type_hint) || span {
         let type_str = pretty_type_hint(db, type_hint);
         format!(": {} / {}", type_str, expr_str)
     } else {
@@ -953,6 +956,16 @@ fn gen_simple_bool_expr<'db>(
                 let var = bool_vars[rng.random_range(0..bool_vars.len())];
                 var.name.C()
             }
+        }
+        7..=9 if config.has(Feature::Temporal) && rng.random_bool(0.25) => {
+            // Equality of two values of one temporal type, which have no
+            // ordering operators.
+            let kinds = datalove_datalit::ast::TemporalKind::ALL;
+            let ty = TypeHint::Temporal(kinds[rng.random_range(0..kinds.len())]);
+            let lhs = gen_expr(db, rng, ty.C(), config, ctx);
+            let rhs = gen_expr(db, rng, ty, config, ctx);
+            let op = if rng.random_bool(0.5) { "==" } else { "!=" };
+            format!("({}) {} ({})", lhs, op, rhs)
         }
         7..=9 => {
             // Comparison expression.

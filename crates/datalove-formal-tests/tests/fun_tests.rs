@@ -187,7 +187,8 @@ const CORPUS: &[&str] = &[
 /// What worldgen writes for the model: every feature but intrinsic calls,
 /// which the model does not take (`unsupported: IntrinsicCall`).
 fn config() -> WorldGenConfig {
-    let mut config = WorldGenConfig::everything().without(&[Feature::Intrinsics]);
+    // No temporal types: the model has none.
+    let mut config = WorldGenConfig::everything().without(&[Feature::Intrinsics, Feature::Temporal]);
     config.script_statements = (1, 5);
     config.module_count = (1, 1);
     config.functions_per_module = (1, 4);

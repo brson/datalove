@@ -25,7 +25,7 @@ use rmx::serde_json::{Value, json};
 use bct::random::SeededRng;
 use bct::text::InternedText;
 use datalove_datalit::ast::*;
-use datalove_datalit::ast_gen::{AstGenConfig, NumericStrategy, gen_expr_full_seeded, gen_type_hint};
+use datalove_datalit::ast_gen::{AstGenConfig, NumericStrategy, TypeWeights, gen_expr_full_seeded, gen_type_hint};
 use datalove_datalit::tycheck::Type;
 use datalove_formal_tests::*;
 use std::collections::BTreeMap;
@@ -208,7 +208,7 @@ fn start<'db>(db: &'db Db, rng: &mut SeededRng) -> ExprFull<'db> {
     let body = match datalove_datalit::tycheck::convert_type_hint(db, &hint) {
         Ok(ty) => literal_of(db, rng, &ty, 2),
         // A hint that is not a type is a test too; what it is on matters less.
-        Err(_) => gen_expr_full_seeded(db, rng.random(), AstGenConfig { max_depth: 1, ..AstGenConfig::default() }),
+        Err(_) => gen_expr_full_seeded(db, rng.random(), AstGenConfig { max_depth: 1, ..config_without_temporal() }),
     };
     with_hint(Some(hint), split_hint(&body).1)
 }
@@ -218,8 +218,15 @@ fn config(rng: &mut SeededRng) -> AstGenConfig {
         max_depth: rng.random_range(1..4),
         include_type_hints: rng.random_bool(0.7),
         numeric_strategy: if rng.random_bool(0.5) { NumericStrategy::CornerCases } else { NumericStrategy::Mixed },
-        ..AstGenConfig::default()
+        ..config_without_temporal()
     }
+}
+
+/// The generator's defaults without the temporal types, which the model does
+/// not have.
+fn config_without_temporal() -> AstGenConfig {
+    let config = AstGenConfig::default();
+    AstGenConfig { type_weights: TypeWeights { temporal_type: 0, ..config.type_weights.C() }, ..config }
 }
 
 /// One random change to one part of an expression.
