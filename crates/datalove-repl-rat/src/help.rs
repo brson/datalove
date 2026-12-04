@@ -109,7 +109,7 @@ fn read_block<'a>(node: Node<'a>, indent: &str, blocks: &mut Vec<Block>) {
             blocks.push(Block::Code { indent: fmt!("{indent}  "), lines });
         }
         NodeValue::BlockQuote => read_blocks(node, &fmt!("{indent}│ "), blocks),
-        NodeValue::ThematicBreak => {
+        NodeValue::ThematicBreak(_) => {
             let rule = Run { text: "────────".S(), style: Style::default().fg(Color::DarkGray) };
             blocks.push(Block::Text { first: indent.S(), rest: indent.S(), runs: vec![rule] });
         }
@@ -127,8 +127,8 @@ fn runs<'a>(node: Node<'a>, style: Style) -> Vec<Run> {
             NodeValue::Code(code) => runs.push(Run { text: code.literal, style: style.fg(Color::Green) }),
             NodeValue::SoftBreak => runs.push(Run { text: " ".S(), style }),
             NodeValue::LineBreak => runs.push(Run { text: "\n".S(), style }),
-            NodeValue::Emph => runs.extend(self::runs(child, style.add_modifier(Modifier::ITALIC))),
-            NodeValue::Strong => runs.extend(self::runs(child, style.add_modifier(Modifier::BOLD))),
+            NodeValue::Emph(_) => runs.extend(self::runs(child, style.add_modifier(Modifier::ITALIC))),
+            NodeValue::Strong(_) => runs.extend(self::runs(child, style.add_modifier(Modifier::BOLD))),
             NodeValue::Link(_) => runs.extend(self::runs(child, style.add_modifier(Modifier::UNDERLINED))),
             other => todo!("help.md has a {other:?} inline, which the help does not lay out"),
         }

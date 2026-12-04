@@ -43,7 +43,7 @@
 use rmx::prelude::*;
 use rmx::rand::rand_core::{Infallible, TryRng};
 use rmx::rand_pcg::Pcg64;
-use rmx::std::hash::{Hash, Hasher};
+use rmx::std::hash::{BuildHasher, Hash, Hasher, RandomState};
 use rmx::std::collections::BTreeMap;
 use rmx::std::sync::Mutex;
 
@@ -148,9 +148,17 @@ pub fn seed_of(content: impl Hash) -> u64 {
 /// `name` is what the seed is given back through, an environment variable or
 /// an option, so that the line printed says how to repeat the run.
 pub fn fresh_seed(name: &str) -> u64 {
-    let seed: u64 = rmx::rand::rng().random();
+    let seed: u64 = os_seed();
     eprintln!("{name}={seed}");
     seed
+}
+
+/// A seed drawn from the OS.
+///
+/// Rustmax's portable profile has no `rand::rng`, so the draw goes through
+/// std's `RandomState`, whose keys the OS supplies on native targets.
+fn os_seed() -> u64 {
+    RandomState::new().hash_one(())
 }
 
 /// The seeds a generative suite runs, a run of consecutive ones.
@@ -203,7 +211,7 @@ pub fn env_seeds(prefix: &str, default_start: u64, default_count: u64) -> Seeds 
     let start = match var("SEED") {
         (_, Some(text)) if text == "random" => {
             static DRAWN: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
-            *DRAWN.lock().X().entry(prefix.S()).or_insert_with(|| rmx::rand::rng().random())
+            *DRAWN.lock().X().entry(prefix.S()).or_insert_with(|| os_seed())
         }
         (name, Some(text)) => number(&name, &text),
         (_, None) => default_start,
