@@ -359,6 +359,11 @@ impl IrInterpreter {
                 rtdt::TyTag::F32 => Self::execute_binop_f32(op, lhs, rhs, dest),
                 rtdt::TyTag::F64 => Self::execute_binop_f64(op, lhs, rhs, dest),
                 rtdt::TyTag::Bool => Self::execute_binop_bool(op, lhs, rhs, dest),
+                // A temporal value, the one term with an order operator, is
+                // ordered as the runtime orders it, by its descriptor.
+                rtdt::TyTag::Term if !matches!(op, BinOp::Eq | BinOp::Ne) => {
+                    self.execute_binop_structural_cmp(op, lhs, rhs, dest)
+                }
                 rtdt::TyTag::String
                 | rtdt::TyTag::Tuple
                 | rtdt::TyTag::Struct
@@ -542,6 +547,28 @@ impl IrInterpreter {
             BinOp::Ne => !equal,
             // The type checker admits only equality for these types.
             _ => unreachable!("unsupported structural binop {:?}", op),
+        };
+        unsafe { *(dest.ptr as *mut bool) = result };
+    }
+
+    /// `.<`, `.>`, `<=` or `>=` on a value the runtime orders by walking its
+    /// descriptor.
+    fn execute_binop_structural_cmp(&mut self, op: BinOp, lhs: &Value, rhs: &Value, dest: Destination) {
+        use datalove_rt::c::RtOrdering;
+        let cmp = unsafe {
+            datalove_rt::c::dtlv_rti_cmp_local(
+                self.runtime.handle(), rtdt::AnyRef::new(lhs.ptr), &*lhs.tydesc, rtdt::AnyRef::new(rhs.ptr), &*rhs.tydesc,
+            )
+        };
+        if cmp == RtOrdering::Error {
+            unreachable!("ordering values of different types");
+        }
+        let result = match op {
+            BinOp::Lt => cmp == RtOrdering::Less,
+            BinOp::Le => cmp != RtOrdering::Greater,
+            BinOp::Gt => cmp == RtOrdering::Greater,
+            BinOp::Ge => cmp != RtOrdering::Less,
+            _ => unreachable!("{op:?} as an ordering"),
         };
         unsafe { *(dest.ptr as *mut bool) = result };
     }

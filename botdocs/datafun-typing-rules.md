@@ -131,10 +131,15 @@ Several rules test a type against a class:
 | `Fix` | `u8` `u16` `u32` `u64` `i8` `i16` `i32` `i64` `index` `offset` |
 | `Float` | `f32` `f64` |
 | `Num` | `Fix ∪ Float ∪ {int}` |
+| `Time` | `date` `time` `datetime` `timestamp` `duration` |
 | `Eq` | `Num`, `bool`, `string`, the temporal types, `atom a`; and `()`, tuples, structs, `?T`, `term a T` and enums whose components are all in `Eq` |
 
 `Eq` excludes lists, sets, maps, tables, tensors, results, `data`, `error`,
 type parameters and recursive types, at any depth.
+
+`Time` is the temporal types whose order is by time. It leaves out `span`,
+whose order, field by field, is the one its values are kept in as keys and
+not their order by length: `P1M` sorts above `P40D`.
 
 A type parameter is in a class only by its bound: `α ∈ Float` when
 `α :: float ∈ Γ`, and `α ∈ Fix` when `α :: fixedint ∈ Γ`. Where a rule
@@ -257,9 +262,11 @@ may require the enclosing function to return an option or a result:
 |-----|------------|-------------------|
 | `+` `-` `*` | `Float⁺ ∪ {int}` | -- |
 | `/` | `Float⁺` | -- |
-| `+!` `-!` `*!` | `Fix⁺` | `!U` |
+| `+!` `-!` | `Fix⁺ ∪ {duration}` | `!U` |
+| `*!` | `Fix⁺` | `!U` |
 | `/!` | `Fix⁺ ∪ {int}` | `!U` |
-| `+?` `-?` `*?` | `Fix⁺` | `?U` |
+| `+?` `-?` | `Fix⁺ ∪ {duration}` | `?U` |
+| `*?` | `Fix⁺` | `?U` |
 | `/?` | `Fix⁺ ∪ {int}` | `?U` |
 | `+%` `-%` `*%` | `Fix⁺` | -- |
 | `+\|` `-\|` `*\|` | `Fix⁺` | -- |
@@ -273,8 +280,8 @@ the `?` forms do not.
 --------------------------------------------- (Syn-Arith)
 Γ ⊢ e₁ ⊕ e₂ ⇒ T
 
-Γ ⊢ e₁ ~ e₂ ⇒ T    T ∈ Num ∪ Float⁺ ∪ Fix⁺
------------------------------------------- (Syn-Ord)        ⊙ ∈ {.<, .>, <=, >=}
+Γ ⊢ e₁ ~ e₂ ⇒ T    T ∈ Num ∪ Time ∪ Float⁺ ∪ Fix⁺
+------------------------------------------------- (Syn-Ord)        ⊙ ∈ {.<, .>, <=, >=}
 Γ ⊢ e₁ ⊙ e₂ ⇒ bool
 
 Γ ⊢ e₁ ~ e₂ ⇒ T    T ∈ Eq ∪ Float⁺ ∪ Fix⁺
@@ -333,12 +340,12 @@ Unary operators:
 ------------------------------ (Syn-Neg)    ------------------ (Syn-Not)
 Γ ⊢ -e ⇒ T                                  Γ ⊢ not e ⇒ bool
 
-Γ ⊢ e ⇒ T    T ∈ Fix⁺    Γ(ret) = !U
------------------------------------- (Syn-NegChecked)
+Γ ⊢ e ⇒ T    T ∈ Fix⁺ ∪ {duration}    Γ(ret) = !U
+------------------------------------------------- (Syn-NegChecked)
 Γ ⊢ -!e ⇒ T
 
-Γ ⊢ e ⇒ T    T ∈ Fix⁺    Γ(ret) = ?U
------------------------------------- (Syn-NegOptional)
+Γ ⊢ e ⇒ T    T ∈ Fix⁺ ∪ {duration}    Γ(ret) = ?U
+------------------------------------------------- (Syn-NegOptional)
 Γ ⊢ -?e ⇒ T
 
 Γ ⊢ e ⇒ T    T ∈ Fix⁺                Γ ⊢ e ⇒ T    T ∈ Fix⁺
@@ -346,9 +353,9 @@ Unary operators:
 Γ ⊢ -%e ⇒ T                          Γ ⊢ -|e ⇒ T
 ```
 
-`-!` and `-?` take every fixed-width integer, as the binary checked and
-optional operators do. A signed operand fails only at its minimum; an
-unsigned one fails for any value but zero. Bare `-` is for floats,
+`-!` and `-?` take every fixed-width integer and `duration`, as the binary
+checked and optional operators do. A signed operand fails only at its
+minimum; an unsigned one fails for any value but zero. Bare `-` is for floats,
 `float`-bounded parameters and `int`: `-x` on an `i32` variable is F026,
 though `-5` checks against `i32` by `Check-NegLit`.
 

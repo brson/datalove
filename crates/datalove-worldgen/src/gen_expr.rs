@@ -59,6 +59,12 @@ pub(crate) fn is_fixed_int(type_hint: &TypeHint<'_>) -> bool {
     )
 }
 
+/// Whether a type is `duration`, which has the checked and optional `+` and
+/// `-` and negations, as a fixed integer does, and no other arithmetic.
+fn is_duration(type_hint: &TypeHint<'_>) -> bool {
+    matches!(type_hint, TypeHint::Temporal(datalove_datalit::ast::TemporalKind::Duration))
+}
+
 /// Whether a fixed-width integer is signed, which unary `-!` and `-?` need.
 fn is_signed_fixed_int(type_hint: &TypeHint<'_>) -> bool {
     matches!(
@@ -136,8 +142,8 @@ pub fn gen_expr<'db>(
     // A fixed integer has no bare arithmetic. What it has is the checked kind
     // and the optional kind, each of which early-returns through the enclosing
     // function, so which one is available -- if either -- is decided by what
-    // that function returns.
-    let overflow_mark = if is_fixed_int(&type_hint)
+    // that function returns. A duration has the same, for `+` and `-`.
+    let overflow_mark = if (is_fixed_int(&type_hint) || is_duration(&type_hint))
         && config.check_probability(rng, config.arithmetic_probability)
     {
         overflow_form(&ctx.return_type)
@@ -489,7 +495,8 @@ fn gen_arithmetic_expr<'db>(
     }
 }
 
-/// Write a checked or optional arithmetic expression on a fixed integer.
+/// Write a checked or optional arithmetic expression on a fixed integer or a
+/// duration.
 ///
 /// `mark` is `!` or `?`. Both forms have the type of their operands -- the
 /// overflow leaves through the function's return rather than through the
@@ -502,13 +509,15 @@ fn gen_overflow_arith_expr<'db>(
     config: &WorldGenConfig,
     ctx: &GenContext<'db>,
 ) -> String {
-    // Unary negation is for the signed ones only.
-    if is_signed_fixed_int(&type_hint) && rng.random_bool(0.35) {
+    // Unary negation is for the signed ones only, and durations.
+    let duration = is_duration(&type_hint);
+    if (is_signed_fixed_int(&type_hint) || duration) && rng.random_bool(0.35) {
         let operand = gen_overflow_operand(db, rng, type_hint, config, ctx);
         return format!("-{}{}", mark, operand);
     }
 
-    let op = ["+", "-", "*", "/"][rng.random_range(0..4)];
+    let ops: &[&str] = if duration { &["+", "-"] } else { &["+", "-", "*", "/"] };
+    let op = ops[rng.random_range(0..ops.len())];
     let lhs = gen_overflow_operand(db, rng, type_hint.C(), config, ctx);
     let rhs = gen_overflow_operand(db, rng, type_hint, config, ctx);
     format!("{} {}{} {}", lhs, op, mark, rhs)
@@ -958,13 +967,18 @@ fn gen_simple_bool_expr<'db>(
             }
         }
         7..=9 if config.has(Feature::Temporal) && rng.random_bool(0.25) => {
-            // Equality of two values of one temporal type, which have no
-            // ordering operators.
-            let kinds = datalove_datalit::ast::TemporalKind::ALL;
-            let ty = TypeHint::Temporal(kinds[rng.random_range(0..kinds.len())]);
+            // A comparison of two values of one temporal type. A span has
+            // only equality, its order being for keys and not by length.
+            use datalove_datalit::ast::TemporalKind;
+            let kind = TemporalKind::ALL[rng.random_range(0..TemporalKind::ALL.len())];
+            let ty = TypeHint::Temporal(kind);
             let lhs = gen_expr(db, rng, ty.C(), config, ctx);
             let rhs = gen_expr(db, rng, ty, config, ctx);
-            let op = if rng.random_bool(0.5) { "==" } else { "!=" };
+            let ops: &[&str] = match kind {
+                TemporalKind::Span => &["==", "!="],
+                _ => &[".<", ".>", "<=", ">=", "==", "!="],
+            };
+            let op = ops[rng.random_range(0..ops.len())];
             format!("({}) {} ({})", lhs, op, rhs)
         }
         7..=9 => {

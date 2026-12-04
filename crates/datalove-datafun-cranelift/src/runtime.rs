@@ -101,7 +101,7 @@ pub struct RuntimeImports {
     /// `dtlv_rti_int_from_limbs(rt, limbs_ptr, limb_count, negative, result_out, result_tydesc) -> RtStatus`
     pub int_from_limbs: FuncId,
     /// `dtlv_rti_cmp_local(rt, a_ref, a_tydesc, b_ref, b_tydesc) -> RtOrdering`
-    pub int_cmp: FuncId,
+    pub cmp: FuncId,
     /// `dtlv_rti_eq_local(rt, a_ref, a_tydesc, b_ref, b_tydesc) -> RtEq`
     pub eq: FuncId,
 
@@ -578,8 +578,8 @@ impl RuntimeImports {
                 .map_err(|e| CraneliftError::Module(format!("declare dtlv_rti_int_from_limbs: {}", e)))?
         };
 
-        // Int (bigint) comparison: (rt, a_ref, a_tydesc, b_ref, b_tydesc) -> RtOrdering (u8)
-        let int_cmp = {
+        // Comparison by descriptor, for `int` and the temporal terms: (rt, a_ref, a_tydesc, b_ref, b_tydesc) -> RtOrdering (u8)
+        let cmp = {
             let mut sig = cl_ir::Signature::new(call_conv);
             sig.params.push(AbiParam::new(PTR_TYPE)); // rt handle
             sig.params.push(AbiParam::new(PTR_TYPE)); // a_ref
@@ -847,7 +847,7 @@ impl RuntimeImports {
             int_div_assign,
             int_from_fixed,
             int_from_limbs,
-            int_cmp,
+            cmp,
             eq,
             move_value,
             clone_local,
@@ -909,7 +909,7 @@ impl RuntimeImports {
             int_div_assign,
             int_from_fixed,
             int_from_limbs,
-            int_cmp,
+            cmp,
             eq,
             move_value,
             clone_local,
@@ -939,7 +939,7 @@ impl RuntimeImports {
             tensor_hyperplane_clone, table_create, table_push_row,
             table_build_from_rows, int_add, int_sub, int_mul, int_div, int_neg,
             int_add_assign, int_sub_assign, int_mul_assign, int_div_assign,
-            int_from_fixed, int_from_limbs, int_cmp, eq, move_value, clone_local,
+            int_from_fixed, int_from_limbs, cmp, eq, move_value, clone_local,
             map_contains_key, map_get_value_ref, map_set_value, error_from, data_from,
             dyn_binop, dyn_binop_checked,
             dyn_neg_checked,

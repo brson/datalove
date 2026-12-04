@@ -473,10 +473,11 @@ unsigned type of the same width, so `i32.abs_diff` gives a `u32` and
 generic `fixedint.abs_diff<T>` gives a `?T`, which is `none` where the
 difference does not fit `T`.
 
-**The temporal types** are copy and fixed-size, and have no operators but
-`==` and `!=`: what is done with them is done by `sys/std/date`,
-`sys/std/time`, `sys/std/datetime`, `sys/std/timestamp`, `sys/std/duration`
-and `sys/std/span`. There are no time zones and no leap seconds, and no
+**The temporal types** are copy and fixed-size. All six have `==` and `!=`,
+all but `span` the ordering operators (Section 6.3), and `duration` the
+checked and optional `+`, `-` and negation (Section 6.2). Everything else is
+done by `sys/std/date`, `sys/std/time`, `sys/std/datetime`,
+`sys/std/timestamp`, `sys/std/duration` and `sys/std/span`. There are no time zones and no leap seconds, and no
 function reads the clock. A `span`'s exact length depends on where it is
 measured from, so it is added to a date or a datetime rather than compared
 with a `duration`; its fields all have the one sign, and it is not balanced
@@ -980,6 +981,21 @@ It cannot fail either.
 There is no wrapping or saturating division: a zero divisor has no answer to
 wrap or saturate to, so `/%` and `/|` would still have to return early.
 
+**Durations** have the checked and optional `+` and `-` (`+!`, `-!`, `+?`,
+`-?`), and the negations `-!` and `-?`, which fail as a fixed integer's do
+when the result does not fit a duration's `i64` of seconds:
+
+```datalove
+fun elapsed(a: duration, b: duration): ?duration
+    ret some (a +? b)
+end fun
+```
+
+A duration has no other arithmetic. Bare `+` would have to fail without
+saying how, and wrapping or saturating at the edges of time means nothing.
+Adding a duration to a timestamp, or a span to a date, is `sys/std`'s, since
+the operands' types differ.
+
 Unary `-%` and `-|` negate any fixed integer and cannot fail. `-%` wraps: a
 signed minimum negates to itself, and an unsigned `x` to `0 -% x`. `-|`
 saturates: a signed minimum negates to the maximum, so the result is always
@@ -1013,8 +1029,11 @@ Less-than and greater-than are spelled `.<` and `.>` because `<` and `>` alone
 are brackets, matched in pairs before an expression is read, as they are around
 a function's type parameters. `a < b` is an unclosed `<` (D055).
 
-The ordering operators `.<`, `.>`, `<=` and `>=` take numeric operands only.
-Order strings with `string.cmp`, and anything else with `sys/std/ord`.
+The ordering operators `.<`, `.>`, `<=` and `>=` take numbers and the
+temporal types but `span`. A `date`, `time`, `datetime`, `timestamp` or
+`duration` is ordered by time. A `span` is not, since which of two is longer
+depends on where they are measured from. Order strings with `string.cmp`, and
+anything else with `sys/std/ord`.
 
 `==` and `!=` take a number, `bool`, `string`, a temporal type, unit or an atom, and an option,
 tuple, struct, term or enum whose parts all do. Such a value is compared part by

@@ -1392,6 +1392,22 @@ impl<'a> FunctionCodegenContext<'a> {
                 | IrType::Term(..)
                 | IrType::Enum(_)
         ) {
+            // A temporal value, the one term with an order operator, is
+            // ordered as the runtime orders it, by its descriptor.
+            if matches!(operand_ty, IrType::Term(..)) && !matches!(op, BinOp::Eq | BinOp::Ne) {
+                let test = match op {
+                    BinOp::Lt => "__ord == ORD_LESS",
+                    BinOp::Le => "__ord == ORD_LESS || __ord == ORD_EQUAL",
+                    BinOp::Gt => "__ord == ORD_GREATER",
+                    BinOp::Ge => "__ord == ORD_GREATER || __ord == ORD_EQUAL",
+                    _ => return Err(CAotError::Unsupported(format!("{:?} on {:?}", op, operand_ty))),
+                };
+                let lhs_td = self.operand_tydesc(lhs);
+                let rhs_td = self.operand_tydesc(rhs);
+                writeln!(out, "    {{ int8_t __ord = dtlv_rti_cmp_local(rt, {lhs_addr}, {lhs_td}, {rhs_addr}, {rhs_td}); \
+                    if (__ord == ORD_ERROR) __builtin_trap(); *(bool_t*){dest_addr} = ({test}); }}").X();
+                return Ok(());
+            }
             let test = match op {
                 BinOp::Eq => "__eq == EQ_EQUALS",
                 BinOp::Ne => "__eq != EQ_EQUALS",

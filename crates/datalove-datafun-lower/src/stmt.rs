@@ -854,8 +854,9 @@ fn lower_set_compound<'db>(
     let ty = operand_type(ctx, &target);
     // A place whose type only a descriptor says is updated by the operator
     // and a store; an update in place is for a type whose operation the
-    // backend can emit.
-    if !ty.is_dynamic() && !(aliased && !ty.is_copy()) {
+    // backend can emit. A duration's arithmetic is lowered to its fields',
+    // and stored back the same way.
+    if !ty.is_dynamic() && !(aliased && !ty.is_copy()) && ty.temporal_kind().is_none() {
         return crate::expr::lower_op_assign(ctx, op, target, rhs, &ty, expr_temp_mark);
     }
     let result = crate::expr::lower_binop_operands(ctx, op, target, rhs, ty.C(), expr_temp_mark)?;

@@ -527,6 +527,7 @@ impl CAotCompiler {
         writeln!(out, "#define ORD_LESS    1").X();
         writeln!(out, "#define ORD_EQUAL   2").X();
         writeln!(out, "#define ORD_GREATER 3").X();
+        writeln!(out, "#define ORD_ERROR   4").X();
         writeln!(out).X();
 
         // RtEq values returned by dtlv_rti_eq_local.

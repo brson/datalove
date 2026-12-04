@@ -622,6 +622,28 @@ fn equality_blocker<'db>(ty: &Type<'db>) -> Option<Type<'db>> {
     }
 }
 
+/// The temporal kind of a type, if it is one.
+fn temporal_kind(ty: &Type<'_>) -> Option<datalit::ast::TemporalKind> {
+    match ty {
+        Type::Datalit(datalit::tycheck::Type::Temporal(kind)) => Some(*kind),
+        _ => None,
+    }
+}
+
+/// Whether `ty` is `duration`, which has the checked and optional `+` and `-`.
+fn is_duration_type(ty: &Type<'_>) -> bool {
+    temporal_kind(ty) == Some(datalit::ast::TemporalKind::Duration)
+}
+
+/// Whether `ty` is ordered by `.<`, `.>`, `<=` and `>=` though not a number.
+///
+/// Every temporal type but `span`, whose order, field by field, is the one its
+/// values are kept in as keys and not their order by length: `P1M` sorts above
+/// `P40D`. The other five are laid out so that their order is chronological.
+fn is_ordered_temporal(ty: &Type<'_>) -> bool {
+    temporal_kind(ty).is_some_and(|k| k != datalit::ast::TemporalKind::Span)
+}
+
 /// Whether arithmetic operator `op` applies to operands of type `ty`.
 ///
 /// The one statement of which arithmetic each type has, for a binary
@@ -632,7 +654,9 @@ fn equality_blocker<'db>(ty: &Type<'db>) -> Option<Type<'db>> {
 /// fixed-width integer has no bare arithmetic: it overflows, so it has the
 /// checked, optional, wrapping and saturating forms, which say what happens
 /// when it does. `int` has the checked and optional forms for division only,
-/// which fails on a zero divisor.
+/// which fails on a zero divisor. A `duration` has the checked and optional
+/// `+` and `-`: it overflows as its `i64` of seconds does, and has nothing
+/// to wrap or saturate to that would mean anything.
 pub(crate) fn arithmetic_admits(
     op: BinOp,
     ty: &Type<'_>,
@@ -642,11 +666,13 @@ pub(crate) fn arithmetic_admits(
     let float = bound == Some(TypeBound::Float) || is_float_type(ty);
     let fixed = bound == Some(TypeBound::FixedInt) || is_fixed_int_type(ty);
     let bigint = is_bigint_type(ty);
+    let duration = is_duration_type(ty);
     use BinOp::*;
     match op {
         Add | Sub | Mul => float || bigint,
         Div => float,
-        AddChecked | SubChecked | MulChecked | AddOptional | SubOptional | MulOptional
+        AddChecked | SubChecked | AddOptional | SubOptional => fixed || duration,
+        MulChecked | MulOptional
         | AddWrapping | SubWrapping | MulWrapping
         | AddSaturating | SubSaturating | MulSaturating => fixed,
         DivChecked | DivOptional => fixed || bigint,
@@ -758,9 +784,22 @@ fn synthesize_binop<'db>(
                 note.as_deref(),
             ));
         }
+    } else if matches!(op, BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge) {
+        if !is_numeric_type(&operand_ty) && !is_ordered_temporal(&operand_ty) {
+            let note = (temporal_kind(&operand_ty) == Some(datalit::ast::TemporalKind::Span)).then_some(
+                "a `span`'s length depends on where it is measured from; `sys/std/ord` orders spans as keys",
+            );
+            return Err(ctx.error_invalid_operand_type_because(
+                expr,
+                binop_to_str(op),
+                &type_to_string(db, &operand_ty),
+                note,
+            ));
+        }
     } else {
-        // All other operators require numeric types.
-        if !is_numeric_type(&operand_ty) {
+        // All other operators require numeric types, but for the arithmetic
+        // a `duration` has, which `arithmetic_admits` decides below.
+        if !is_numeric_type(&operand_ty) && !is_duration_type(&operand_ty) {
             return Err(ctx.error_invalid_operand_type(
                 expr,
                 binop_to_str(op),
@@ -866,8 +905,11 @@ fn synthesize_unaryop<'db>(
     } else if fixedint_bounded || float_bounded {
         // Every type the bound admits is numeric.
     } else {
-        // All other unary operators require numeric types.
-        if !is_numeric_type(&operand_type) {
+        // All other unary operators require numeric types, but for the checked
+        // and optional negations of a `duration`, decided below.
+        let duration_negation = is_duration_type(&operand_type)
+            && matches!(op, UnaryOp::NegOptional | UnaryOp::NegResult);
+        if !is_numeric_type(&operand_type) && !duration_negation {
             return Err(ctx.error_invalid_operand_type(
                 expr,
                 unaryop_to_str(op),
@@ -892,10 +934,11 @@ fn synthesize_unaryop<'db>(
         }
 
         // Optional negation: every fixed int, as for the binary optional
-        // operators. An unsigned value negates only when it is zero.
+        // operators, and `duration`. An unsigned value negates only when it
+        // is zero.
         // Returns element type directly; on overflow, early-returns None.
         UnaryOp::NegOptional => {
-            if !fixedint_bounded && !is_fixed_int_type(&operand_type) {
+            if !fixedint_bounded && !is_fixed_int_type(&operand_type) && !is_duration_type(&operand_type) {
                 return Err(ctx.error_invalid_operand_type(
                     expr,
                     unaryop_to_str(op),
@@ -906,10 +949,10 @@ fn synthesize_unaryop<'db>(
             operand_ty
         }
 
-        // Result negation: only fixed ints.
+        // Result negation: fixed ints and `duration`.
         // Returns element type directly; on overflow, early-returns Err.
         UnaryOp::NegResult => {
-            if !fixedint_bounded && !is_fixed_int_type(&operand_type) {
+            if !fixedint_bounded && !is_fixed_int_type(&operand_type) && !is_duration_type(&operand_type) {
                 return Err(ctx.error_invalid_operand_type(
                     expr,
                     unaryop_to_str(op),

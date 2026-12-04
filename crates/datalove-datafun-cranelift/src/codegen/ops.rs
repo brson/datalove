@@ -83,6 +83,13 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 | IrType::Term(..)
                 | IrType::Enum(_)
         ) {
+            // A temporal value, the one term with an order operator, is
+            // ordered as the runtime orders it, by its descriptor.
+            if matches!(operand_ty, IrType::Term(..)) && !matches!(op, BinOp::Eq | BinOp::Ne) {
+                let lhs_desc = self.operand_tydesc(builder, lhs)?;
+                let rhs_desc = self.operand_tydesc(builder, rhs)?;
+                return self.compile_runtime_cmp(builder, dest, op, lhs, rhs, lhs_desc, rhs_desc);
+            }
             return self.compile_structural_eq(builder, dest, op, lhs, rhs);
         }
 
@@ -375,11 +382,6 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
     }
 
     /// Compile Int (bigint) comparison via runtime call.
-    ///
-    /// Calls `dtlv_rti_cmp_local` which returns `RtOrdering`:
-    /// - 1 = Less
-    /// - 2 = Equal
-    /// - 3 = Greater
     fn compile_int_cmp(
         &mut self,
         builder: &mut FunctionBuilder,
@@ -388,27 +390,45 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         lhs: &Operand,
         rhs: &Operand,
     ) -> Result<(), CraneliftError> {
+        let int_tydesc_ptr = self.tydesc_value(builder, &IrType::Int)?;
+        self.compile_runtime_cmp(builder, dest, op, lhs, rhs, int_tydesc_ptr, int_tydesc_ptr)
+    }
+
+    /// Compile a comparison the runtime makes by the operands' descriptors.
+    ///
+    /// Calls `dtlv_rti_cmp_local` which returns `RtOrdering`:
+    /// - 1 = Less
+    /// - 2 = Equal
+    /// - 3 = Greater
+    #[allow(clippy::too_many_arguments)]
+    fn compile_runtime_cmp(
+        &mut self,
+        builder: &mut FunctionBuilder,
+        dest: ValueId,
+        op: BinOp,
+        lhs: &Operand,
+        rhs: &Operand,
+        lhs_desc: cl_ir::Value,
+        rhs_desc: cl_ir::Value,
+    ) -> Result<(), CraneliftError> {
         // Get runtime imports and handle.
         let runtime = self.runtime;
         let rt_handle = self.rt_handle_param.ok_or_else(|| {
-            CraneliftError::Codegen("Int comparison requires runtime handle".into())
+            CraneliftError::Codegen("comparison requires runtime handle".into())
         })?;
 
         // Get pointers to operands.
         let lhs_ptr = self.get_operand_ptr(builder, lhs)?;
         let rhs_ptr = self.get_operand_ptr(builder, rhs)?;
 
-        // Get Int TyDesc.
-        let int_tydesc_ptr = self.tydesc_value(builder, &IrType::Int)?;
-
         // Call runtime function: (rt, a_ref, a_tydesc, b_ref, b_tydesc) -> RtOrdering
-        let func_ref = self.module.declare_func_in_func(runtime.int_cmp, builder.func);
+        let func_ref = self.module.declare_func_in_func(runtime.cmp, builder.func);
         let call = builder.ins().call(func_ref, &[
             rt_handle,
             lhs_ptr,
-            int_tydesc_ptr,
+            lhs_desc,
             rhs_ptr,
-            int_tydesc_ptr,
+            rhs_desc,
         ]);
         let ordering = builder.inst_results(call)[0];
 
@@ -448,7 +468,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 builder.ins().icmp(cl_ir::condcodes::IntCC::NotEqual, ordering, equal)
             }
             _ => {
-                panic!("{:?} as an `int` comparison, which is not one", op);
+                panic!("{:?} as a comparison, which it is not", op);
             }
         };
 

@@ -9,6 +9,7 @@ use datalove_datafun_ir::{
     IrType, Operand, ValueId, BinOp, UnaryOp, Instruction, ConstValue, Terminator, TypeRef,
 };
 use datalove_datafun_intrinsics::IntrinsicId;
+use datalove_rtdt::temporal::TemporalKind;
 use super::context::LowerCtx;
 use super::literal::{parse_int_const, parse_hex_const, parse_float_const, try_parse_negated_int_const};
 use super::LowerError;
@@ -1197,6 +1198,9 @@ pub(crate) fn lower_binop_operands<'db>(
     result_type: IrType,
     expr_temp_mark: usize,
 ) -> Result<ValueId, LowerError> {
+    if result_type.temporal_kind() == Some(TemporalKind::Duration) {
+        return lower_duration_binop(ctx, ast_op, lhs, rhs, result_type, expr_temp_mark);
+    }
     let dest = ctx.fresh_value(result_type);
 
     let op = match ast_op {
@@ -1334,6 +1338,176 @@ pub(crate) fn lower_op_assign<'db>(
     Ok(())
 }
 
+/// Lower `+!`, `-!`, `+?` or `-?` on two durations, already lowered.
+///
+/// No backend has arithmetic on a duration. It is a term over seconds and
+/// nanoseconds, `(i64, i32)`, so the operator is done here on those fields
+/// with the fixed integers' own instructions; see [`emit_duration_arith`].
+fn lower_duration_binop<'db>(
+    ctx: &mut LowerCtx<'db>,
+    ast_op: ast::BinOp,
+    lhs: Operand,
+    rhs: Operand,
+    result_type: IrType,
+    expr_temp_mark: usize,
+) -> Result<ValueId, LowerError> {
+    let (op, failure) = match ast_op {
+        ast::BinOp::AddChecked => (BinOp::Add, Failure::Error),
+        ast::BinOp::SubChecked => (BinOp::Sub, Failure::Error),
+        ast::BinOp::AddOptional => (BinOp::Add, Failure::None),
+        ast::BinOp::SubOptional => (BinOp::Sub, Failure::None),
+        other => panic!("{other:?} on durations, which typecheck refuses"),
+    };
+    let a = duration_parts(ctx, lhs);
+    let b = duration_parts(ctx, rhs);
+    let dest = ctx.fresh_value(result_type);
+    let overflow = emit_duration_arith(ctx, op, a, b, dest);
+    emit_failure_branch(ctx, overflow, failure, "arithmetic overflow", expr_temp_mark);
+    Ok(dest)
+}
+
+/// Lower `-!` or `-?` on a duration, already lowered, as its difference from
+/// zero.
+fn lower_duration_negation<'db>(
+    ctx: &mut LowerCtx<'db>,
+    ast_op: ast::UnaryOp,
+    operand: Operand,
+    dest: ValueId,
+    expr_temp_mark: usize,
+) -> Result<ValueId, LowerError> {
+    let failure = match ast_op {
+        ast::UnaryOp::NegResult => Failure::Error,
+        ast::UnaryOp::NegOptional => Failure::None,
+        other => panic!("{other:?} on a duration, which typecheck refuses"),
+    };
+    let secs = ctx.fresh_value(IrType::I64);
+    ctx.emit_const(secs, ConstValue::I64(0));
+    let nanos = ctx.fresh_value(IrType::I32);
+    ctx.emit_const(nanos, ConstValue::I32(0));
+    let b = duration_parts(ctx, operand);
+    let overflow = emit_duration_arith(ctx, BinOp::Sub, (Operand::Value(secs), Operand::Value(nanos)), b, dest);
+    emit_failure_branch(ctx, overflow, failure, "negation overflow", expr_temp_mark);
+    Ok(dest)
+}
+
+/// A duration's seconds and nanoseconds, read from the tuple it carries.
+fn duration_parts(ctx: &mut LowerCtx<'_>, duration: Operand) -> (Operand, Operand) {
+    let tuple = ctx.fresh_value(IrType::Tuple(vec![IrType::I64, IrType::I32]));
+    ctx.emit(Instruction::Copy { dest: tuple, src: duration });
+    let secs = ctx.fresh_value(IrType::I64);
+    ctx.emit_get_field(secs, Operand::Value(tuple), 0);
+    let nanos = ctx.fresh_value(IrType::I32);
+    ctx.emit_get_field(nanos, Operand::Value(tuple), 1);
+    (Operand::Value(secs), Operand::Value(nanos))
+}
+
+/// Write the sum or difference of durations `a` and `b`, given as seconds
+/// and nanoseconds, to `dest`, returning the flag that says it overflowed.
+///
+/// A duration's nanoseconds are in `0..1e9`, its seconds rounded down, so the
+/// nanoseconds' sum is in `0..2e9` and their difference, shifted up by `1e9`,
+/// in `1..2e9`. Both fit an `i32`, and dividing by `1e9` gives the second the
+/// sum carries, or 0 where the difference borrows one.
+///
+/// The seconds are then `a.s + b.s + carry`, or `a.s - b.s - borrow`, which
+/// can fit an `i64` when `a.s + b.s` alone does not: `i64::MIN - 1` and a
+/// carry is `i64::MIN`. So both steps wrap, and the result overflowed when
+/// exactly one of them did. A first step that overflows leaves the wrapped
+/// value at least a full range away from the true one, which the step of 1
+/// after it cannot close, except by wrapping back.
+fn emit_duration_arith(
+    ctx: &mut LowerCtx<'_>,
+    op: BinOp,
+    (a_secs, a_nanos): (Operand, Operand),
+    (b_secs, b_nanos): (Operand, Operand),
+    dest: ValueId,
+) -> ValueId {
+    let (wrap, add) = match op {
+        BinOp::Add => (BinOp::AddWrap, true),
+        BinOp::Sub => (BinOp::SubWrap, false),
+        other => panic!("{other:?} on durations, which have only `+` and `-`"),
+    };
+    let binop = |ctx: &mut LowerCtx<'_>, ty: IrType, op: BinOp, lhs: Operand, rhs: Operand| {
+        let dest = ctx.fresh_value(ty);
+        ctx.emit(Instruction::BinOp { dest, op, lhs, rhs });
+        Operand::Value(dest)
+    };
+    let constant = |ctx: &mut LowerCtx<'_>, value: i32| {
+        let dest = ctx.fresh_value(IrType::I32);
+        ctx.emit_const(dest, ConstValue::I32(value));
+        Operand::Value(dest)
+    };
+    let checked_overflow = |ctx: &mut LowerCtx<'_>, lhs: Operand, rhs: Operand| {
+        let dest = ctx.fresh_value(IrType::I64);
+        let overflow = ctx.fresh_value(IrType::Bool);
+        ctx.emit(Instruction::BinOpChecked { dest, overflow, op, lhs, rhs });
+        Operand::Value(overflow)
+    };
+
+    let billion = constant(ctx, 1_000_000_000);
+    let nanos = binop(ctx, IrType::I32, wrap, a_nanos, b_nanos);
+    let nanos = if add { nanos } else { binop(ctx, IrType::I32, BinOp::AddWrap, nanos, billion) };
+    // Fixed-width division is only ever checked, and by a constant it cannot
+    // fail, so its flag goes unread.
+    let whole = ctx.fresh_value(IrType::I32);
+    let never = ctx.fresh_value(IrType::Bool);
+    ctx.emit(Instruction::BinOpChecked { dest: whole, overflow: never, op: BinOp::Div, lhs: nanos, rhs: billion });
+    let whole = Operand::Value(whole);
+    let whole_nanos = binop(ctx, IrType::I32, BinOp::MulWrap, whole, billion);
+    let nanos = binop(ctx, IrType::I32, BinOp::SubWrap, nanos, whole_nanos);
+    let carry = if add {
+        whole
+    } else {
+        let one = constant(ctx, 1);
+        binop(ctx, IrType::I32, BinOp::SubWrap, one, whole)
+    };
+    let carry_wide = ctx.fresh_value(IrType::I64);
+    ctx.emit(Instruction::WidenFixed { dest: carry_wide, src: carry });
+    let carry = Operand::Value(carry_wide);
+
+    let first_overflow = checked_overflow(ctx, a_secs, b_secs);
+    let first = binop(ctx, IrType::I64, wrap, a_secs, b_secs);
+    let second_overflow = checked_overflow(ctx, first, carry);
+    let secs = binop(ctx, IrType::I64, wrap, first, carry);
+    let overflow = binop(ctx, IrType::Bool, BinOp::LogicXor, first_overflow, second_overflow);
+
+    let tuple = ctx.fresh_value(IrType::Tuple(vec![IrType::I64, IrType::I32]));
+    ctx.emit_pack(tuple, TypeRef::Tuple(2), vec![secs, nanos]);
+    ctx.emit(Instruction::Move { dest, src: Operand::Value(tuple) });
+    let Operand::Value(overflow) = overflow else { unreachable!("made as a value") };
+    overflow
+}
+
+/// Branch on `overflow` to an early return, as `failure` says, and continue
+/// in a new block, dropping the operands' temporaries recorded since
+/// `expr_temp_mark`.
+fn emit_failure_branch(
+    ctx: &mut LowerCtx<'_>,
+    overflow: ValueId,
+    failure: Failure,
+    message: &str,
+    expr_temp_mark: usize,
+) {
+    let early_return_block = ctx.fresh_block();
+    let continue_block = ctx.fresh_block();
+    ctx.finish_block(Terminator::Branch {
+        cond: Operand::Value(overflow),
+        then_block: early_return_block,
+        then_args: Vec::new(),
+        else_block: continue_block,
+        else_args: Vec::new(),
+    });
+
+    ctx.start_block(early_return_block);
+    match failure {
+        Failure::Error => ctx.emit_early_return_err_message(message, false),
+        Failure::None => ctx.emit_early_return_none(false),
+    }
+
+    ctx.start_block(continue_block);
+    ctx.emit_expr_temp_drops_since(expr_temp_mark);
+}
+
 /// Lower a unary operation expression.
 fn lower_unaryop<'db>(
     ctx: &mut LowerCtx<'db>,
@@ -1360,7 +1534,11 @@ fn lower_unaryop<'db>(
     // creates are ours to drop.
     let expr_temp_mark = ctx.expr_temps_mark();
     let operand = lower_operand(ctx, ctx.expr(unary.operand))?;
+    let duration = result_type.temporal_kind() == Some(TemporalKind::Duration);
     let dest = ctx.fresh_value(result_type);
+    if duration {
+        return lower_duration_negation(ctx, unary.op, operand, dest, expr_temp_mark);
+    }
 
     match unary.op {
         ast::UnaryOp::Neg => {

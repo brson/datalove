@@ -49,7 +49,8 @@ Six of them at once would be the largest change the type system has had.
   fields only is a `duration`, and checks against `span` where one is
   expected.
 - `==` and `!=` are allowed, since terms already compare. The ordering
-  operators are not.
+  operators were not at first; they, and `duration`'s checked arithmetic,
+  came after (see [As built](#as-built)).
 - Parsing, validating and printing live in one dependency-free crate the
   compiler, runtime and rider share. Calendar arithmetic is in the std rider,
   on jiff.
@@ -248,7 +249,8 @@ plain `==` off `Span` for that reason and offers it only through
 `Span::fieldwise`; ours should either do the same or document it.
 
 The ordering operators stay off. `.<` is for numbers only, as it is for
-strings, and the order is had from `sys/std/ord`.
+strings, and the order is had from `sys/std/ord`. (This was reversed once
+built; see [As built](#as-built).)
 
 ## Operations in the rider
 
@@ -369,6 +371,17 @@ Where it went, and what was decided on the way:
   (`sys/std/rider/src/temporal.rs`). jiff is used for `date.add_span`,
   `date.until` and the datetime pair, and nothing else; it builds into the AOT
   component through cargo like the rest of the rider.
+- **Operators beyond `==`.** The ordering operators take the five types
+  whose order is by time, and `duration` has `+!`, `-!`, `+?`, `-?` and the
+  negations `-!` and `-?`. The reason `.<` was kept off strings, that byte
+  order is a poor stand-in for the order a reader means, does not hold for
+  these five: their layouts were chosen so that the runtime's order is
+  chronological. `span` stays off, its order being for keys and not by
+  length. Ordering is the runtime's comparison by descriptor in the IR
+  walker, Cranelift and C, the path `int` already takes. Duration arithmetic
+  is lowered in `datafun-lower` to its fields, with the fixed integers'
+  wrapping and checked instructions, so no backend gained a line for it
+  (`emit_duration_arith`); fixtures `temporal_007` to `temporal_009`.
 - **The binary decoder** admits a temporal term's name only over the type's
   own tuple, which an identifier check would otherwise have refused, and holds
   each value to the calendar on its checking pass (`BadTemporal`).

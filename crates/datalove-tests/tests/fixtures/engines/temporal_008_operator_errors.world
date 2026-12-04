@@ -1,0 +1,58 @@
+----------
+scriptunit-fragment
+----------
+
+// A span has no order by length: `P1M` would sort above `P40D` field by
+// field, and which is longer depends on the month it is measured from.
+debuglog #P1M .> #P40D
+
+----------
+scriptunit-fragment
+----------
+
+// Two temporal types are not ordered against each other.
+debuglog #2024-01-01 .< #2024-01-01T00:00:00
+
+----------
+scriptunit-fragment
+----------
+
+// A duration has no bare arithmetic: it overflows, as a fixed integer does.
+debuglog #PT1S + #PT1S
+
+----------
+scriptunit-fragment
+----------
+
+// Nor wrapping or saturating arithmetic, which would mean nothing at the
+// edges of time.
+debuglog #PT1S +% #PT1S
+
+----------
+scriptunit-fragment
+----------
+
+// Nor multiplication of two durations.
+debuglog #PT1S *! #PT1S
+
+----------
+scriptunit-fragment
+----------
+
+// A span's sum depends on where it is measured from.
+debuglog #P1M +! #P1D
+
+----------
+scriptunit-fragment
+----------
+
+// A date is a point, not a length.
+debuglog #2024-01-01 +! #2024-01-01
+
+----------
+scriptunit-fragment
+----------
+
+// Bare negation of a duration overflows at its minimum.
+let d = #PT1S
+debuglog -d

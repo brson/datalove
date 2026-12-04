@@ -613,7 +613,7 @@ fn gen_key<'db>(
 ///
 /// Those the binary forms take: bare on floats and `int`, wrapping and
 /// saturating on the fixed integers, and the checked or optional family on
-/// those too, last, where `mark` says the function returns its kind. By
+/// those and durations, last, where `mark` says the function returns its kind. By
 /// family, so that each is as likely as the others whatever its size.
 fn compound_ops(type_hint: &TypeHint<'_>, mark: Option<&'static str>) -> Vec<Vec<String>> {
     let ops = |ops: &[&str]| ops.iter().map(|o| o.S()).collect::<Vec<_>>();
@@ -627,6 +627,10 @@ fn compound_ops(type_hint: &TypeHint<'_>, mark: Option<&'static str>) -> Vec<Vec
             }
             families
         }
+        TypeHint::Temporal(datalove_datalit::ast::TemporalKind::Duration) => match mark {
+            Some(mark) => vec![["+", "-"].iter().map(|o| format!("{}{}", o, mark)).collect()],
+            None => Vec::new(),
+        },
         _ => Vec::new(),
     }
 }

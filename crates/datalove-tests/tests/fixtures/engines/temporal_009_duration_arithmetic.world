@@ -1,0 +1,90 @@
+----------
+module local/test/main
+----------
+
+// The checked and optional `+` and `-` on durations, and their negations,
+// which return early on overflow as a fixed integer's do.
+fun add(a: duration, b: duration): ?duration
+    ret some (a +? b)
+end fun
+
+fun sub(a: duration, b: duration): ?duration
+    ret some (a -? b)
+end fun
+
+fun neg(a: duration): ?duration
+    ret some (-?a)
+end fun
+
+fun add_checked(ref a: duration, ref b: duration): !duration
+    ret ok (a +! b)
+end fun
+
+fun sub_checked(a: duration, b: duration): !duration
+    ret ok (a -! b)
+end fun
+
+fun neg_checked(a: duration): !duration
+    ret ok (-!a)
+end fun
+
+// Compound assignment, through a `mut` parameter and a local.
+fun total(mut acc: duration, ds: [duration]): ?duration
+    for d in ref ds
+        set acc +?= d
+    end for
+    var left = acc
+    set left -?= #PT1S
+    ret some left
+end fun
+
+----------
+scriptunit-fragment
+----------
+
+require module local/test/main
+require module sys/std/duration
+
+// Carries and borrows between nanoseconds and seconds.
+debuglog main.add(#PT1.7S, #PT0.6S)
+debuglog main.add(#-PT0.5S, #-PT0.5S)
+debuglog main.add(#PT1H, #-PT1H)
+debuglog main.sub(#PT1S, #PT1.5S)
+debuglog main.sub(#-PT0.25S, #PT0.75S)
+debuglog main.neg(#PT0S)
+debuglog main.neg(#PT2.5S)
+debuglog main.neg(#-PT0.000000001S)
+
+// The edges of an `i64` of seconds. A sum or difference whose seconds
+// overflow before the carry or borrow, and fit after it, is not an overflow.
+let max = #PT9223372036854775807.999999999S
+let min = #-PT9223372036854775808S
+debuglog (max, min)
+debuglog main.add(#-PT9223372036854775807.5S, #-PT0.5S)
+debuglog duration.add(#-PT9223372036854775807.5S, #-PT0.5S)
+debuglog main.add(min, #-PT0.5S)
+debuglog main.add(max, #PT0.000000001S)
+debuglog main.add(max, min)
+debuglog main.sub(#PT0S, #-PT9223372036854775807.5S)
+debuglog duration.sub(#PT0S, #-PT9223372036854775807.5S)
+debuglog main.sub(min, #PT0.000000001S)
+debuglog main.sub(max, #-PT0.000000001S)
+debuglog main.sub(#PT9223372036854775807S, #-PT0.5S)
+debuglog main.neg(min)
+debuglog duration.negate(min)
+debuglog main.neg(#-PT9223372036854775807.5S)
+debuglog main.neg(max)
+
+debuglog main.add_checked(ref #PT1S, ref #PT2S)
+debuglog main.add_checked(ref max, ref max)
+debuglog main.sub_checked(min, #PT1S)
+debuglog main.neg_checked(min)
+
+var acc = #PT0S
+debuglog main.total(mut acc, [#PT1S, #PT2.5S, #PT0.5S])
+debuglog acc
+set acc = #PT0S
+debuglog main.total(mut acc, [max, #PT1S])
+
+let lit = #PT1S
+debuglog lit +! #PT0.5S
