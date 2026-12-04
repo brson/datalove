@@ -20,9 +20,9 @@ Then add I/O to it &mdash; carefully.
 
 
 
-> **Latest news**: [Iterating collections without first-class references](posts/) &middot; updated 2026-10-16.
+> **Latest news**: [Datalove 0.2](posts/) &middot; updated 2026-12-04.
 
-> **Roadmap**: [4 of 14 complete](roadmap.md) &middot; updated 2026-11-17.
+> **Roadmap**: [4 of 13 complete](roadmap.md) &middot; updated 2026-12-04.
 
 
 
