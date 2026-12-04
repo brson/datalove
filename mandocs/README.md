@@ -202,6 +202,7 @@ debuglog (fine_cents(3, 1599), fine_cents(400, 1599))
 - [Datalove Literals](datalit.md)
 - [Datalove Functions](datafun.md)
 - [Principles](principles.md)
+- [API and Source Browser](code/index.html)
 
 </div>
 

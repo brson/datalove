@@ -12,7 +12,7 @@ rmx = { workspace = true, features = ["ignore"] }
 bct.workspace = true
 serde = { version = "1", features = ["derive"] }
 datalove-buildinfo.workspace = true
-megaspace-pipeliner = "0.7.0"
+megaspace-pipeliner = "0.7.1"
 datalove.workspace = true
 datalove-repl-rat.workspace = true
 datalove-worldgen.workspace = true

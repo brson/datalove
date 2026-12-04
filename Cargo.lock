@@ -3012,9 +3012,9 @@ dependencies = [
 
 [[package]]
 name = "megaspace-pipeliner"
-version = "0.7.0"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7dbaf90cf2d8922a55702674ffcab49ff1b4925f92140bde6736760a4a89562"
+checksum = "bbc72766d6edaa1c23b9a1646986a5dca72e34839270a7971b0be9340a1c0890"
 dependencies = [
  "anyhow",
  "chrono",
