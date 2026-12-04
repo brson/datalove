@@ -256,10 +256,11 @@ test-miri-replay *ARGS='':
 
 # The bounded proofs of the runtime's arithmetic, under Kani: the layouts,
 # the byte copies, the allocator's size classes, the big integer's limbs,
-# the tensor views and the binary format's ordered encodings, for every input
-# up to each harness's bound; see botdocs/kani.md. Not in `just test`, which
-# has no Kani, but in CI's kani job. About twenty-three minutes, most of it the
-# division at four-bit limbs, the byte copies and the escaped strings. The
+# the tensor views, the temporal values and the binary format's ordered
+# encodings, for every input up to each harness's bound; see botdocs/kani.md.
+# Not in `just test`, which has no Kani, but in CI's kani job. About forty
+# minutes, most of it timestamps read as datetimes, the division at four-bit
+# limbs, the byte copies and the escaped strings. The
 # index-64 run is the one harness that takes an
 # `IndexRepr`.
 verify-kani:

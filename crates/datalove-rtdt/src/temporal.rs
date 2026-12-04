@@ -185,8 +185,9 @@ pub struct Duration {
 /// A length of time in calendar units, whose exact length depends on where it
 /// is measured from.
 ///
-/// Every field has the same sign, or is zero. Spans are not balanced between
-/// units: `PT90M` and `PT1H30M` are different spans.
+/// Every field has the same sign, or is zero, and none is `i32::MIN`, so that
+/// every span has a negation. Spans are not balanced between units: `PT90M`
+/// and `PT1H30M` are different spans.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Span {
@@ -319,6 +320,26 @@ impl Timestamp {
             && *self <= Timestamp::max()
     }
 
+    /// The time since 1970-01-01T00:00:00Z, which a timestamp's fields are.
+    fn since_epoch(&self) -> Duration {
+        Duration { secs: self.secs, nanos: self.nanos }
+    }
+
+    /// The instant `duration` after this one, if it is in range.
+    pub fn checked_add(&self, duration: &Duration) -> Option<Timestamp> {
+        self.since_epoch()
+            .checked_add(duration)
+            .map(|d| Timestamp { secs: d.secs, nanos: d.nanos })
+            .filter(Timestamp::is_valid)
+    }
+
+    /// How long after `earlier` this is: negative when it is before.
+    pub fn since(&self, earlier: &Timestamp) -> Duration {
+        self.since_epoch()
+            .checked_sub(&earlier.since_epoch())
+            .expect("the time between two instants in range fits a duration")
+    }
+
     /// The date and time this instant reads as in UTC.
     pub fn to_datetime_utc(&self) -> Option<DateTime> {
         let days = self.secs.div_euclid(SECS_PER_DAY);
@@ -360,6 +381,57 @@ impl Duration {
     pub fn as_nanos(&self) -> i128 {
         self.secs as i128 * NANOS_PER_SEC as i128 + self.nanos as i128
     }
+
+    /// `secs` seconds and `nanos` nanoseconds, the nanoseconds up to a second
+    /// either side of `0..1e9`, if the seconds fit once they are carried.
+    ///
+    /// The arithmetic is on the two fields, with no product or quotient of a
+    /// count of nanoseconds, which is both quicker and what lets Kani prove
+    /// it (see botdocs/kani.md).
+    fn from_parts(secs: i128, nanos: i32) -> Option<Duration> {
+        let billion = NANOS_PER_SEC as i32;
+        let (secs, nanos) = match nanos {
+            n if n < 0 => (secs - 1, n + billion),
+            n if n >= billion => (secs + 1, n - billion),
+            n => (secs, n),
+        };
+        Some(Duration { secs: i64::try_from(secs).ok()?, nanos })
+    }
+
+    pub fn checked_add(&self, other: &Duration) -> Option<Duration> {
+        Duration::from_parts(self.secs as i128 + other.secs as i128, self.nanos + other.nanos)
+    }
+
+    pub fn checked_sub(&self, other: &Duration) -> Option<Duration> {
+        Duration::from_parts(self.secs as i128 - other.secs as i128, self.nanos - other.nanos)
+    }
+
+    pub fn checked_neg(&self) -> Option<Duration> {
+        Duration::ZERO.checked_sub(self)
+    }
+
+    /// The duration as a span of hours, minutes and seconds, if the hours fit.
+    pub fn to_span(&self) -> Option<Span> {
+        // The magnitude's whole seconds and nanoseconds. Below zero the
+        // nanoseconds count up toward the seconds, so -1.25s is
+        // `(-2, 750_000_000)` and its magnitude `(1, 250_000_000)`; `!secs`
+        // is `-secs - 1` and never overflows.
+        let (secs, nanos) = match (self.secs < 0, self.nanos) {
+            (false, n) => (self.secs as u64, n as u32),
+            (true, 0) => (self.secs.unsigned_abs(), 0),
+            (true, n) => (!self.secs as u64, (NANOS_PER_SEC as i32 - n) as u32),
+        };
+        IsoDuration {
+            negative: self.secs < 0,
+            hours: secs / 3600,
+            minutes: secs / 60 % 60,
+            seconds: secs % 60,
+            nanos,
+            ..IsoDuration::default()
+        }
+        .to_span()
+        .ok()
+    }
 }
 
 impl Span {
@@ -374,7 +446,30 @@ impl Span {
     pub fn is_valid(&self) -> bool {
         let fields = self.fields();
         let one_sign = fields.iter().all(|f| *f >= 0) || fields.iter().all(|f| *f <= 0);
-        one_sign && (self.nanos as i64).abs() < NANOS_PER_SEC
+        one_sign && !fields.contains(&i32::MIN) && (self.nanos as i64).abs() < NANOS_PER_SEC
+    }
+
+    /// Every field negated.
+    pub fn negate(&self) -> Span {
+        Span {
+            years: -self.years,
+            months: -self.months,
+            days: -self.days,
+            hours: -self.hours,
+            minutes: -self.minutes,
+            seconds: -self.seconds,
+            nanos: -self.nanos,
+        }
+    }
+
+    /// The span's exact length, if it has no unit of a day or longer, whose
+    /// length depends on where it is measured from.
+    pub fn to_duration(&self) -> Option<Duration> {
+        let exact = self.years == 0 && self.months == 0 && self.days == 0;
+        exact.then(|| {
+            let secs = self.hours as i64 * 3600 + self.minutes as i64 * 60 + self.seconds as i64;
+            Duration::from_parts(secs as i128, self.nanos).expect("an i64 of seconds holds any i32 count of hours")
+        })
     }
 }
 
@@ -1092,6 +1187,55 @@ mod tests {
         }
     }
 
+    /// Every date in range, in field order, is the day after the one before,
+    /// and reads back from its day count; the days either side of the range
+    /// are no date. So a date's field order is its order in time, which is
+    /// what `.<` on dates compares, and the two conversions are inverses over
+    /// the whole range. Seven million dates, which is quicker to walk than to
+    /// prove.
+    #[test]
+    fn every_date_follows_the_one_before() {
+        let first = Date::new(MIN_YEAR, 1, 1).unwrap().to_epoch_days();
+        let mut expected = first;
+        let mut previous: Option<Date> = None;
+        for year in MIN_YEAR..=MAX_YEAR {
+            for month in 1..=12 {
+                for day in 1..=days_in_month(year, month) {
+                    let date = Date::new(year, month, day).unwrap();
+                    assert_eq!(date.to_epoch_days(), expected, "{date}");
+                    assert_eq!(Date::from_epoch_days(expected), Some(date));
+                    assert!(previous.is_none_or(|p| p < date));
+                    previous = Some(date);
+                    expected += 1;
+                }
+            }
+        }
+        assert_eq!(Date::from_epoch_days(first - 1), None);
+        assert_eq!(Date::from_epoch_days(expected), None);
+        assert_eq!(Date::new(0, 2, 29).map(|d| d.day), Some(29));
+        assert_eq!(Date::new(1900, 2, 29), None);
+    }
+
+    /// A duration's span has its length, on each side of zero, a second's
+    /// edges and the hours' limit; Kani proves the span valid and that there
+    /// is one exactly within the limit, but not the length.
+    #[test]
+    fn durations_read_back_as_spans() {
+        const LIMIT: i64 = (i32::MAX as i64 + 1) * 3600;
+        let d = |secs, nanos| Duration { secs, nanos };
+        for duration in [
+            d(0, 0), d(0, 1), d(-1, 999_999_999), d(-1, 0), d(-2, 750_000_000), d(5400, 0),
+            d(LIMIT - 1, 999_999_999), d(-LIMIT, 1), d(-LIMIT + 1, 0),
+        ] {
+            let span = duration.to_span().unwrap_or_else(|| panic!("{duration:?} has a span"));
+            assert_eq!(span.to_duration(), Some(duration), "{span:?}");
+        }
+        assert_eq!(d(-2, 750_000_000).to_span().unwrap().nanos, -250_000_000);
+        for duration in [d(LIMIT, 0), d(-LIMIT, 0), d(i64::MIN, 0), d(i64::MAX, 999_999_999)] {
+            assert_eq!(duration.to_span(), None, "{duration:?}");
+        }
+    }
+
     #[test]
     fn layouts() {
         assert_eq!((size_of::<Date>(), align_of::<Date>()), (4, 2));
@@ -1100,5 +1244,186 @@ mod tests {
         assert_eq!((size_of::<Timestamp>(), align_of::<Timestamp>()), (16, 8));
         assert_eq!((size_of::<Duration>(), align_of::<Duration>()), (16, 8));
         assert_eq!((size_of::<Span>(), align_of::<Span>()), (28, 4));
+    }
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    //! Bounded proofs of the temporal arithmetic, for every valid value; see
+    //! botdocs/kani.md. Dates are walked exhaustively by a unit test instead,
+    //! there being only seven million.
+    //!
+    //! No specification here multiplies or divides a count of nanoseconds:
+    //! a 128-bit multiplier does not finish. They are stated as inverses,
+    //! validity, and comparisons with constants instead.
+
+    use super::*;
+
+    fn any_duration() -> Duration {
+        let d = Duration { secs: kani::any(), nanos: kani::any() };
+        kani::assume(d.is_valid());
+        d
+    }
+
+    fn any_time() -> Time {
+        let t = Time { hour: kani::any(), minute: kani::any(), second: kani::any(), nanos: kani::any() };
+        kani::assume(t.is_valid());
+        t
+    }
+
+    /// A valid timestamp, its range written as constants, which
+    /// `timestamp_range_is_the_date_range` holds to `Timestamp::min` and
+    /// `max`.
+    fn any_timestamp() -> Timestamp {
+        let t = Timestamp { secs: kani::any(), nanos: kani::any() };
+        kani::assume((MIN_TIMESTAMP_SECS..=MAX_TIMESTAMP_SECS).contains(&t.secs));
+        kani::assume((0..NANOS_PER_SEC as i32).contains(&t.nanos));
+        t
+    }
+
+    const MIN_TIMESTAMP_SECS: i64 = -377_705_116_800;
+    const MAX_TIMESTAMP_SECS: i64 = 253_402_300_799;
+
+    fn any_span() -> Span {
+        let s = Span {
+            years: kani::any(),
+            months: kani::any(),
+            days: kani::any(),
+            hours: kani::any(),
+            minutes: kani::any(),
+            seconds: kani::any(),
+            nanos: kani::any(),
+        };
+        kani::assume(s.is_valid());
+        s
+    }
+
+    #[kani::proof]
+    fn timestamp_range_is_the_date_range() {
+        assert_eq!(Timestamp::min(), Timestamp { secs: MIN_TIMESTAMP_SECS, nanos: 0 });
+        assert_eq!(Timestamp::max(), Timestamp { secs: MAX_TIMESTAMP_SECS, nanos: 999_999_999 });
+    }
+
+    /// A time's field order is its order through the day, which is what `.<`
+    /// on times compares.
+    #[kani::proof]
+    fn time_order_is_time_of_day() {
+        let (a, b) = (any_time(), any_time());
+        let of_day = |t: &Time| (t.seconds_of_day(), t.nanos);
+        assert_eq!(a.cmp(&b), of_day(&a).cmp(&of_day(&b)));
+        assert!((0..SECS_PER_DAY).contains(&a.seconds_of_day()));
+    }
+
+    /// The sum and difference of two durations are valid, and undo each
+    /// other; and one is refused only where no duration is the answer.
+    #[kani::proof]
+    fn duration_sum_and_difference_undo_each_other() {
+        let (a, b) = (any_duration(), any_duration());
+        match a.checked_add(&b) {
+            Some(sum) => {
+                assert!(sum.is_valid());
+                assert_eq!(sum.checked_sub(&b), Some(a));
+            }
+            None => {
+                let r = any_duration();
+                assert_ne!(r.checked_sub(&b), Some(a));
+            }
+        }
+        match a.checked_sub(&b) {
+            Some(difference) => {
+                assert!(difference.is_valid());
+                assert_eq!(difference.checked_add(&b), Some(a));
+            }
+            None => {
+                let r = any_duration();
+                assert_ne!(r.checked_add(&b), Some(a));
+            }
+        }
+    }
+
+    /// Every duration but the most negative has a negation, valid, which
+    /// negates back, and is on the other side of zero.
+    #[kani::proof]
+    fn duration_negation_undoes_itself() {
+        let d = any_duration();
+        match d.checked_neg() {
+            Some(n) => {
+                assert!(n.is_valid());
+                assert_eq!(n.checked_neg(), Some(d));
+                assert_eq!(n.cmp(&Duration::ZERO), Duration::ZERO.cmp(&d));
+            }
+            None => assert_eq!(d, Duration { secs: i64::MIN, nanos: 0 }),
+        }
+    }
+
+    /// The time between any two valid timestamps is a duration, so `since`
+    /// never panics, and adding it back gives the later one. A timestamp's
+    /// order is the sign of the time between.
+    #[kani::proof]
+    fn since_never_panics() {
+        let (a, b) = (any_timestamp(), any_timestamp());
+        let between = a.since(&b);
+        assert!(between.is_valid());
+        assert_eq!(b.checked_add(&between), Some(a));
+        assert_eq!(a.cmp(&b), between.cmp(&Duration::ZERO));
+    }
+
+    /// A valid span has a valid negation, which negates back.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn span_negation_is_valid() {
+        let s = any_span();
+        let n = s.negate();
+        assert!(n.is_valid());
+        assert_eq!(n.negate(), s);
+    }
+
+    /// A span has a duration exactly when it has no calendar units, so
+    /// `Span::to_duration` never panics, and a valid one.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn span_to_duration_never_panics() {
+        let s = any_span();
+        let exact = s.years == 0 && s.months == 0 && s.days == 0;
+        let d = s.to_duration();
+        assert_eq!(d.is_some(), exact);
+        assert!(d.is_none_or(|d| d.is_valid()));
+    }
+
+    /// A duration has a span exactly when it is shorter than `i32::MAX + 1`
+    /// hours either way, and the span is valid.
+    ///
+    /// That the span has the duration's length is left to the unit tests:
+    /// holding the division by 3600 to the multiplication back is a
+    /// multiplier equivalence, which did not finish in half an hour.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn duration_to_span_is_valid() {
+        const TOO_MANY_HOURS: i64 = (i32::MAX as i64 + 1) * 3600;
+        let d = any_duration();
+        let fits = Duration { secs: -TOO_MANY_HOURS, nanos: 0 } < d && d < Duration { secs: TOO_MANY_HOURS, nanos: 0 };
+        let s = d.to_span();
+        assert_eq!(s.is_some(), fits);
+        assert!(s.is_none_or(|s| s.is_valid()));
+    }
+
+    /// No day count overflows the conversion to a date, and a date it gives
+    /// is valid.
+    #[kani::proof]
+    fn from_epoch_days_never_overflows() {
+        let days: i64 = kani::any();
+        if let Some(date) = Date::from_epoch_days(days) {
+            assert!(date.is_valid());
+        }
+    }
+
+    /// Every valid timestamp reads as a datetime that names it, so printing
+    /// one and `timestamp.to_datetime_utc` never fail on a valid value.
+    #[kani::proof]
+    fn timestamps_read_as_datetimes() {
+        let t = any_timestamp();
+        let dt = t.to_datetime_utc();
+        assert!(dt.is_some());
+        assert_eq!(dt.unwrap().to_timestamp_utc(), t);
     }
 }

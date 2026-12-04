@@ -344,6 +344,10 @@ fn malformed_bytes_are_refused() {
         ("date", &[0x87, 0xE8, 13, 1], bin::DecodeErrorKind::BadTemporal),
         // 23:59:60, a leap second.
         ("time", &[23, 59, 60, 0, 0, 0, 0, 0], bin::DecodeErrorKind::BadTemporal),
+        // A span of `i32::MIN` years, which has no negation; the other six
+        // fields zero, sign bits flipped.
+        ("span", &[0, 0, 0, 0, 0x80, 0, 0, 0, 0x80, 0, 0, 0, 0x80, 0, 0, 0, 0x80, 0, 0, 0, 0x80, 0, 0, 0, 0x80, 0, 0, 0],
+            bin::DecodeErrorKind::BadTemporal),
         // A temporal type's name over a payload that is not its own.
         ("data", &[rtdt::tyenc::tag::TERM, b'#', b'd', b'a', b't', b'e', 0, 1, rtdt::tyenc::tag::TUPLE, 1, rtdt::tyenc::tag::BOOL, 1],
             bin::DecodeErrorKind::BadTemporal),
@@ -361,7 +365,7 @@ fn malformed_bytes_are_refused() {
             "?u8" => ": ?u8 / none".S(),
             _ => fmt!(": {ty} / {}", match *ty {
                 "bool" => "true", "string" => "\"\"", "#{u8}" => "#{}",
-                "date" => "#2024-06-19", "time" => "#14:30:00", _ => "0",
+                "date" => "#2024-06-19", "time" => "#14:30:00", "span" => "#P1D", _ => "0",
             }),
         };
         let v = fx.must_load(&hint);

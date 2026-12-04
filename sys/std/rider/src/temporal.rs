@@ -357,11 +357,7 @@ pub unsafe extern "C-unwind" fn dlr_std__timestamp_subsec_nanos(
 pub unsafe extern "C-unwind" fn dlr_std__timestamp_add(
     _rt: LocalRtHandle, t: &Timestamp, _: &Td, d: &Duration, _: &Td, out: rtdt::AnyOut<'_>, _: &Td,
 ) -> u8 {
-    let total = Duration { secs: t.secs, nanos: t.nanos }.as_nanos() + d.as_nanos();
-    let sum = Duration::from_nanos(total)
-        .map(|d| Timestamp { secs: d.secs, nanos: d.nanos })
-        .filter(Timestamp::is_valid);
-    unsafe { some_or_none(out, sum) }
+    unsafe { some_or_none(out, t.checked_add(d)) }
 }
 
 /// How long after `earlier` this is: negative when it is before.
@@ -369,10 +365,7 @@ pub unsafe extern "C-unwind" fn dlr_std__timestamp_add(
 pub unsafe extern "C-unwind" fn dlr_std__timestamp_since(
     _rt: LocalRtHandle, t: &Timestamp, _: &Td, earlier: &Timestamp, _: &Td, out: &mut MaybeUninit<Duration>, _: &Td,
 ) -> u8 {
-    let nanos = |t: &Timestamp| Duration { secs: t.secs, nanos: t.nanos }.as_nanos();
-    let diff = Duration::from_nanos(nanos(t) - nanos(earlier))
-        .expect("the time between two instants in range fits a duration");
-    out.write(diff);
+    out.write(t.since(earlier));
     OK
 }
 
@@ -455,21 +448,21 @@ pub unsafe extern "C-unwind" fn dlr_std__duration_subsec_nanos(
 pub unsafe extern "C-unwind" fn dlr_std__duration_add(
     _rt: LocalRtHandle, a: &Duration, _: &Td, b: &Duration, _: &Td, out: rtdt::AnyOut<'_>, _: &Td,
 ) -> u8 {
-    unsafe { some_or_none(out, Duration::from_nanos(a.as_nanos() + b.as_nanos())) }
+    unsafe { some_or_none(out, a.checked_add(b)) }
 }
 
 #[no_mangle]
 pub unsafe extern "C-unwind" fn dlr_std__duration_sub(
     _rt: LocalRtHandle, a: &Duration, _: &Td, b: &Duration, _: &Td, out: rtdt::AnyOut<'_>, _: &Td,
 ) -> u8 {
-    unsafe { some_or_none(out, Duration::from_nanos(a.as_nanos() - b.as_nanos())) }
+    unsafe { some_or_none(out, a.checked_sub(b)) }
 }
 
 #[no_mangle]
 pub unsafe extern "C-unwind" fn dlr_std__duration_negate(
     _rt: LocalRtHandle, d: &Duration, _: &Td, out: rtdt::AnyOut<'_>, _: &Td,
 ) -> u8 {
-    unsafe { some_or_none(out, Duration::from_nanos(-d.as_nanos())) }
+    unsafe { some_or_none(out, d.checked_neg()) }
 }
 
 /// The duration as a span of hours, minutes and seconds, if the hours fit.
@@ -477,21 +470,7 @@ pub unsafe extern "C-unwind" fn dlr_std__duration_negate(
 pub unsafe extern "C-unwind" fn dlr_std__duration_to_span(
     _rt: LocalRtHandle, d: &Duration, _: &Td, out: rtdt::AnyOut<'_>, _: &Td,
 ) -> u8 {
-    let total = d.as_nanos();
-    let negative = total < 0;
-    let magnitude = total.unsigned_abs();
-    let secs = magnitude / 1_000_000_000;
-    let span = temporal::IsoDuration {
-        negative,
-        hours: (secs / 3600) as u64,
-        minutes: (secs / 60 % 60) as u64,
-        seconds: (secs % 60) as u64,
-        nanos: (magnitude % 1_000_000_000) as u32,
-        ..temporal::IsoDuration::default()
-    }
-    .to_span()
-    .ok();
-    unsafe { some_or_none(out, span) }
+    unsafe { some_or_none(out, d.to_span()) }
 }
 
 #[no_mangle]
@@ -534,22 +513,12 @@ span_field!(dlr_std__span_minutes, minutes);
 span_field!(dlr_std__span_seconds, seconds);
 span_field!(dlr_std__span_nanos, nanos);
 
-/// Every field negated. A field of `i32::MIN` has no negation, and no
-/// literal or operation here makes one: they come from magnitudes that fit
-/// an `i32`.
+/// Every field negated.
 #[no_mangle]
 pub unsafe extern "C-unwind" fn dlr_std__span_negate(
     _rt: LocalRtHandle, s: &Span, _: &Td, out: &mut MaybeUninit<Span>, _: &Td,
 ) -> u8 {
-    out.write(Span {
-        years: -s.years,
-        months: -s.months,
-        days: -s.days,
-        hours: -s.hours,
-        minutes: -s.minutes,
-        seconds: -s.seconds,
-        nanos: -s.nanos,
-    });
+    out.write(s.negate());
     OK
 }
 
@@ -559,12 +528,7 @@ pub unsafe extern "C-unwind" fn dlr_std__span_negate(
 pub unsafe extern "C-unwind" fn dlr_std__span_to_duration(
     _rt: LocalRtHandle, s: &Span, _: &Td, out: rtdt::AnyOut<'_>, _: &Td,
 ) -> u8 {
-    let exact = s.years == 0 && s.months == 0 && s.days == 0;
-    let duration = exact.then(|| {
-        let secs = s.hours as i128 * 3600 + s.minutes as i128 * 60 + s.seconds as i128;
-        duration_of_nanos(secs * 1_000_000_000 + s.nanos as i128)
-    });
-    unsafe { some_or_none(out, duration) }
+    unsafe { some_or_none(out, s.to_duration()) }
 }
 
 #[no_mangle]

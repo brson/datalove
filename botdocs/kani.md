@@ -4,7 +4,8 @@ What the runtime's arithmetic is proved of under Kani, how to run and write
 the harnesses, and what they cannot say. Written November 2026, when the
 first harnesses went in: the layout functions, the byte copies, the
 allocator's size classes and the big integer's limb arithmetic. The value
-layouts, shared since with the IR, and the tensor views came after.
+layouts, shared since with the IR, the tensor views and the temporal values
+came after.
 
 ## Contents
 
@@ -81,6 +82,16 @@ it calls free of overflow and invalid access on those inputs.
 | `a_hyperplane_is_the_views_elements_at_its_index` | same | the plane at an index along the first axis exists exactly when the index is in it, and its element at any index is the view's with the plane's index in front | rank two and three | 7 seconds |
 | `contiguous_strides_number_the_elements_in_order` | same | row-major strides number a shape's elements in row-major order from 0, below the count, and column-major in column-major order; each is recognized as itself | rank to three, extents to 7 | 22 seconds |
 | `a_reshape_keeps_the_order_of_the_elements` | same | a reshape is refused exactly when the view is offset, not contiguous either way, or a different size, and otherwise keeps its order | ranks to three | 18 seconds |
+| `timestamp_range_is_the_date_range` | `crates/datalove-rtdt/src/temporal.rs` | the constants the other timestamp harnesses assume are `Timestamp::min` and `max` | -- | 2 seconds |
+| `time_order_is_time_of_day` | same | a time's field order, which `.<` compares, is its order through the day | every valid time | 2 seconds |
+| `duration_sum_and_difference_undo_each_other` | same | a sum or difference of durations is valid and the other undoes it, and one is refused only where no duration is the answer | every pair of valid durations | 4 seconds |
+| `duration_negation_undoes_itself` | same | every duration but `(i64::MIN, 0)` negates, validly, to the other side of zero and back | every valid duration | 2 seconds |
+| `since_never_panics` | same | the time between two timestamps is a duration, adding it back gives the later, and its sign is their order | every pair of valid timestamps | 3 seconds |
+| `span_negation_is_valid` | same | a valid span's negation is valid and negates back | every valid span | 6 seconds |
+| `span_to_duration_never_panics` | same | a span has a duration exactly when it has no calendar units, and a valid one | every valid span | 2 seconds |
+| `duration_to_span_is_valid` | same | a duration has a span exactly when it is shorter than `i32::MAX + 1` hours either way, and a valid one | every valid duration | 5 seconds |
+| `from_epoch_days_never_overflows` | same | no day count overflows the conversion to a date, and a date it gives is valid | every `i64` | 20 seconds |
+| `timestamps_read_as_datetimes` | same | every valid timestamp reads as a datetime, which names it | every valid timestamp | 16 minutes |
 | `varints_order_as_their_values` | `crates/datalove-datalit-bin/src/kani_proofs.rs` | two varints compare with `memcmp` as their values do | every pair of `u64`s | 5 seconds |
 | `a_varint_reads_back`, `only_a_minimal_varint_is_read` | same | the reader undoes the writer, and accepts only the bytes the writer would write for what it reads, so a varint that is not minimal is refused | every `u64`; every input to nine bytes | 5 seconds each |
 | `escaped_bytes_order_as_the_bytes` | same | escaped byte strings compare as the strings do, a prefix first, and no escaping begins another | every pair of strings to two bytes, zeros among them | 5 minutes |
@@ -220,6 +231,62 @@ varint accepted for a short value, and the terminator of escaped bytes
 made the escape of a zero, each failed its harness; the label comparison
 dropped from the union-find and the refinement's split of the transitions
 dropped from `minimize` each failed the exhaustive test.
+
+### Temporal values
+
+The temporal types (`botdocs/plan-temporal-types.md`) are terms over tuples
+of integers, ordered field by field and checked by `is_valid` wherever bytes
+become one. Three claims rest on that. The field order is the order in time,
+which `.<` exposes. Every operation keeps a value valid, so the order keeps
+meaning it. And no rider function's `expect` fires on a valid value.
+
+Looking for what to prove found a bug in the second. A span negates field
+by field, and `Span::is_valid` admitted a field of `i32::MIN`, which has no
+negation. No literal or operation makes one, but the binary decoder checks
+a span with `is_valid` and nothing more, so a `.dlb` file could hand
+`span.negate` an overflow. `is_valid` now refuses `i32::MIN`, and
+`malformed_bytes_are_refused` holds the decoder to it.
+
+The harnesses are on the methods of `rtdt::temporal`. The rider's
+duration, span and timestamp arithmetic was moved there to be proved, and
+the rider calls it. Dates are not in the table. There are seven million
+valid ones, and `every_date_follows_the_one_before` walks all of them in a
+second. It checks each is one day after the last and reads back from its day
+count, which proves the date order is the day order and the two conversions
+inverses, exhaustively.
+
+No specification here multiplies or divides a count of nanoseconds. The
+first drafts compared each result with an `i128` count, and none finished in
+ten minutes under any solver: a 128-bit multiplier is the worst case
+described under [Writing a harness](#writing-a-harness). So the duration
+arithmetic was rewritten on its two fields, with the carry made by a
+comparison (`Duration::from_parts`), and the specifications are inverses,
+validity, and comparisons with constants. Each of those finished in seconds.
+Two orders are not proved, because they follow from validity alone: a
+`duration` and a `timestamp` are a count of seconds and a nanosecond digit
+in `0..1e9`, and such pairs order lexicographically by arithmetic, not by
+anything the code does.
+
+What is not proved:
+
+- **That a duration's span has its length.** Holding `to_span`'s division
+  by 3600 to `to_duration`'s multiplication back did not finish in half an
+  hour. `durations_read_back_as_spans` checks it at the edges.
+- **That the runtime orders as the structs do.** The derived `Ord` is what
+  is proved; the runtime compares a term by walking its descriptor
+  (`cmp.rs`), in the same field order and signedness. The engine fixtures
+  `temporal_007` to `temporal_009` hold the two together.
+- **The compiled duration arithmetic.** `+?` on durations is lowered to IR
+  by `emit_duration_arith`, not run as Rust, and Kani cannot see it. It works
+  on the same two fields with a carry of its own, and the engine fixtures
+  check it at the edges of an `i64`.
+- **ISO reading and printing.** Literals are ten to thirty bytes, beyond
+  where the escaped-string harnesses ran out of memory, and printing goes
+  through `fmt`. The round-trip unit tests cover them.
+
+The planted faults: `is_valid` without the `i32::MIN` check, the carry
+taken at `> 1e9` rather than `>= 1e9`, a negation that ignores the floor
+rule, and `since` subtracting the wrong way, each failed its harness.
 
 ### Where the arithmetic proofs stop, and the narrow limbs
 
