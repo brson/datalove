@@ -361,9 +361,26 @@ loc:
 doc:
     cargo run -p datalove-cli -- docs
 
-# Build the docs into docs/ for deployment, with analytics.
+# The docs, and the API docs and source browser under docs/code/.
+doc-full: doc doc-code
+
+# Build the full docs into docs/ for deployment, with analytics.
+#
+# The site's own pages get the tracker from their templates; the pages
+# rustmax writes get it after, inserted before the first `</head>`.
 doc-production:
     cargo run -p datalove-cli -- docs --production
+    just doc-code
+    find docs/code -name '*.html' -exec sed -i '0,/<\/head>/s||{{GOATCOUNTER}}</head>|' {} +
+
+# The API docs and source browser, from `rustmax rmxdoc-browse`, in
+# docs/code/. Slow: it indexes the workspace
+# with rust-analyzer. Needs rustmax-cli, rust-analyzer, and the nightly
+# rustmax names for rustdoc JSON. Run after `doc`, which clears docs/.
+doc-code:
+    rustmax rmxdoc-browse -o docs/code --no-deps --exclude '*.expected'
+
+GOATCOUNTER := '<script data-goatcounter="https://datalove.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>'
 
 # Show module memoization test results table.
 memo-table:
