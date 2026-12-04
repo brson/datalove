@@ -175,6 +175,11 @@ struct DocsCommand {
     /// Build for deployment, with analytics.
     #[arg(long)]
     production: bool,
+    /// A directory deployed at the site's root beside the docs.
+    ///
+    /// Links into it are checked against its files, which are not copied.
+    #[arg(long)]
+    deployed_with: Vec<PathBuf>,
 }
 
 #[derive(clap::Args)]
@@ -752,7 +757,8 @@ impl DocsCommand {
             },
         ];
 
-        Site { output_dir: &output_dir, doc_sets: &doc_sets, deployed_with: &[] }.build()?;
+        let deployed_with: Vec<&std::path::Path> = self.deployed_with.iter().map(PathBuf::as_path).collect();
+        Site { output_dir: &output_dir, doc_sets: &doc_sets, deployed_with: &deployed_with }.build()?;
 
         println!("Documentation generated in {}", output_dir.display());
 

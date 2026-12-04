@@ -358,27 +358,37 @@ loc:
     echo
     cargo run -q -p datalove-cli -- loc
 
+# The docs, with a stub page in place of the API docs and source browser
+# under docs/code/, which `doc-full` builds.
 doc:
-    cargo run -p datalove-cli -- docs
+    mkdir -p target/site-code-stub/code
+    printf '%s\n' {{CODE_STUB}} > target/site-code-stub/code/index.html
+    cargo run -p datalove-cli -- docs --deployed-with target/site-code-stub
+    cp -r target/site-code-stub/code docs/code
 
 # The docs, and the API docs and source browser under docs/code/.
-doc-full: doc doc-code
+doc-full: doc-code
+    cargo run -p datalove-cli -- docs --deployed-with target/site-code
+    cp -r target/site-code/code docs/code
 
 # Build the full docs into docs/ for deployment, with analytics.
 #
 # The site's own pages get the tracker from their templates; the pages
 # rustmax writes get it after, inserted before the first `</head>`.
-doc-production:
-    cargo run -p datalove-cli -- docs --production
-    just doc-code
+doc-production: doc-code
+    cargo run -p datalove-cli -- docs --production --deployed-with target/site-code
+    cp -r target/site-code/code docs/code
     find docs/code -name '*.html' -exec sed -i '0,/<\/head>/s||{{GOATCOUNTER}}</head>|' {} +
 
 # The API docs and source browser, from `rustmax rmxdoc-browse`, in
-# docs/code/. Slow: it indexes the workspace
-# with rust-analyzer. Needs rustmax-cli, rust-analyzer, and the nightly
-# rustmax names for rustdoc JSON. Run after `doc`, which clears docs/.
+# target/site-code/code/, outside docs/ since building the docs clears it.
+# Slow: it indexes the workspace with rust-analyzer. Needs rustmax-cli,
+# rust-analyzer, and the nightly rustmax names for rustdoc JSON.
 doc-code:
-    rustmax rmxdoc-browse -o docs/code --no-deps --exclude '*.expected'
+    rm -rf target/site-code
+    rustmax rmxdoc-browse -o target/site-code/code --no-deps --exclude '*.expected'
+
+CODE_STUB := "'<!DOCTYPE html><html><head><title>Not built</title></head><body><p>The API docs and source browser are built by <code>just doc-full</code>.</p></body></html>'"
 
 GOATCOUNTER := '<script data-goatcounter="https://datalove.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>'
 
