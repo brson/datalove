@@ -367,10 +367,13 @@ Two things follow:
   at, except where inlining exposes one. This is the specialization that
   pays, and the run-time policy question is only worth answering once it
   exists.
-- **Some of the cost is not about generics.** `same_type` builds a hash map
-  on every comparison whose two descriptors are not the same pointer, to
-  check that two values of one type parameter have one type, which the type
-  checker has already guaranteed.
+- **Some of the cost was not about generics.** Every comparison checks its
+  two descriptors are of one type with `bisim::same_type`. On `ordered` they
+  were always the same pointer, so the check returned on its first line, but
+  the function set up the frame its bisimulation needs -- six registers
+  saved, 248 bytes of stack -- before looking. With the pointer check
+  inlined and the bisimulation out of line, `ordered` runs 12% fewer
+  instructions and about 9% fewer cycles under the JIT and AOT.
 
 ## Open questions
 
