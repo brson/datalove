@@ -52,6 +52,8 @@ Focus on ergonomic scripting experience and the REPL.
 
 - recursive types post and docs
 - update documentation for temporal types
+- update learn.dfs
+- learn.dfs for mandocs
 
 
 ## Punted
