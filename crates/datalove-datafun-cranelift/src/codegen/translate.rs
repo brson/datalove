@@ -160,7 +160,8 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                     }
                 }
             }
-            self.type_param_values = param_values[layout.descriptors].to_vec();
+            self.type_param_values = param_values[layout.descriptors.C()].to_vec();
+            self.pass_to_instance(&mut builder, &param_values, &layout)?;
 
             // Initialize aggregate slots and tracking bytes region.
             // - Aggregate slots: 0xFF poison makes uninitialized reads obvious
@@ -190,12 +191,18 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
                 }
             }
             self.enter_dynamic(&mut builder)?;
+            self.count_work(&mut builder)?;
         }
 
-        // Compile each block.
+        // Compile each block, a loop header counting its work first when
+        // tiering up.
         let func = self.func;
+        let headers = match self.tier_up {
+            Some(_) => self.tier_up_headers(),
+            None => vec![false; func.blocks.len()],
+        };
         for ir_block in func.blocks.iter().filter(|b| compiled(b.id)) {
-            self.compile_block(&mut builder, ir_block)?;
+            self.compile_block(&mut builder, ir_block, headers[ir_block.id.0 as usize])?;
         }
 
         // Seal all blocks now that all predecessors are known (required for loops).
@@ -217,7 +224,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
     }
 
     /// Compile one block: its parameters, instructions and terminator.
-    fn compile_block(&mut self, builder: &mut FunctionBuilder, ir_block: &IrBlock) -> Result<(), CraneliftError> {
+    ///
+    /// `counts` says the block counts a unit of work when tiering up.
+    fn compile_block(&mut self, builder: &mut FunctionBuilder, ir_block: &IrBlock, counts: bool) -> Result<(), CraneliftError> {
         let cl_block = self.blocks[&ir_block.id];
         // Switch to block (entry already switched, unless this is an OSR
         // entry, whose entry is its own).
@@ -278,6 +287,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             }
 
             // Don't seal yet - wait until all blocks are compiled for loop back-edges.
+        }
+        if counts {
+            self.count_work(builder)?;
         }
 
         // Compile instructions.

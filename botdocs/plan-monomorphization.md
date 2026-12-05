@@ -8,6 +8,9 @@ and taken out; see [What a run-time experiment found](#what-a-run-time-experimen
 A second round, in December, measured what the compile-time pass is worth to
 the tuned JIT and found the cost is somewhere else; see [The ceiling, and
 where generic code spends its time](#the-ceiling-and-where-generic-code-spends-its-time).
+Then it brought the run-time version back behind `--jit-specialize`, with
+the generic's compiled code as the tier that decides; see [Tiering up from
+the generic](#tiering-up-from-the-generic).
 This replaces an earlier plan written under erasure, which had to lower a
 generic again from source to get a concrete copy. Under the current design it
 does not.
@@ -43,6 +46,7 @@ into a caller.
 - [What a run-time experiment found](#what-a-run-time-experiment-found)
 - [The ceiling, and where generic code spends its time](#the-ceiling-and-where-generic-code-spends-its-time)
 - [A bench where instances pay](#a-bench-where-instances-pay)
+- [Tiering up from the generic](#tiering-up-from-the-generic)
 - [Open questions](#open-questions)
 
 ## Why the old plan no longer applies
@@ -244,9 +248,13 @@ pass first.
   policy on `CompilerOptions` and `AnalysisOptions`.
 - `--specialize-generics` on `script`, `script-ir` and `aot-compile`, which
   compiles the modules and the script under `All`, for measuring.
+- At run time, `JitEngine::set_specialize` and `script --jit-specialize`:
+  `crates/datalove-datafun-cranelift-jit/src/instances.rs` and the
+  generic's tier in `crates/datalove-datafun-cranelift/src/codegen/tier_up.rs`;
+  see [Tiering up from the generic](#tiering-up-from-the-generic).
 
-The policy is `Off` by default. Instances are ordinary functions, and every
-backend runs them.
+The policy is `Off` by default, and so is the JIT's. Instances are ordinary
+functions, and every backend runs them.
 
 ## Testing
 
@@ -262,6 +270,8 @@ same at every policy and at every call site independently. So:
 | `std_engine_tests`, `spec`, `specjit`, `specaot` | as above | `All`, the standard library compiled a second time under it |
 | `std_engine_tests`, `specosr` | bytecode, every loop entered at its second iteration, nothing compiled by calls | the same |
 | `std_engine_tests`, `specchaos` | IR walker | `Chaos { seed }` from the script, for the script's calls |
+| `engine_tests`, `jitspec` | chaos dispatcher, specializing at run time | `Off`; the JIT's own instances |
+| `std_engine_tests`, `jitspec`, `jitspecosr` | bytecode JIT specializing at run time, with and without OSR | the same |
 
 each compared with the unspecialized reference, with the leak check on.
 Since a pass that made nothing would agree with the reference everywhere,
@@ -406,17 +416,95 @@ generic run in the runtime and 98% of the specialized one in the instances.
 Compiling the generic hardly helps it: the tiered JIT runs it about as fast as
 AOT does, since what it compiles is calls into the runtime.
 
+## Tiering up from the generic
+
+The October JIT counted calls: every call at a binding counted toward the
+generic and toward the instance at that binding, the generic was compiled
+over descriptors once hot, and an instance once hot itself. Restored onto
+the current JIT, that takes `benchvs/generic` from 75.0 G instructions to
+7.96 G, against 4.44 G for instances made ahead of time. Two things are
+lost, and both are about where hotness is seen.
+
+**Calls are a poor measure of work.** `insertion_sort` is called 600 times
+at each binding and runs a long loop each time, so a sixth of the sorting
+happened in the generic before its instance had its hundred calls. With a
+threshold of one the gap closes (4.36 G), so it is warm-up, not the cost of
+reaching instances.
+
+**Hotness is seen where it does no good.** On `ordered` the time is in the
+leaves -- `less_at`, `lower_bound`, `heap_pop` -- and their instances were
+compiled, but their callers were generics calling at their own type
+parameter, whose code calls the generic. An instance helps only once every
+caller above it is one too, and `checksum` at the top is called 200 times.
+`ordered` came out 0.7% slower than not specializing.
+
+So the generic's compiled code is the tier that decides
+(`codegen::TierUp`):
+
+- **It counts its work.** A counter is counted down at the entry and at
+  each loop header. When it runs out -- every `WORK_SAMPLE`, 1000, units --
+  the code calls `__jit_generic_hot` with its descriptors, which credits the
+  instance at that binding as `WORK_SAMPLE_WEIGHT`, ten, calls. The binding
+  running when the count runs out is a sample, so bindings are credited in
+  proportion to the work done at them, and an instance is compiled once ten
+  thousand units of the generic's work have been at its binding. An
+  instance counts nothing.
+- **Its entry passes calls on.** Once an instance is compiled, the next
+  sample at its binding adds the descriptors and the instance's entry to a
+  table of four the generic's entry searches, before setting up its frame;
+  a hit calls the instance through its pointer-convention entry and
+  returns what it returns. Every way into the generic at that binding --
+  the interpreter, a caller compiled before the instance, a generic calling
+  at its own type parameter -- reaches the instance, with nothing compiled
+  again. The cost to a call that misses is a load and a compare per entry
+  filled.
+
+The interpreter's call counting stays: a call at a binding counts toward its
+instance too, and compiled callers call instances directly where their
+binding is concrete. OSR entries count their loops but pass nothing on.
+
+`perf stat`, user space, instructions under `--jit` with and without
+`--jit-specialize`:
+
+| bench | ratio | instances |
+|---|---:|---:|
+| `generic` | 0.059 | 8 |
+| `ordered` | 0.903 | 36 |
+| `wordfreq` | 0.996 | 2 |
+| the other nine | 1.000 | 0 |
+
+`generic` runs 4.43 G instructions, as against 4.44 G with every instance
+made ahead of time, and `ordered` 5.30 G against 5.26 G. Every output is the
+same. `ordered` took 620 samples; before its entries passed calls on it took
+24,057, generic code still running at bindings whose instances were compiled.
+
+Tested by `jitspec` in `engine_tests` (the chaos dispatcher specializing,
+with a sample at every unit of work; a floor of one instance compiled) and
+by `jitspec` and `jitspecosr` in `std_engine_tests` (every function compiled
+on its first call; and on its third, with loops entered at their second
+iteration, so that samples are taken in OSR entries and instances compiled
+from inside them).
+
+What is not done:
+
+- **An OSR entry into an instance.** A long call at a binding whose
+  instance is compiled during it runs to its end in the generic.
+- **More than four hot bindings.** The fifth runs in the generic.
+- **A program that does not pay.** The store demo, at 20,000 orders,
+  compiles 13 instances, 43 functions where it compiled 30, and runs 4.9%
+  more instructions, which is the compiling: the report is the same, and
+  its generics' time is in `ord_compare` either way. Ten thousand units of
+  work at a binding is a low bar for a program that runs a second.
+
 ## Open questions
 
 - **Lowering bounded operations at concrete bindings.** See [The
   ceiling](#the-ceiling-and-where-generic-code-spends-its-time). Measure
   first how much of `ordered` it gets back ahead of time.
-- **How the JIT should decide.** See above, and only once instances have
-  something to win. Two directions: an instance
-  reached from compiled code at concrete types compiles on its first call,
-  taking its caller's hotness as its own; or compiling a hot function at
-  concrete types compiles the closure of instances beneath it, as the
-  compile-time pass does.
+- **Turning `--jit-specialize` on by default.** See [Tiering up from the
+  generic](#tiering-up-from-the-generic): no bench loses, but the store
+  demo pays 4.9% for instances that win it nothing, and
+  `botdocs/learn.dfs` is still to be measured.
 - **Exposing it to the backends.** Ahead of time it is a clear win and needs
   nothing of the backends, which already compile instances as ordinary
   functions; what it needs is a decision to turn it on, and tests on each.
@@ -433,4 +521,4 @@ AOT does, since what it compiles is calls into the runtime.
 The idea holds: a generic and its instance can stand on either side of any
 call site, chosen one site at a time, and the programs mean the same. What is
 open is deciding when an instance is worth its compile, which ahead of time
-is easy and at run time is not.
+is easy, and at run time is the generic's compiled code's to say.

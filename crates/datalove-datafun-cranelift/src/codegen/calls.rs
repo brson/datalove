@@ -182,13 +182,28 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             CraneliftError::Codegen("Call requires runtime handle".into())
         })?;
 
-        let callee_func_id = self.resolve_code_ref(code_ref)?;
+        // An instance of the generic at this call's binding, if there is one,
+        // is called in its place, with no descriptors.
+        let instance = match bindings {
+            [] => None,
+            _ => self.instance_funcs.get(&(code_ref.clone(), bindings.to_vec())).cloned(),
+        };
+        let bindings = if instance.is_some() { &[][..] } else { bindings };
+        let callee_func_id = match &instance {
+            Some(instance) => instance.func_id,
+            None => self.resolve_code_ref(code_ref)?,
+        };
 
         // The callee's own return type says whether it returns through a
         // pointer; a generic returning `T` does even where this call bound `T`
         // to `()`.
         let dest_ty = &self.func.value_types[dest.0 as usize];
-        let layout = self.callee_layout(code_ref);
+        // An instance takes its arguments as its own signature says, which
+        // may pass by value what the generic passes by pointer.
+        let layout = match &instance {
+            Some(instance) => instance.layout.C(),
+            None => self.callee_layout(code_ref),
+        };
         let callee_uses_sret = layout.sret.is_some();
         let mut call_args = vec![rt_handle; layout.len()];
 
@@ -228,7 +243,10 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         }
 
         // Each argument by pointer, or by value where the callee takes it so.
-        let param_types = self.callee_param_types(code_ref);
+        let param_types = match &instance {
+            Some(instance) => instance.param_types.C(),
+            None => self.callee_param_types(code_ref),
+        };
         assert_eq!(args.len(), layout.args.len(), "an argument per parameter");
         for (i, (arg, ((pass, at), ty))) in args.iter().zip(layout.args.iter().zip(&param_types)).enumerate() {
             match pass {

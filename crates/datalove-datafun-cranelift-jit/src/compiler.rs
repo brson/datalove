@@ -30,6 +30,17 @@ use datalove_datafun_cranelift::types::{align_shift, PTR_ALIGN, PTR_TYPE};
 use crate::trampoline::{self, EncodedFuncKey};
 use crate::JitError;
 
+/// A call to a generic at a concrete binding that a function being compiled
+/// makes to the instance at that binding instead; see
+/// `FunctionCompiler::set_instance_funcs`.
+pub(crate) struct InstanceCallee {
+    pub code_ref: CodeRef,
+    pub bindings: Vec<IrType>,
+    /// The instance's identity, `FuncIdentity::Instance`.
+    pub key: FuncIdentity,
+    pub unit: Arc<IrCodeUnit>,
+}
+
 /// Size of the contiguous memory arena for JIT code and data.
 ///
 /// All JIT-compiled code and associated data (type descriptors, constants) are
@@ -151,6 +162,18 @@ pub struct JitCompiler {
     tydesc_emitter: TyDescEmitter,
     /// Dispatch function FuncId (for JIT->interpreter calls).
     dispatch_func_id: FuncId,
+    /// `__jit_generic_hot`, which a generic's code calls with a sample of its
+    /// work; see `codegen::TierUp`.
+    generic_hot_func_id: FuncId,
+    /// The counter each generic's code counts its work down, boxed so that
+    /// it stays where the code has its address.
+    work_counters: LookupMap<FuncIdentity, Box<std::sync::atomic::AtomicI32>>,
+    /// The table each generic's entry searches for an instance to pass a
+    /// call on to, boxed as the counters are; see `codegen::TierUp`.
+    instance_tables: LookupMap<FuncIdentity, Box<[AtomicUsize]>>,
+    /// How much work a generic's code counts between samples; see
+    /// `set_work_sample`.
+    work_sample: i32,
     /// Shared native symbol table for rider functions.
     ///
     /// Populated after construction via `register_native_symbol()`.
@@ -274,6 +297,7 @@ impl JitCompiler {
             jit_builder.symbol(name, addr);
         }
         jit_builder.symbol("__jit_dispatch_call", trampoline::dispatch_fn_ptr());
+        jit_builder.symbol("__jit_generic_hot", trampoline::generic_hot_fn_ptr());
 
         // Register a lookup function for dynamically-added native rider symbols.
         let native_symbols: Arc<Mutex<LookupMap<String, SendPtr>>> = Arc::new(Mutex::new(LookupMap::default()));
@@ -306,6 +330,15 @@ impl JitCompiler {
             .declare_function("__jit_dispatch_call", Linkage::Import, &dispatch_sig)
             .map_err(|e| JitError::CompilationFailed(format!("declare dispatch: {}", e)))?;
 
+        // __jit_generic_hot(rt_handle, encoded_key, descriptors) -> void
+        let mut hot_sig = cl_ir::Signature::new(call_conv);
+        hot_sig.params.push(AbiParam::new(cl_types::I64)); // rt_handle
+        hot_sig.params.push(AbiParam::new(cl_types::I64)); // encoded_key
+        hot_sig.params.push(AbiParam::new(cl_types::I64)); // descriptors
+        let generic_hot_func_id = jit_module
+            .declare_function("__jit_generic_hot", Linkage::Import, &hot_sig)
+            .map_err(|e| JitError::CompilationFailed(format!("declare generic hot: {}", e)))?;
+
         let tydesc_emitter = TyDescEmitter::new();
 
         Ok(Self {
@@ -315,6 +348,10 @@ impl JitCompiler {
             runtime,
             tydesc_emitter,
             dispatch_func_id,
+            generic_hot_func_id,
+            work_counters: LookupMap::default(),
+            instance_tables: LookupMap::default(),
+            work_sample: crate::instances::WORK_SAMPLE,
             native_symbols,
             code_owners: Mutex::new(Vec::new()),
             code_cells: Default::default(),
@@ -355,6 +392,52 @@ impl JitCompiler {
     }
 
     /// The address of the cell holding `key`'s compiled code, zero until it has some.
+    /// Set how many units of work a generic's code counts between samples,
+    /// for code compiled from now on: `WORK_SAMPLE` unless a test wants every
+    /// unit sampled.
+    pub fn set_work_sample(&mut self, units: i32) {
+        assert!(units > 0, "a sample is of some work");
+        self.work_sample = units;
+    }
+
+    /// The instance table of `key`, a generic of `type_params` type
+    /// parameters, made empty the first time; see `codegen::TierUp`.
+    fn instance_table(&mut self, key: FuncIdentity, type_params: u32) -> &[AtomicUsize] {
+        let words = (type_params as usize + 1) * crate::instances::INSTANCE_SLOTS as usize;
+        self.instance_tables.entry(key)
+            .or_insert_with(|| (0..words).map(|_| AtomicUsize::new(0)).collect())
+    }
+
+    /// Have the entry of generic `key` pass calls at the binding `type_params`
+    /// describe on to the instance whose entry is `entry`, unless it does
+    /// already or its table is full.
+    pub fn pass_on(&mut self, key: FuncIdentity, type_params: &[*const datalove_rtdt::TyDesc], entry: *const u8) {
+        let table = self.instance_table(key, type_params.len() as u32);
+        let stride = type_params.len() + 1;
+        for slot in table.chunks(stride) {
+            let (descs, code) = slot.split_at(type_params.len());
+            if code[0].load(Ordering::Relaxed) == 0 {
+                for (d, &p) in descs.iter().zip(type_params) {
+                    d.store(p as usize, Ordering::Relaxed);
+                }
+                // Last, so that a full entry is never one with other
+                // descriptors.
+                code[0].store(entry as usize, Ordering::Release);
+                return;
+            }
+            if descs.iter().zip(type_params).all(|(d, &p)| d.load(Ordering::Relaxed) == p as usize) {
+                return;
+            }
+        }
+    }
+
+    /// The counter `key`'s compiled code counts its work down, made at the
+    /// sample size the first time; it lives as long as the compiler.
+    fn work_counter(&mut self, key: FuncIdentity) -> *const std::sync::atomic::AtomicI32 {
+        &**self.work_counters.entry(key)
+            .or_insert_with(|| Box::new(std::sync::atomic::AtomicI32::new(self.work_sample)))
+    }
+
     fn code_cell(&mut self, key: FuncIdentity) -> *const AtomicUsize {
         &**self.code_cells.entry(key).or_insert_with(|| Box::new(AtomicUsize::new(0)))
     }
@@ -375,14 +458,22 @@ impl JitCompiler {
     /// up.
     ///
     /// Compile a function to native code.
+    ///
+    /// Each of `instances` is a call `func` makes to an instance rather than
+    /// to the generic it names.
+    ///
+    /// With `count_as`, a generic's code counts its work under that identity
+    /// for the engine to move it up a tier; see `codegen::TierUp`.
     pub fn compile_function<'a>(
         &mut self,
         func: &IrCodeUnit,
         ctx: &ExecutionContext<'a>,
         registry: &FunctionRegistry,
         interp: &mut IrInterpreter,
+        instances: &[InstanceCallee],
+        count_as: Option<FuncIdentity>,
     ) -> Result<CompiledCode, JitError> {
-        self.compile_entry(func, ctx, registry, interp, None)
+        self.compile_entry(func, ctx, registry, interp, instances, count_as, None)
     }
 
     /// Compile an entry into `func` at a loop header, for a frame the
@@ -394,9 +485,11 @@ impl JitCompiler {
         ctx: &ExecutionContext<'a>,
         registry: &FunctionRegistry,
         interp: &mut IrInterpreter,
+        instances: &[InstanceCallee],
+        count_as: Option<FuncIdentity>,
         spec: codegen::OsrSpec,
     ) -> Result<CompiledCode, JitError> {
-        self.compile_entry(func, ctx, registry, interp, Some(spec))
+        self.compile_entry(func, ctx, registry, interp, instances, count_as, Some(spec))
     }
 
     /// Compile `func`, entered at its start or, given `osr`, at a loop header.
@@ -406,6 +499,8 @@ impl JitCompiler {
         ctx: &ExecutionContext<'a>,
         registry: &FunctionRegistry,
         interp: &mut IrInterpreter,
+        instances: &[InstanceCallee],
+        count_as: Option<FuncIdentity>,
         osr: Option<codegen::OsrSpec>,
     ) -> Result<CompiledCode, JitError> {
         // Collect all Call targets in this function.
@@ -478,6 +573,35 @@ impl JitCompiler {
             }
         }
 
+        // An instance is a callee like any other, with a stub and a code cell
+        // under its own identity; the calls that reach it are by the generic
+        // they name and the binding.
+        let mut instance_funcs: LookupMap<(CodeRef, Vec<IrType>), codegen::LocalCallee> = LookupMap::default();
+        for instance in instances {
+            let stub_id = match self.stubs.get(&instance.key) {
+                Some(&id) => id,
+                None => {
+                    let id = self.create_stub_for_callee(instance.key, &instance.unit)?;
+                    self.stubs.insert(instance.key, id);
+                    id
+                }
+            };
+            code_cells.insert(stub_id, self.code_cell(instance.key) as usize);
+            instance_funcs.insert(
+                (instance.code_ref.clone(), instance.bindings.clone()),
+                codegen::LocalCallee::of(&instance.unit, stub_id));
+        }
+
+        let type_params = func.function_context().map_or(0, |ctx| ctx.type_param_count);
+        let tier_up = count_as.map(|key| codegen::TierUp {
+            counter: self.work_counter(key) as usize,
+            sample: self.work_sample,
+            hook: self.generic_hot_func_id,
+            key: EncodedFuncKey::from_identity(key).as_u64(),
+            instances: self.instance_table(key, type_params).as_ptr() as usize,
+            instance_slots: crate::instances::INSTANCE_SLOTS,
+        });
+
         // Build a FunctionCompiler with stub mappings.
         let mut compiler = codegen::FunctionCompiler::new(
             func,
@@ -491,6 +615,10 @@ impl JitCompiler {
         compiler.set_external_funcs(external_funcs);
         compiler.set_module_funcs(module_funcs);
         compiler.set_code_cells(code_cells);
+        compiler.set_instance_funcs(instance_funcs);
+        if let Some(tier_up) = tier_up {
+            compiler.set_tier_up(tier_up);
+        }
         compiler.set_static_consts(static_consts_of(func, interp)?);
         compiler.abandon_on_interpreter_errors();
 

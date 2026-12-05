@@ -31,6 +31,10 @@
 //!   instance and its generic, each compiled or interpreted, meet at every
 //!   kind of call.
 //! - **specaot**: the aot engine with every call pointed at an instance.
+//! - **jitspec**: the bytecode under the chaos dispatcher, its JIT
+//!   specializing at run time: a generic compiled over descriptors samples
+//!   the binding it runs at on every unit of work, and an instance at a
+//!   binding is compiled once that is hot.
 //!
 //! The last six compile differently, so they are held to the reference's
 //! outputs and debug logs (specaot, like aot, to its debug log), not to its
@@ -101,6 +105,8 @@ pub struct Tally {
     jit_loops: u32,
     /// Instances of generics the `spec` engine made.
     instances: usize,
+    /// Instances the `jitspec` engine's JIT compiled at run time.
+    jitspec_instances: u32,
     /// The bytecode's ops some body was lowered to, by kind.
     bytecode_ops: BTreeSet<String>,
     /// The IR instructions, by kind, the bytecode left to the IR walker.
@@ -127,6 +133,7 @@ impl Tally {
             osr_loops_refused: 0,
             jit_loops: 0,
             instances: 0,
+            jitspec_instances: 0,
             bytecode_ops: BTreeSet::new(),
             escaped: BTreeSet::new(),
         }
@@ -149,6 +156,7 @@ impl Tally {
         self.osr_loops_refused += other.osr_loops_refused;
         self.jit_loops += other.jit_loops;
         self.instances += other.instances;
+        self.jitspec_instances += other.jitspec_instances;
         self.bytecode_ops.extend(other.bytecode_ops.iter().cloned());
         self.escaped.extend(other.escaped.iter().cloned());
     }
@@ -176,10 +184,11 @@ enum Differential {
     SpecJit,
     SpecChaos,
     SpecAot,
+    JitSpec,
 }
 
 impl Differential {
-    const ALL: [Differential; 13] = [
+    const ALL: [Differential; 14] = [
         Differential::Bytecode,
         Differential::Plain,
         Differential::Jit,
@@ -193,6 +202,7 @@ impl Differential {
         Differential::SpecJit,
         Differential::SpecChaos,
         Differential::SpecAot,
+        Differential::JitSpec,
     ];
 
     fn name(self) -> &'static str {
@@ -210,6 +220,7 @@ impl Differential {
             Differential::SpecJit => "specjit",
             Differential::SpecChaos => "specchaos",
             Differential::SpecAot => "specaot",
+            Differential::JitSpec => "jitspec",
         }
     }
 }
@@ -350,9 +361,13 @@ impl ExecutorHooks for Setup {
                 }
             }
             let mut tally = TALLY.lock().X();
-            tally.chaos_compiled += stats.compiled_count;
-            tally.chaos_loops += stats.osr_compiled_count;
-            tally.chaos_loops_refused += stats.osr_refused_count;
+            if self.differential == Some(Differential::JitSpec) {
+                tally.jitspec_instances += stats.instances_compiled;
+            } else {
+                tally.chaos_compiled += stats.compiled_count;
+                tally.chaos_loops += stats.osr_compiled_count;
+                tally.chaos_loops_refused += stats.osr_refused_count;
+            }
         } else if let Some(jit) = dispatcher.as_any().downcast_ref::<JitEngine>() {
             let stats = jit.stats();
             LAST_RUN.with(|run| {
@@ -656,6 +671,17 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
                     OptimizingDispatcher::with_config(DispatcherConfig::chaos(derive_seed(seed, "dispatcher"))).map_err(|e| e.S())?,
                 )),
             }),
+            Differential::JitSpec => Some(Setup {
+                differential: Some(engine),
+                engine: Engine::Bytecode,
+                dispatcher: Some({
+                    let mut dispatcher = OptimizingDispatcher::with_config(
+                        DispatcherConfig::chaos(derive_seed(seed, "jitspec"))).map_err(|e| e.S())?;
+                    dispatcher.jit_mut().set_specialize(true);
+                    dispatcher.jit_mut().set_work_sample(1);
+                    Box::new(dispatcher)
+                }),
+            }),
             Differential::Osr => Some(Setup {
                 differential: Some(engine),
                 engine: Engine::Bytecode,
@@ -723,8 +749,8 @@ pub fn compile_errors(reference: &Analysis) -> String {
 }
 
 /// Report what each engine did over the programs `tally` counted; and, with
-/// `floors`, the chaos dispatcher, the osr engine and the spec engine have to
-/// have done something somewhere, or they tested nothing. A JIT that compiles every
+/// `floors`, the chaos dispatcher, the osr engine and the spec and jitspec
+/// engines have to have done something somewhere, or they tested nothing. A JIT that compiles every
 /// function first must never have entered a loop by OSR, floors or not.
 pub fn report(tally: &Tally, floors: bool) -> Result<(), String> {
     let ran: Vec<_> = Differential::ALL.iter().zip(&tally.ran)
@@ -760,6 +786,12 @@ pub fn report(tally: &Tally, floors: bool) -> Result<(), String> {
         println!("spec: {} instances made", tally.instances);
         if floors && tally.instances == 0 {
             return Err("the spec engine never made an instance".S());
+        }
+    }
+    if datalove_exampletest::engine_enabled("jitspec") {
+        println!("jitspec: {} instances compiled", tally.jitspec_instances);
+        if floors && tally.jitspec_instances == 0 {
+            return Err("the jitspec engine never compiled an instance".S());
         }
     }
     if tally.jit_loops != 0 {

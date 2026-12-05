@@ -20,6 +20,11 @@ use datalove_datafun_interp::FuncIdentity;
 pub struct JitStats {
     /// Total number of functions compiled.
     pub compiled_count: u32,
+    /// How many of them were run-time instances of generics.
+    pub instances_compiled: u32,
+    /// Samples generics' compiled code took of the binding it ran at, for
+    /// instances to be compiled by; see `codegen::TierUp`.
+    pub work_samples: u64,
     /// Total compilation time across all functions.
     pub total_compile_time: Duration,
     /// Total generated code size in bytes.
@@ -117,6 +122,7 @@ impl JitStats {
                 None => format!("<module {}>.{}", module.0, f.name),
             },
             FuncIdentity::Unit { unit, .. } => format!("<unit {unit}>.{}", f.name),
+            FuncIdentity::Instance { .. } => format!("<instance>.{}", f.name),
         };
 
         let (interpreted, entered, exited) = self.functions.values_unordered()
@@ -129,6 +135,10 @@ impl JitStats {
             self.total_compile_time.as_secs_f64() * 1e3, self.total_code_size);
         let _ = writeln!(out, "jit: calls through the dispatcher: {interpreted} interpreted, \
             {entered} interpreter -> native ({planned} planned), {exited} native -> interpreter");
+        if self.instances_compiled > 0 || self.work_samples > 0 {
+            let _ = writeln!(out, "jit: instances: {} compiled, {} samples of generics' work",
+                self.instances_compiled, self.work_samples);
+        }
         let loops_entered: u64 = self.functions.values_unordered().map(|f| f.loops_entered).sum();
         let _ = writeln!(out, "jit: loops: {} entries compiled ({} refused), {} frames entered them",
             self.osr_compiled_count, self.osr_refused_count, loops_entered);

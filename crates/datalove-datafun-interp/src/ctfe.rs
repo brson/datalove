@@ -599,10 +599,78 @@ unsafe fn borrow_packed(
     }
 }
 
+/// The type a descriptor describes, or `None` for one that is no type a
+/// program has: a template's `Param`, for one.
+///
+/// How a run-time specializer reads the binding a call was made at. A
+/// descriptor carries the whole of a type, struct field names and enum
+/// variants included, and `IrType` is structural, so this is exact for every
+/// type the tydesc table builds; the caller can check by building the
+/// descriptor again and comparing.
+pub fn ir_type_of_tydesc(tydesc: *const datalove_rtdt::TyDesc) -> Option<IrType> {
+    // SAFETY: the caller's descriptor, which is live for the call it came with.
+    let tydesc = unsafe { datalove_rtdt::TyDescRef::from_ptr(tydesc) };
+    match ir_type_from_tydesc(tydesc) {
+        Ok(ty) if !ty.is_dynamic() => Some(ty),
+        _ => None,
+    }
+}
+
 /// Convert a runtime type descriptor back to an IrType.
 ///
-/// This is used for extracting dynamically-typed values like Error contents.
+/// This is used for extracting dynamically-typed values like Error contents,
+/// and the binding a call to a generic was made at.
+///
+/// A recursive type's descriptor is a graph with a cycle in it, which is read
+/// back as a `Rec` around each part a part below it leads back to, and a
+/// `RecVar` where it does. That takes two walks: the first finds those parts,
+/// and the second reads the type knowing which are binders.
 fn ir_type_from_tydesc(tydesc: datalove_rtdt::TyDescRef) -> Result<IrType, Unreadable> {
+    let mut walk = ReadWalk::default();
+    read_type(tydesc, &mut walk)?;
+    let mut walk = ReadWalk { binders_known: true, reached_again: walk.reached_again, ..ReadWalk::default() };
+    read_type(tydesc, &mut walk)
+}
+
+/// Where `read_type` is in a descriptor graph.
+#[derive(Default)]
+struct ReadWalk {
+    /// The descriptors from the root to the one being read.
+    path: Vec<*const datalove_rtdt::TyDesc>,
+    /// Those a part below them leads back to: the binders.
+    reached_again: bct::lookup::LookupSet<*const datalove_rtdt::TyDesc>,
+    /// Whether `reached_again` is complete, as it is on the second walk.
+    binders_known: bool,
+    /// The binders enclosing the descriptor being read, innermost last.
+    binders: Vec<*const datalove_rtdt::TyDesc>,
+}
+
+/// One step of `ir_type_from_tydesc`.
+fn read_type(tydesc: datalove_rtdt::TyDescRef, walk: &mut ReadWalk) -> Result<IrType, Unreadable> {
+    let at = tydesc.as_ptr();
+    if walk.path.contains(&at) {
+        if !walk.binders_known {
+            walk.reached_again.insert(at);
+            return Ok(IrType::RecVar(0));
+        }
+        let binder = walk.binders.iter().rposition(|&b| b == at).expect("a part led back to is a binder");
+        return Ok(IrType::RecVar((walk.binders.len() - 1 - binder) as u32));
+    }
+    let binds = walk.binders_known && walk.reached_again.contains(&at);
+    walk.path.push(at);
+    if binds {
+        walk.binders.push(at);
+    }
+    let ty = read_type_at(tydesc, walk);
+    if binds {
+        walk.binders.pop();
+    }
+    walk.path.pop();
+    Ok(if binds { IrType::Rec(Box::new(ty?)) } else { ty? })
+}
+
+/// A descriptor not yet on the path, read with its parts.
+fn read_type_at(tydesc: datalove_rtdt::TyDescRef, walk: &mut ReadWalk) -> Result<IrType, Unreadable> {
     use datalove_rtdt::TyTag;
 
     match tydesc.type_tag() {
@@ -632,32 +700,33 @@ fn ir_type_from_tydesc(tydesc: datalove_rtdt::TyDescRef) -> Result<IrType, Unrea
         // whatever it was built from. A const of a result whose error held a
         // tuple could not be evaluated at all.
         TyTag::Option => Ok(IrType::Option(Box::new(
-            ir_type_from_tydesc(tydesc.option_inner_ty())?))),
+            read_type(tydesc.option_inner_ty(), walk)?))),
         TyTag::Result => Ok(IrType::Result(Box::new(
-            ir_type_from_tydesc(tydesc.result_ok_ty())?))),
+            read_type(tydesc.result_ok_ty(), walk)?))),
         TyTag::List => Ok(IrType::List(Box::new(
-            ir_type_from_tydesc(tydesc.list_element_ty())?))),
+            read_type(tydesc.list_element_ty(), walk)?))),
         TyTag::Set => Ok(IrType::Set(Box::new(
-            ir_type_from_tydesc(tydesc.set_element_ty())?))),
+            read_type(tydesc.set_element_ty(), walk)?))),
         TyTag::Map => Ok(IrType::Map(
-            Box::new(ir_type_from_tydesc(tydesc.map_key_ty())?),
-            Box::new(ir_type_from_tydesc(tydesc.map_value_ty())?),
+            Box::new(read_type(tydesc.map_key_ty(), walk)?),
+            Box::new(read_type(tydesc.map_value_ty(), walk)?),
         )),
         TyTag::Tensor => Ok(IrType::Tensor(
-            Box::new(ir_type_from_tydesc(tydesc.tensor_element_ty())?),
+            Box::new(read_type(tydesc.tensor_element_ty(), walk)?),
             tydesc.tensor_rank(),
         )),
         TyTag::Tuple => {
             let mut fields = Vec::new();
             for field in tydesc.iter_tuple_fields() {
-                fields.push(ir_type_from_tydesc(field.tydesc())?);
+                fields.push(read_type(field.tydesc(), walk)?);
             }
-            Ok(IrType::Tuple(fields))
+            // `()` is described as the tuple of no fields.
+            Ok(if fields.is_empty() { IrType::Unit } else { IrType::Tuple(fields) })
         }
         TyTag::Struct => {
             let mut fields = Vec::new();
             for field in tydesc.iter_struct_fields() {
-                fields.push((field.name().S(), ir_type_from_tydesc(field.tydesc())?));
+                fields.push((field.name().S(), read_type(field.tydesc(), walk)?));
             }
             Ok(IrType::Struct(fields))
         }
@@ -666,7 +735,7 @@ fn ir_type_from_tydesc(tydesc: datalove_rtdt::TyDescRef) -> Result<IrType, Unrea
             for column in tydesc.table_column_tydescs() {
                 columns.push((
                     column.name().S(),
-                    Box::new(ir_type_from_tydesc(column.tydesc())?),
+                    Box::new(read_type(column.tydesc(), walk)?),
                 ));
             }
             Ok(IrType::Table(columns))
@@ -674,7 +743,7 @@ fn ir_type_from_tydesc(tydesc: datalove_rtdt::TyDescRef) -> Result<IrType, Unrea
         TyTag::Atom => Ok(IrType::Atom(tydesc.atom_info().0.S())),
         TyTag::Term => {
             let (name, payload) = tydesc.term_info();
-            Ok(IrType::Term(name.S(), Box::new(ir_type_from_tydesc(payload)?)))
+            Ok(IrType::Term(name.S(), Box::new(read_type(payload, walk)?)))
         }
         TyTag::Enum => {
             let info = tydesc.enum_info();
@@ -683,7 +752,7 @@ fn ir_type_from_tydesc(tydesc: datalove_rtdt::TyDescRef) -> Result<IrType, Unrea
                 let variant = info.variant(i).ok_or_else(|| Unreadable(
                     "enum variant out of bounds".S()))?;
                 let payload = match variant.payload() {
-                    core::option::Option::Some(ty) => Some(ir_type_from_tydesc(ty)?),
+                    core::option::Option::Some(ty) => Some(read_type(ty, walk)?),
                     core::option::Option::None => None,
                 };
                 variants.push((variant.name().S(), payload));

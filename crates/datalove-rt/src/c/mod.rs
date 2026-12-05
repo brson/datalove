@@ -63,7 +63,7 @@ pub use datalove_rti::{RtHeader, ABANDONED_FOR_ERROR, ABANDONED_FOR_FAILURE, ABA
 /// the runtime owns constants for the types that pack into a `data`'s own
 /// words and so have none of their own to lend. Two descriptions of one type
 /// sit at different addresses and still describe it.
-fn same_tydesc(a: &rtdt::TyDesc, b: &rtdt::TyDesc) -> bool {
+pub fn same_tydesc(a: &rtdt::TyDesc, b: &rtdt::TyDesc) -> bool {
     crate::c::impls::cmp::eq_tydesc(rtdt::TyDescRef::from_ref(a), rtdt::TyDescRef::from_ref(b))
 }
 

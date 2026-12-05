@@ -1,0 +1,152 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "module",
+            name: Some("local/test/main"),
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    fn wrap(p0):
+                      desc0 = param<0>
+                      desc1 = option<param<0>> of desc0
+                    block0:
+                        v0 = move p0
+                        v1 = some v0
+                        return v1
+                    
+                    fn pick(p0, p1, p2):
+                      desc0 = param<0>
+                    block0:
+                        v0 = copy p2
+                        branch v0, block1, block2
+                    block1:
+                        v1 = move p0
+                        drop p1
+                        return v1
+                    block2:
+                        goto block3
+                    block3:
+                        v2 = move p1
+                        drop p0
+                        return v2
+                    
+                    fn count(p0):
+                    block0:
+                        v0 = const 0u32
+                        store.copy s0, v0
+                        v1 = const 0u32
+                        store.copy s1, v1
+                        goto block1
+                    block1:
+                        v2 = lt s1, p0
+                        branch v2, block2, block9
+                    block2:
+                        v3 = const 1.5f64
+                        v4 = list []
+                        v5 = pack tuple/2 {v3, v4}
+                        v6 = const 0.5f64
+                        v7 = list [v5]
+                        v8 = pack tuple/2 {v6, v7}
+                        v9 = const 2.5f64
+                        v10 = list []
+                        v11 = pack tuple/2 {v9, v10}
+                        v12 = const 3u32
+                        v13 = lt s1, v12
+                        v14 = call m0.u1(v8, v11, v13) <rec<tuple<f64, list<self<0>>>>>
+                        v15 = call m0.u0(v14) <rec<tuple<f64, list<self<0>>>>>
+                        v16, v17 = unwrap_option v15
+                        branch v17, block3, block7
+                    block3:
+                        (v18, v19) = unpack v16
+                        v20 = const 1f64
+                        v21 = lt v18, v20
+                        branch v21, block4, block5
+                    block4:
+                        v22 = const 1u32
+                        add.wrap.assign s0, v22
+                        goto block6
+                    block5:
+                        goto block6
+                    block6:
+                        drop v19
+                        goto block8
+                    block7:
+                        goto block8
+                    block8:
+                        v23 = const 1u32
+                        add.wrap.assign s1, v23
+                        goto block1
+                    block9:
+                        v24 = load.copy s0
+                        v25 = ok v24
+                        return v25
+                """,
+            ),
+            output: "",
+        ),
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = const 50u32
+                        v1 = call m0.u2(v0)
+                        debuglog v1
+                        drop v1
+                        v2 = const 0.5f64
+                        v3 = const 1.5f64
+                        v4 = list []
+                        v5 = pack tuple/2 {v3, v4}
+                        v6 = list [v5]
+                        v7 = pack tuple/2 {v2, v6}
+                        v8 = const 0u32
+                        store.copy s0, v8
+                        v9 = const 0u32
+                        store.copy s1, v9
+                        goto block1
+                    block1:
+                        v10 = const 50u32
+                        v11 = lt s1, v10
+                        branch v11, block2, block6
+                    block2:
+                        v12 = clone v7
+                        v13 = call m0.u0(v12) <rec<tuple<f64, list<self<0>>>>>
+                        v14, v15 = unwrap_option v13
+                        branch v15, block3, block4
+                    block3:
+                        v16 = const 1u32
+                        add.wrap.assign s0, v16
+                        drop v14
+                        goto block5
+                    block4:
+                        goto block5
+                    block5:
+                        v17 = const 1u32
+                        add.wrap.assign s1, v17
+                        goto block1
+                    block6:
+                        debuglog s0
+                        unit_end_drop v7
+                        unit_end
+                """,
+            ),
+            output: "(fragment executed)",
+            debug_output: Some("ok 3\n50\n"),
+        ),
+    ],
+)

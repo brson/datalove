@@ -1,0 +1,65 @@
+// expect-instances: made
+----------
+module local/test/main
+----------
+
+// Generics called many times at a recursive type, a tree.
+//
+// A JIT specializing at run time reads the binding of a hot generic back
+// out of its call's descriptors to make the instance there, and a recursive
+// type's descriptor is a graph with a cycle in it. Reading it back did not
+// know `rec`, and followed the cycle until the stack ran out. Found by
+// worldgen_engine_tests under the jitspec engine.
+
+fun wrap<T>(x: T): ?T
+  ret some x
+end fun
+
+fun pick<T>(a: T, b: T, first: bool): T
+  if first
+    ret a
+  end if
+  ret b
+end fun
+
+fun count(n: u32): !u32
+  var total: u32 = 0
+  var i: u32 = 0
+  loop while i .< n
+    let leaf: rec R (f64, [R]) = (: f64 / 1.5, : [rec R (f64, [R])] / [])
+    let tree: rec R (f64, [R]) = (: f64 / 0.5, : [rec R (f64, [R])] / [leaf])
+    let other: rec R (f64, [R]) = (: f64 / 2.5, : [rec R (f64, [R])] / [])
+    let chosen = pick(tree, other, i .< 3)
+    if wrap(chosen) |t|
+      let (v, kids) = t
+      if v .< 1.0
+        set total +%= 1
+      end if
+    end if
+    set i +%= 1
+  end loop
+  ret ok total
+end fun
+
+----------
+scriptunit-fragment
+----------
+
+require module local/test/main
+import main.count
+import main.wrap
+
+debuglog count(50)
+
+// And from the script's own code, which the interpreter runs, so that the
+// binding is read back from the call's descriptor.
+let tree: rec R (f64, [R]) = (: f64 / 0.5, : [rec R (f64, [R])] / [(: f64 / 1.5, : [rec R (f64, [R])] / [])])
+var wrapped: u32 = 0
+var i: u32 = 0
+loop while i .< 50
+  if wrap(tree@) |t|
+    set wrapped +%= 1
+  end if
+  set i +%= 1
+end loop
+debuglog wrapped

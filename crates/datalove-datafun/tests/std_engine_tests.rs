@@ -340,15 +340,17 @@ fn specialized(
     let backends: [(&str, &str, &dyn Fn() -> Result<String, String>); 4] = [
         ("Spec", "spec", &|| run_with_executor(
             db, compiled, descriptor, script_text, Engine::IrWalker, None, "Spec", all).map(|(value, _)| value)),
-        ("Spec JIT", "specjit", &|| under_jit(db, compiled, descriptor, script_text, Engine::IrWalker, 1, None, "Spec JIT", all)),
-        ("Spec OSR", "specosr", &|| under_jit(db, compiled, descriptor, script_text, Engine::Bytecode, u32::MAX, Some(2), "Spec OSR", all)),
+        ("Spec JIT", "specjit", &|| under_jit(db, compiled, descriptor, script_text, Engine::IrWalker, 1, None, false, "Spec JIT", all)),
+        ("Spec OSR", "specosr", &|| under_jit(db, compiled, descriptor, script_text, Engine::Bytecode, u32::MAX, Some(2), false, "Spec OSR", all)),
         ("Spec AOT", "specaot", &|| run_aot(db, compiled, script_text, rider_lib_paths, all)),
     ];
     disagreements(&backends, interp_value)
 }
 
 /// Run `script_text` under the JIT, compiling a function on call `threshold`
-/// and, with `osr_threshold`, entering a loop after that many iterations.
+/// and, with `osr_threshold`, entering a loop after that many iterations;
+/// with `jit_specialize`, moving generics up to instances at run time, with
+/// a sample of the binding at every unit of a generic's work.
 ///
 /// Caught rather than allowed to propagate, so that a jit that panics on one
 /// fixture is reported as that fixture disagreeing with the interpreter
@@ -364,6 +366,7 @@ fn under_jit(
     engine: Engine,
     threshold: u32,
     osr_threshold: Option<u32>,
+    jit_specialize: bool,
     name: &str,
     generics: GenericsPolicy,
 ) -> Result<String, String> {
@@ -372,6 +375,10 @@ fn under_jit(
             .map_err(|e| format!("JIT engine creation failed: {}", e))?;
         if let Some(iterations) = osr_threshold {
             jit.set_osr_threshold(iterations);
+        }
+        if jit_specialize {
+            jit.set_specialize(true);
+            jit.set_work_sample(1);
         }
         let (value, _) = run_with_executor(
             db, compiled, descriptor, script_text, engine, Some(Box::new(jit)), name, generics)?;
@@ -418,8 +425,11 @@ fn compare_backends(
     rider_lib_paths: &[PathBuf],
     interp_value: &str,
 ) -> Vec<String> {
+    let specializing = |engine: Engine, threshold: u32, osr_threshold: Option<u32>, name: &str| {
+        under_jit(db, compiled, descriptor, script_text, engine, threshold, osr_threshold, true, name, GenericsPolicy::Off)
+    };
     let under_jit = |engine: Engine, threshold: u32, osr_threshold: Option<u32>, name: &str| {
-        under_jit(db, compiled, descriptor, script_text, engine, threshold, osr_threshold, name, GenericsPolicy::Off)
+        under_jit(db, compiled, descriptor, script_text, engine, threshold, osr_threshold, false, name, GenericsPolicy::Off)
     };
     let interpreted = |engine: Engine, name: &str| {
         run_with_executor(db, compiled, descriptor, script_text, engine, None, name, GenericsPolicy::Off)
@@ -429,7 +439,7 @@ fn compare_backends(
     // Every other backend, by its name here and its name to
     // `engine_enabled`, compared against the interpreter. All errors are
     // fatal.
-    let backends: [(&str, &str, &dyn Fn() -> Result<String, String>); 7] = [
+    let backends: [(&str, &str, &dyn Fn() -> Result<String, String>); 9] = [
         ("Bytecode", "bytecode", &|| interpreted(Engine::Bytecode, "Bytecode")),
         // The bytecode without its optimization pass, for the pass's rules
         // to be checked against.
@@ -442,6 +452,13 @@ fn compare_backends(
         // partway through a call.
         ("Bytecode JIT", "jit", &|| under_jit(Engine::Bytecode, 1, None, "Bytecode JIT")),
         ("OSR", "osr", &|| under_jit(Engine::Bytecode, u32::MAX, Some(2), "OSR")),
+        // The bytecode JIT moving generics up to instances at run time: with
+        // every function compiled on its first call, and with a function
+        // compiled on its third and every loop entered at its second
+        // iteration, so that generics' code counts its work in entries at
+        // loops too, and instances are compiled from inside them.
+        ("JIT spec", "jitspec", &|| specializing(Engine::Bytecode, 1, None, "JIT spec")),
+        ("JIT spec OSR", "jitspecosr", &|| specializing(Engine::Bytecode, 3, Some(2), "JIT spec OSR")),
         ("AOT", "aot", &|| run_aot(db, compiled, script_text, rider_lib_paths, GenericsPolicy::Off)),
         ("C AOT", "c", &|| run_c_aot(db, compiled, script_text, rider_lib_paths)),
     ];
