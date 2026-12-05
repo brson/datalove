@@ -749,7 +749,7 @@ impl DocsCommand {
             },
             DocSet {
                 input_dir: &botdocs_dir,
-                mount: "bot",
+                mount: "botdocs",
                 static_assets: botdocs_assets,
                 extra_context: &[("cross_link_label", "Mandocs"), ("production", production)],
                 link_context: &[("cross_link_url", "../mandocs/README.md")],
