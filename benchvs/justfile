@@ -24,6 +24,7 @@ build:
     cargo build -p datalove-cli --release
     mkdir -p {{aotdir}}
     for b in {{benches}}; do {{datalove}} aot-compile --link $b.dfs -o {{aotdir}}/$b; done
+    for b in {{benches}}; do {{datalove}} aot-compile --link --specialize-generics $b.dfs -o {{aotdir}}/$b-spec; done
     javac -d {{javadir}} *.java
 
 # Install V8's shell, d8, as ~/.jsvu/bin/v8.
@@ -59,13 +60,15 @@ bench-one name:
     @echo ""
 
 # Time every implementation, splitting datalove's into compiling and running,
-# and keep the result in ../target/benchvs/history; see record.py.
+# and keep the result in ../target/benchvs/history; see record.py. `-P` keeps
+# this directory off Python's path, where the json bench, json.py, would be
+# imported in place of the standard library's json.
 record *names: build
-    PYTHON={{python}} uv run --no-project record.py {{names}}
+    PYTHON={{python}} uv run --no-project python -P record.py {{names}}
 
 # Compare two recordings, the latest two by default, flagging what moved.
 compare *files:
-    uv run --no-project compare.py {{files}}
+    uv run --no-project python -P compare.py {{files}}
 
 # Datalove has only `debuglog`, which writes to stderr.
 # Print every implementation's output, failing if any disagree.

@@ -130,6 +130,10 @@ struct ScriptCommand {
     /// Print to stderr how long compiling and running took.
     #[arg(long)]
     time: bool,
+    /// Point every call to a generic at concrete types at an instance of it,
+    /// compiled for those types, rather than at the generic.
+    #[arg(long)]
+    specialize_generics: bool,
 }
 
 #[derive(clap::Args)]
@@ -139,6 +143,10 @@ struct ScriptIrCommand {
     /// Run without loading the sys library.
     #[arg(long)]
     no_sys: bool,
+    /// Point every call to a generic at concrete types at an instance of it,
+    /// compiled for those types, rather than at the generic.
+    #[arg(long)]
+    specialize_generics: bool,
 }
 
 #[derive(clap::Args)]
@@ -164,6 +172,10 @@ struct AotCompileCommand {
     /// there is no single object file to hand back.
     #[arg(long)]
     c: bool,
+    /// Point every call to a generic at concrete types at an instance of it,
+    /// compiled for those types, rather than at the generic.
+    #[arg(long)]
+    specialize_generics: bool,
 }
 
 #[derive(clap::Args)]
@@ -431,7 +443,17 @@ impl ReplCommand {
     }
 }
 
+/// The policy `--specialize-generics` asks for.
+fn generics_policy(specialize: bool) -> datalove::datafun::instances::GenericsPolicy {
+    use datalove::datafun::instances::GenericsPolicy;
+    if specialize { GenericsPolicy::All } else { GenericsPolicy::Off }
+}
+
 impl ScriptCommand {
+    fn generics(&self) -> datalove::datafun::instances::GenericsPolicy {
+        generics_policy(self.specialize_generics)
+    }
+
     fn run(&self, fs: &dyn Fs) -> AnyResult<()> {
         use datalove::datafun;
         use datalove::datafun_jit::{
@@ -440,7 +462,7 @@ impl ScriptCommand {
 
         let start = std::time::Instant::now();
         let db = datafun::Database::default();
-        let script = compile::compile_script(fs, &db, &self.file_path, self.no_sys)?;
+        let script = compile::compile_script(fs, &db, &self.file_path, self.no_sys, self.generics())?;
 
         // The production defaults: compiling a function on its hundredth
         // call, and a loop's code, by OSR, on its thousandth iteration. On
@@ -518,9 +540,13 @@ impl ScriptCommand {
 }
 
 impl ScriptIrCommand {
+    fn generics(&self) -> datalove::datafun::instances::GenericsPolicy {
+        generics_policy(self.specialize_generics)
+    }
+
     fn run(&self, fs: &dyn Fs) -> AnyResult<()> {
         let db = datalove::datafun::Database::default();
-        let script = compile::compile_script(fs, &db, &self.file_path, self.no_sys)?;
+        let script = compile::compile_script(fs, &db, &self.file_path, self.no_sys, self.generics())?;
         println!("{}", script.ir_unit);
         Ok(())
     }
@@ -531,7 +557,7 @@ impl ScriptIrCommand {
     /// order the indexes were given.
     fn run_drops(&self, fs: &dyn Fs) -> AnyResult<()> {
         let db = datalove::datafun::Database::default();
-        let script = compile::compile_script(fs, &db, &self.file_path, self.no_sys)?;
+        let script = compile::compile_script(fs, &db, &self.file_path, self.no_sys, self.generics())?;
         let compiler = script.compiler();
         let mut analyses = compiler.unit_function_analyses(compiler.unit_count() - 1);
         analyses.sort_by(|a, b| a.0.cmp(&b.0));
@@ -543,11 +569,15 @@ impl ScriptIrCommand {
 }
 
 impl AotCompileCommand {
+    fn generics(&self) -> datalove::datafun::instances::GenericsPolicy {
+        generics_policy(self.specialize_generics)
+    }
+
     fn run(&self, fs: &dyn Fs) -> AnyResult<()> {
         use datalove::datafun::driver::{aot, rider_build};
 
         let db = datalove::datafun::Database::default();
-        let script = compile::compile_script(fs, &db, &self.file_path, self.no_sys)?;
+        let script = compile::compile_script(fs, &db, &self.file_path, self.no_sys, self.generics())?;
         let registry = script.compiled.module_registry();
         let ir_unit = &script.ir_unit;
         let work_dir = script.descriptor.work_dir.as_ref()

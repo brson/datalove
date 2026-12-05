@@ -13,6 +13,7 @@ use datalove::datafun::driver::{
     ScriptCompilationResult, ScriptCompiler, TypecheckResult, WorkspaceDescriptor,
 };
 use datalove::datafun::driver::rider_load::RiderNatives;
+use datalove::datafun::instances::GenericsPolicy;
 use datalove::datafun_ir::IrCodeUnit;
 use datalove::vio::Fs;
 
@@ -42,16 +43,21 @@ pub struct CompiledScript<'db> {
 /// The workspace gets this installation's work dir whether or not it is used:
 /// with `DATALOVE_BUILD_SYS_RIDERS` set the riders are built rather than taken
 /// from this binary, and that is where they build.
+///
+/// `generics` says which calls to generics, in the modules and in the script,
+/// are pointed at instances of them; see `botdocs/plan-monomorphization.md`.
 pub fn compile_script<'db>(
     fs: &dyn Fs,
     db: &'db datalove::datafun::Database,
     path: &Path,
     no_sys: bool,
+    generics: GenericsPolicy,
 ) -> AnyResult<CompiledScript<'db>> {
     let cwd = fs.current_dir();
     let sys = datalove::sys_packages::system_library();
-    let descriptor = WorkspaceDescriptor::for_command(fs, &sys, no_sys, Some(path))?
+    let mut descriptor = WorkspaceDescriptor::for_command(fs, &sys, no_sys, Some(path))?
         .with_work_dir(datalove::paths::work_dir()?);
+    descriptor.options.generics = generics;
 
     // The script is what says where compilation starts.
     let source = fs.read_to_string(path)
@@ -68,6 +74,7 @@ pub fn compile_script<'db>(
 
     let mut compiler = compiled.script_compiler_default(db)
         .expect("script_compiler should succeed after error check");
+    compiler.set_generics_policy(generics);
     let unit = compiler.compile_fragment(&source);
     let files = descriptor.source_files(&module_compiler);
     check_unit(&compiler, &unit, &files, path, &LineOffsets::default(), cwd)?;

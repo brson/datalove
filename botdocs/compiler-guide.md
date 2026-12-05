@@ -2176,7 +2176,7 @@ Most live in `crates/datalove-datafun/tests`.
 | `ir_lower_tests` | IR lowering from worldfiles |
 | `ir_lower_script_tests` | Script IR lowering |
 | `ir_serial_tests` | IR serialization round-trip |
-| `engine_tests` (in `datalove-tests`) | Every program in `fixtures/engines/` on the IR walker, checked against its expected file, and on the bytecode, the bytecode without its optimization pass (`bytecode/opt.rs`), the JIT, a chaos dispatcher, a JIT that enters every function's loops early by OSR and compiles nothing else, Cranelift AOT, C AOT, and with const inlining or specialization off, each compared with the IR walker in process. The fixture directives are documented in `engine_tests.rs` |
+| `engine_tests` (in `datalove-tests`) | Every program in `fixtures/engines/` on the IR walker, checked against its expected file, and on the bytecode, the bytecode without its optimization pass (`bytecode/opt.rs`), the JIT, a chaos dispatcher, a JIT that enters every function's loops early by OSR and compiles nothing else, Cranelift AOT, C AOT, with const inlining or specialization off, and with calls to generics pointed at instances on the IR walker, the JIT, the chaos dispatcher and Cranelift AOT, each compared with the IR walker in process. The fixture directives are documented in `engine_tests.rs` |
 | `aot_layout_tests` | Cranelift AOT layout compatibility |
 | `layout_conformance_tests` | `ir::layout` against `rtdt::layout`, both directions |
 | `native_rider_tests` | End-to-end native rider calls |

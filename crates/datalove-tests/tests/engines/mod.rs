@@ -24,13 +24,20 @@
 //! - **nospec**: the bytecode with comptime specialization off.
 //! - **spec**: the IR walker with every call to a generic at concrete bindings
 //!   pointed at an instance of it (`GenericsPolicy::All`).
-//! - **specchaos**: the same, a coin per call site, seeded from the program.
+//! - **specjit**: the same on the JIT, compiling every function on its first
+//!   call.
+//! - **specchaos**: the bytecode under the chaos dispatcher, with a coin per
+//!   call site for whether it calls an instance, seeded from the program: an
+//!   instance and its generic, each compiled or interpreted, meet at every
+//!   kind of call.
+//! - **specaot**: the aot engine with every call pointed at an instance.
 //!
-//! The last four compile differently, so they are held to the reference's
-//! outputs and debug logs, not to its IR, and only for a program the reference
-//! compiled without error: a `const` that fails to evaluate is a compile error,
-//! and at run time it is a value. Under Miri only the interpreted
-//! engines without a JIT run.
+//! The last six compile differently, so they are held to the reference's
+//! outputs and debug logs (specaot, like aot, to its debug log), not to its
+//! IR, and only for a program the reference compiled without error: a `const`
+//! that fails to evaluate is a compile error, and at run time it is a value.
+//! Under Miri only the interpreted engines without a JIT run, and specchaos
+//! runs without its dispatcher.
 //!
 //! A program opts out of an engine with a comment before its first section,
 //! `// engines: -aot -c`, for what that backend does not support.
@@ -45,6 +52,8 @@
 //!   lowered left an instruction of these kinds to the IR walker.
 //! - `// expect-osr: entered`: the osr run entered compiled code at some loop,
 //!   and was refused at none.
+//! - `// expect-instances: made`: the spec run made an instance of some
+//!   generic.
 
 use datalove_datafun_compiler::instances::GenericsPolicy;
 use std::path::{Path, PathBuf};
@@ -87,9 +96,11 @@ pub struct Tally {
     /// The same for the `osr` engine.
     osr_loops: u32,
     osr_loops_refused: u32,
-    /// The same for the `jit` engine, whose loops are compiled with their
-    /// functions and so should never be entered on their own.
+    /// The same for the `jit` and `specjit` engines, whose loops are compiled
+    /// with their functions and so should never be entered on their own.
     jit_loops: u32,
+    /// Instances of generics the `spec` engine made.
+    instances: usize,
     /// The bytecode's ops some body was lowered to, by kind.
     bytecode_ops: BTreeSet<String>,
     /// The IR instructions, by kind, the bytecode left to the IR walker.
@@ -115,6 +126,7 @@ impl Tally {
             osr_loops: 0,
             osr_loops_refused: 0,
             jit_loops: 0,
+            instances: 0,
             bytecode_ops: BTreeSet::new(),
             escaped: BTreeSet::new(),
         }
@@ -136,6 +148,7 @@ impl Tally {
         self.osr_loops += other.osr_loops;
         self.osr_loops_refused += other.osr_loops_refused;
         self.jit_loops += other.jit_loops;
+        self.instances += other.instances;
         self.bytecode_ops.extend(other.bytecode_ops.iter().cloned());
         self.escaped.extend(other.escaped.iter().cloned());
     }
@@ -160,11 +173,13 @@ enum Differential {
     NoConst,
     NoSpec,
     Spec,
+    SpecJit,
     SpecChaos,
+    SpecAot,
 }
 
 impl Differential {
-    const ALL: [Differential; 11] = [
+    const ALL: [Differential; 13] = [
         Differential::Bytecode,
         Differential::Plain,
         Differential::Jit,
@@ -175,7 +190,9 @@ impl Differential {
         Differential::NoConst,
         Differential::NoSpec,
         Differential::Spec,
+        Differential::SpecJit,
         Differential::SpecChaos,
+        Differential::SpecAot,
     ];
 
     fn name(self) -> &'static str {
@@ -190,7 +207,9 @@ impl Differential {
             Differential::NoConst => "noconst",
             Differential::NoSpec => "nospec",
             Differential::Spec => "spec",
+            Differential::SpecJit => "specjit",
             Differential::SpecChaos => "specchaos",
+            Differential::SpecAot => "specaot",
         }
     }
 }
@@ -203,6 +222,7 @@ struct Preamble {
     bytecode_ops: Vec<String>,
     bytecode_lowered: Vec<String>,
     osr_entered: bool,
+    instances_made: bool,
 }
 
 fn preamble(source: &str) -> Result<Preamble, String> {
@@ -227,6 +247,11 @@ fn preamble(source: &str) -> Result<Preamble, String> {
                 return Err(format!("`expect-osr:` takes `entered`, not `{}`", what.trim()));
             }
             out.osr_entered = true;
+        } else if let Some(what) = line.strip_prefix("// expect-instances:") {
+            if what.trim() != "made" {
+                return Err(format!("`expect-instances:` takes `made`, not `{}`", what.trim()));
+            }
+            out.instances_made = true;
         }
     }
     Ok(out)
@@ -341,7 +366,7 @@ impl ExecutorHooks for Setup {
                     tally.osr_loops += stats.osr_compiled_count;
                     tally.osr_loops_refused += stats.osr_refused_count;
                 }
-                Some(Differential::Jit) => {
+                Some(Differential::Jit | Differential::SpecJit) => {
                     TALLY.lock().X().jit_loops += stats.osr_compiled_count;
                 }
                 _ => {}
@@ -379,6 +404,20 @@ fn analyze(parsed: &ParsedWorldfile, options: AnalysisOptions, setup: Setup) -> 
     let ron = ron::ser::to_string_pretty(&analysis, config)
         .map_err(|e| format!("failed to serialize to RON: {e}"))?;
     Ok((analysis, expand_ir_strings(&ron)))
+}
+
+/// How many instances of generics the lowered IR of `analysis` defines.
+fn instances_in(analysis: &Analysis) -> usize {
+    let infix = datalove_datafun_compiler::instances::INSTANCE_INFIX;
+    analysis.sections.iter()
+        .filter_map(|s| match &s.lowering {
+            LoweringResult::Success { ir } => Some(ir),
+            _ => None,
+        })
+        .flat_map(|ir| ir.lines())
+        .filter(|line| line.strip_prefix("fn ")
+            .and_then(|rest| rest.split_once('(')).is_some_and(|(name, _)| name.contains(infix)))
+        .count()
 }
 
 /// What running a program observes, one line per script unit: its result
@@ -425,6 +464,10 @@ fn aot_applies(parsed: &ParsedWorldfile, reference: &Analysis) -> bool {
     fragments == 1 && only_modules && compiled_cleanly(reference) && all_ran
 }
 
+/// Builds a compiled fragment with an AOT backend and runs it, returning its
+/// stderr.
+type BuildAndRun = fn(&IrCodeUnit, &FunctionRegistry, &[PathBuf], &Path) -> Result<String, String>;
+
 /// Compile the fragment for an AOT backend and hand it to `build_and_run`,
 /// which returns the program's stderr.
 ///
@@ -433,14 +476,16 @@ fn aot_applies(parsed: &ParsedWorldfile, reference: &Analysis) -> bool {
 fn run_aot(
     parsed: &ParsedWorldfile,
     system: Option<&SystemLibrary>,
-    build_and_run: fn(&IrCodeUnit, &FunctionRegistry, &[PathBuf], &Path) -> Result<String, String>,
+    generics: GenericsPolicy,
+    build_and_run: BuildAndRun,
 ) -> Result<String, String> {
     let db = datafun::Database::default();
     let (mut module_compiler, workspace) = datafun::worldfile_analysis::worldfile_module_compiler(
-        &db, &parsed.sections, CompilerOptions::default(), system);
+        &db, &parsed.sections, CompilerOptions { generics, ..CompilerOptions::default() }, system);
     let compiled = module_compiler.compile(&db);
     let mut compiler = compiled.script_compiler_default(&db)
         .ok_or("the modules did not compile")?;
+    compiler.set_generics_policy(generics);
     let source = parsed.sections.iter()
         .find_map(|s| match s {
             WorldfileSection::ScriptFragment { source } => Some(source.as_str()),
@@ -552,7 +597,7 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
         let variant = match engine {
             Differential::NoConst => Some(AnalysisOptions { skip_const_inlining: true, ..base.C() }),
             Differential::NoSpec => Some(AnalysisOptions { skip_specialization: true, ..base.C() }),
-            Differential::Spec => Some(AnalysisOptions { generics: GenericsPolicy::All, ..base.C() }),
+            Differential::Spec | Differential::SpecJit => Some(AnalysisOptions { generics: GenericsPolicy::All, ..base.C() }),
             Differential::SpecChaos => Some(AnalysisOptions { generics: GenericsPolicy::Chaos { seed: derive_seed(seed, "generics") }, ..base.C() }),
             _ => None,
         };
@@ -561,16 +606,38 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
                 continue;
             }
             TALLY.lock().X().ran[i] += 1;
-            // Specialization is offered only to the IR walker so far.
-            let walker = if matches!(engine, Differential::Spec | Differential::SpecChaos) {
-                Engine::IrWalker
-            } else {
-                Engine::Bytecode
+            let setup = match engine {
+                Differential::Spec => Setup { engine: Engine::IrWalker, dispatcher: None, differential: Some(engine) },
+                Differential::SpecJit => Setup {
+                    differential: Some(engine),
+                    engine: Engine::IrWalker,
+                    dispatcher: Some(Box::new(JitEngine::new(1).map_err(|e| e.S())?)),
+                },
+                // Under Miri, without the JIT.
+                Differential::SpecChaos => Setup {
+                    differential: Some(engine),
+                    engine: Engine::Bytecode,
+                    dispatcher: if cfg!(miri) {
+                        None
+                    } else {
+                        Some(Box::new(
+                            OptimizingDispatcher::with_config(DispatcherConfig::chaos(derive_seed(seed, "dispatcher"))).map_err(|e| e.S())?,
+                        ))
+                    },
+                },
+                _ => Setup { engine: Engine::Bytecode, dispatcher: None, differential: Some(engine) },
             };
-            let (other, _) = analyze(&parsed, options, Setup { engine: walker, dispatcher: None, differential: Some(engine) })?;
+            let (other, _) = analyze(&parsed, options, setup)?;
             let (want, got) = (observed(&reference), observed(&other));
             if want != got {
                 return Err(format!("{} differs from the reference {}", engine.name(), first_difference(&want, &got)));
+            }
+            if engine == Differential::Spec {
+                let made = instances_in(&other);
+                TALLY.lock().X().instances += made;
+                if preamble.instances_made && made == 0 {
+                    return Err("the spec run made no instance".S());
+                }
             }
             continue;
         }
@@ -598,7 +665,9 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
                     Box::new(jit)
                 }),
             }),
-            Differential::Aot | Differential::C | Differential::NoConst | Differential::NoSpec | Differential::Spec | Differential::SpecChaos => None,
+            Differential::Aot | Differential::C | Differential::SpecAot
+                | Differential::NoConst | Differential::NoSpec
+                | Differential::Spec | Differential::SpecJit | Differential::SpecChaos => None,
         };
         if let Some(setup) = interpreted {
             TALLY.lock().X().ran[i] += 1;
@@ -617,12 +686,13 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
         if !aot_applies(&parsed, &reference) {
             continue;
         }
-        let build_and_run = match engine {
-            Differential::Aot => cranelift_build_and_run,
-            _ => c_build_and_run,
+        let (build_and_run, generics) = match engine {
+            Differential::Aot => (cranelift_build_and_run as BuildAndRun, GenericsPolicy::Off),
+            Differential::SpecAot => (cranelift_build_and_run as BuildAndRun, GenericsPolicy::All),
+            _ => (c_build_and_run as BuildAndRun, GenericsPolicy::Off),
         };
         TALLY.lock().X().ran[i] += 1;
-        let stderr = run_aot(&parsed, base.system.as_deref(), build_and_run)
+        let stderr = run_aot(&parsed, base.system.as_deref(), generics, build_and_run)
             .map_err(|e| format!("{}: {e}", engine.name()))?;
         let fragment = reference.sections.iter().find(|s| s.section_type == "scriptunit-fragment").X();
         let expected = fragment.debug_output.as_deref().unwrap_or("");
@@ -653,8 +723,8 @@ pub fn compile_errors(reference: &Analysis) -> String {
 }
 
 /// Report what each engine did over the programs `tally` counted; and, with
-/// `floors`, the chaos dispatcher and the osr engine have to have done
-/// something somewhere, or they tested nothing. A JIT that compiles every
+/// `floors`, the chaos dispatcher, the osr engine and the spec engine have to
+/// have done something somewhere, or they tested nothing. A JIT that compiles every
 /// function first must never have entered a loop by OSR, floors or not.
 pub fn report(tally: &Tally, floors: bool) -> Result<(), String> {
     let ran: Vec<_> = Differential::ALL.iter().zip(&tally.ran)
@@ -684,6 +754,12 @@ pub fn report(tally: &Tally, floors: bool) -> Result<(), String> {
         println!("osr: {osr} loops entered ({osr_refused} refused)");
         if floors && osr == 0 {
             return Err("the osr engine never entered a loop".S());
+        }
+    }
+    if datalove_exampletest::engine_enabled("spec") {
+        println!("spec: {} instances made", tally.instances);
+        if floors && tally.instances == 0 {
+            return Err("the spec engine never made an instance".S());
         }
     }
     if tally.jit_loops != 0 {

@@ -2,9 +2,12 @@
 
 Written October 2026, after generics by reference landed. Implemented as a
 proof: instances, and a compile-time pass that points call sites at them one
-at a time, tested on the IR walker and offered to nothing else. A run-time
-version in the JIT was built, measured and taken out; see [What a run-time
-experiment found](#what-a-run-time-experiment-found).
+at a time, tested on every engine and turned on by nothing but the tests and
+`--specialize-generics`. A run-time version in the JIT was built, measured
+and taken out; see [What a run-time experiment found](#what-a-run-time-experiment-found).
+A second round, in December, measured what the compile-time pass is worth to
+the tuned JIT and found the cost is somewhere else; see [The ceiling, and
+where generic code spends its time](#the-ceiling-and-where-generic-code-spends-its-time).
 This replaces an earlier plan written under erasure, which had to lower a
 generic again from source to get a concrete copy. Under the current design it
 does not.
@@ -38,6 +41,7 @@ into a caller.
 - [What exists](#what-exists)
 - [Testing](#testing)
 - [What a run-time experiment found](#what-a-run-time-experiment-found)
+- [The ceiling, and where generic code spends its time](#the-ceiling-and-where-generic-code-spends-its-time)
 - [Open questions](#open-questions)
 
 ## Why the old plan no longer applies
@@ -237,25 +241,32 @@ pass first.
 - The module graph's phase 5c'' (`tracked_lower.rs`) and the script
   compiler's phase 5' (`ScriptCompiler::set_generics_policy`), with the
   policy on `CompilerOptions` and `AnalysisOptions`.
+- `--specialize-generics` on `script`, `script-ir` and `aot-compile`, which
+  compiles the modules and the script under `All`, for measuring.
 
-The policy is `Off` by default and nothing outside the tests turns it on.
-Instances are ordinary functions, so every backend could run them; only the
-IR walker is held to it so far.
+The policy is `Off` by default. Instances are ordinary functions, and every
+backend runs them.
 
 ## Testing
 
 The generic and its instances are each other's oracle: any program means the
-same at every policy and at every call site independently. So, on the IR
-walker:
+same at every policy and at every call site independently. So:
 
-| Where | Policy |
-|---|---|
-| `engine_tests`, `spec` | `All` |
-| `engine_tests`, `specchaos` | `Chaos { seed }`, the fixture's seed |
-| `std_engine_tests`, `spec` | `All`, the standard library compiled a second time under it |
-| `std_engine_tests`, `specchaos` | `Chaos { seed }` from the script, for the script's calls |
+| Where | Engine | Policy |
+|---|---|---|
+| `engine_tests`, `spec` | IR walker | `All` |
+| `engine_tests`, `specjit` | JIT, every function compiled on its first call | `All` |
+| `engine_tests`, `specchaos` | bytecode under the chaos dispatcher | `Chaos { seed }`, the fixture's seed |
+| `engine_tests`, `specaot` | Cranelift AOT | `All` |
+| `std_engine_tests`, `spec`, `specjit`, `specaot` | as above | `All`, the standard library compiled a second time under it |
+| `std_engine_tests`, `specosr` | bytecode, every loop entered at its second iteration, nothing compiled by calls | the same |
+| `std_engine_tests`, `specchaos` | IR walker | `Chaos { seed }` from the script, for the script's calls |
 
-each compared with the unspecialized reference, with the leak check on. The
+each compared with the unspecialized reference, with the leak check on.
+Since a pass that made nothing would agree with the reference everywhere,
+`engine_tests` counts the instances the `spec` run defines, and fails if
+there were none over the whole corpus; a fixture can say `// expect-instances:
+made` to require one of its own. The
 standard library's suite is where most of the coverage is: `sys/std` makes
 no call to a generic at a concrete binding inside its own modules -- its
 generics forward their `T` -- so the module graph's pass makes nothing
@@ -310,9 +321,64 @@ property of call chains: hotness has to flow down from a caller hot at
 concrete types to what it calls at them. That is the question to answer
 before trying the JIT again.
 
+## The ceiling, and where generic code spends its time
+
+The tuned JIT tiers by call count and enters hot loops by OSR, and neither
+specializes. The second round asked how much that leaves on the table before
+designing a policy, by compiling everything under `All` ahead of time and
+handing the JIT nothing but instances: no warm-up per binding, no dispatch,
+the most any run-time policy could get.
+
+On `benchvs` the answer is: almost nothing, and the reason is not the JIT.
+Only two programs make an instance at all -- `ordered`, 36, and `wordfreq`,
+2 -- and the rest compile to the same code with the flag as without it.
+Wall times on a shared machine moved by as much as 10% on programs whose
+code did not change, so these are counted with `perf stat` (user space,
+median of three; instruction counts repeat to 0.01%):
+
+| `ordered` | instructions | cycles |
+|---|---:|---:|
+| IR walker | 0.80 | 0.79 |
+| JIT, threshold 1 | 0.90 | 0.96 |
+| JIT, tiered | 0.91 | 1.00 |
+| AOT | 0.87 | 0.91 |
+
+`wordfreq` moves by under 1%. So instances remove a tenth of the JIT's
+instructions on the one program that is generic, and almost none of its
+time.
+
+`perf record` says why. Under the JIT, with or without instances, close to
+half of `ordered`'s cycles are in the runtime's generic comparison:
+`dlr_std__ord_compare` 15%, `dtlv_rti_cmp_total_local` 6%, `cmp_value`
+20%, and `bisim::same_type` 6%. Every bounded operation in `sys/std/ord`
+is an `inline` wrapper around the native `std.ord_compare`, and a native is
+not instantiated: `less_at__g49`, `less_at` at `u32`, still calls
+`ord_compare` with a descriptor for `u32`, which walks it to compare two
+words. AOT is the same. What an instance removes is the descriptor plumbing
+in the program's own code; the bounded operations, where the time is, stay
+dynamic.
+
+Two things follow:
+
+- **An instance is what makes a bounded operation static.** At a concrete
+  binding a call to `ord_compare` can be lowered to the comparison itself:
+  an integer or float compare, a call to the string comparison, a tuple's
+  fields in order. Without instances there is no concrete binding to lower
+  at, except where inlining exposes one. This is the specialization that
+  pays, and the run-time policy question is only worth answering once it
+  exists.
+- **Some of the cost is not about generics.** `same_type` builds a hash map
+  on every comparison whose two descriptors are not the same pointer, to
+  check that two values of one type parameter have one type, which the type
+  checker has already guaranteed.
+
 ## Open questions
 
-- **How the JIT should decide.** See above. Two directions: an instance
+- **Lowering bounded operations at concrete bindings.** See [The
+  ceiling](#the-ceiling-and-where-generic-code-spends-its-time). Measure
+  first how much of `ordered` it gets back ahead of time.
+- **How the JIT should decide.** See above, and only once instances have
+  something to win. Two directions: an instance
   reached from compiled code at concrete types compiles on its first call,
   taking its caller's hotness as its own; or compiling a hot function at
   concrete types compiles the closure of instances beneath it, as the

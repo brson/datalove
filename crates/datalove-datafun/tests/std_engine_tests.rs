@@ -184,11 +184,13 @@ fn run_aot(
     compiled: &datafun::driver::CompiledModules<'_>,
     script_text: &str,
     rider_lib_paths: &[PathBuf],
+    generics: GenericsPolicy,
 ) -> Result<String, String> {
     let modified_source = format!("{}\ndebuglog output", script_text);
 
     let mut compiler = compiled.script_compiler_default(db)
         .ok_or("AOT: module compilation failed (compiler)")?;
+    compiler.set_generics_policy(generics);
 
     let result = compiler.compile_fragment(&modified_source);
     if let TypecheckResult::Error { .. } = &result.typecheck {
@@ -277,7 +279,7 @@ fn analyze_file(worker: &mut Worker, path: &Path) -> Result<String, String> {
     // Split so that the descriptor and the worlds are borrowed separately.
     let Worker { descriptor, world, spec_world } = worker;
 
-    let interp_value = world.with_compiled(|db, compiled| {
+    let (interp_value, rider_lib_paths) = world.with_compiled(|db, compiled| {
         check_library(compiled);
 
         // The reference.
@@ -289,50 +291,121 @@ fn analyze_file(worker: &mut Worker, path: &Path) -> Result<String, String> {
         if !mismatches.is_empty() {
             return Err(mismatches.join("\n"));
         }
-        Ok(interp_value)
+        Ok((interp_value, rider_lib_paths))
     })?;
 
-    // The IR walker again, with calls to generics pointed at instances, in the
-    // library and in the script, and the same output.
-    if datalove_exampletest::engine_enabled("spec") {
-        spec_world.with_compiled(|db, compiled| {
-            check_library(compiled);
-            specialized(db, compiled, descriptor, &script_text, &interp_value, GenericsPolicy::All)
-        })?;
+    // Again with calls to generics pointed at instances, in the library and
+    // in the script, and the same output.
+    let mismatches = spec_world.with_compiled(|db, compiled| {
+        check_library(compiled);
+        specialized(db, compiled, descriptor, &script_text, &rider_lib_paths, &interp_value)
+    });
+    if !mismatches.is_empty() {
+        return Err(mismatches.join("\n"));
     }
 
-    // And with a coin per call site, seeded from the fixture. Only the
-    // script's calls: the library's modules are compiled once per worker, and
-    // make no call to a generic at a concrete binding to toss one for.
+    // And with a coin per call site, seeded from the fixture, on the IR
+    // walker. Only the script's calls: the library's modules are compiled
+    // once per worker, and make no call to a generic at a concrete binding to
+    // toss one for.
     if datalove_exampletest::engine_enabled("specchaos") {
         let seed = bct::random::seed_of(&script_text);
+        let generics = GenericsPolicy::Chaos { seed };
         world.with_compiled(|db, compiled| {
-            specialized(db, compiled, descriptor, &script_text, &interp_value, GenericsPolicy::Chaos { seed })
+            let (value, _) = run_with_executor(
+                db, compiled, descriptor, &script_text, Engine::IrWalker, None, "SpecChaos", generics)?;
+            if value != interp_value {
+                return Err(format!("SpecChaos output mismatch:\n  interp: {interp_value}\n  SpecChaos: {value}"));
+            }
+            Ok(())
         })?;
     }
 
     Ok(interp_value)
 }
 
-/// The IR walker with the script and the library compiled under `generics`,
-/// held to `interp_value`, the reference's output without specialization.
-///
-/// Only the walker: specialization is not offered to the other engines yet.
+/// The engines that take instances, on the script and the library compiled
+/// with every call to a generic at concrete bindings pointed at an instance,
+/// and how each disagreed with `interp_value`, the reference's output
+/// without specialization.
 fn specialized(
     db: &datafun::Database,
     compiled: &datafun::driver::CompiledModules<'_>,
     descriptor: &WorkspaceDescriptor,
     script_text: &str,
+    rider_lib_paths: &[PathBuf],
     interp_value: &str,
+) -> Vec<String> {
+    let all = GenericsPolicy::All;
+    let backends: [(&str, &str, &dyn Fn() -> Result<String, String>); 4] = [
+        ("Spec", "spec", &|| run_with_executor(
+            db, compiled, descriptor, script_text, Engine::IrWalker, None, "Spec", all).map(|(value, _)| value)),
+        ("Spec JIT", "specjit", &|| under_jit(db, compiled, descriptor, script_text, Engine::IrWalker, 1, None, "Spec JIT", all)),
+        ("Spec OSR", "specosr", &|| under_jit(db, compiled, descriptor, script_text, Engine::Bytecode, u32::MAX, Some(2), "Spec OSR", all)),
+        ("Spec AOT", "specaot", &|| run_aot(db, compiled, script_text, rider_lib_paths, all)),
+    ];
+    disagreements(&backends, interp_value)
+}
+
+/// Run `script_text` under the JIT, compiling a function on call `threshold`
+/// and, with `osr_threshold`, entering a loop after that many iterations.
+///
+/// Caught rather than allowed to propagate, so that a jit that panics on one
+/// fixture is reported as that fixture disagreeing with the interpreter
+/// rather than taking the whole suite with it. This used to be a spawned
+/// thread, which caught the panic as a side effect of joining and was there
+/// for a Cranelift relocation problem that the jit's own arena fixed.
+#[allow(clippy::too_many_arguments)]
+fn under_jit(
+    db: &datafun::Database,
+    compiled: &datafun::driver::CompiledModules<'_>,
+    descriptor: &WorkspaceDescriptor,
+    script_text: &str,
+    engine: Engine,
+    threshold: u32,
+    osr_threshold: Option<u32>,
+    name: &str,
     generics: GenericsPolicy,
-) -> Result<(), String> {
-    let name = format!("{generics:?} Interp");
-    let (value, _) = run_with_executor(
-        db, compiled, descriptor, script_text, Engine::IrWalker, None, &name, generics)?;
-    if value != interp_value {
-        return Err(format!("{name} output mismatch:\n  interp: {interp_value}\n  {name}: {value}"));
+) -> Result<String, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut jit = JitEngine::new(threshold)
+            .map_err(|e| format!("JIT engine creation failed: {}", e))?;
+        if let Some(iterations) = osr_threshold {
+            jit.set_osr_threshold(iterations);
+        }
+        let (value, _) = run_with_executor(
+            db, compiled, descriptor, script_text, engine, Some(Box::new(jit)), name, generics)?;
+        Ok(value)
+    }))
+    .unwrap_or_else(|panic| {
+        let msg = if let Some(s) = panic.downcast_ref::<&str>() {
+            s.S()
+        } else if let Some(s) = panic.downcast_ref::<String>() {
+            s.C()
+        } else {
+            "unknown panic".S()
+        };
+        Err(format!("{name} panicked: {}", msg))
+    })
+}
+
+/// Run each enabled backend, by its name here and its name to
+/// `engine_enabled`, and say how each disagreed with `interp_value`.
+fn disagreements(backends: &[(&str, &str, &dyn Fn() -> Result<String, String>)], interp_value: &str) -> Vec<String> {
+    let mut mismatches = Vec::new();
+    for (name, engine, run) in backends {
+        if !datalove_exampletest::engine_enabled(engine) {
+            continue;
+        }
+        match run() {
+            Ok(value) if value != interp_value => mismatches.push(format!(
+                "{} output mismatch:\n  interp: {}\n  {}: {}",
+                name, interp_value, name, value)),
+            Err(e) => mismatches.push(format!("{} error: {}", name, e)),
+            _ => {}
+        }
     }
-    Ok(())
+    mismatches
 }
 
 /// Run every backend but the reference, and say how each disagreed with
@@ -345,36 +418,8 @@ fn compare_backends(
     rider_lib_paths: &[PathBuf],
     interp_value: &str,
 ) -> Vec<String> {
-
-    // The JIT.
-    //
-    // Caught rather than allowed to propagate, so that a jit that panics on
-    // one fixture is reported as that fixture disagreeing with the
-    // interpreter rather than taking the whole suite with it. This used to be
-    // a spawned thread, which caught the panic as a side effect of joining
-    // and was there for a Cranelift relocation problem that the jit's own
-    // arena fixed.
     let under_jit = |engine: Engine, threshold: u32, osr_threshold: Option<u32>, name: &str| {
-        std::panic::catch_unwind(|| {
-            let mut jit = JitEngine::new(threshold)
-                .map_err(|e| format!("JIT engine creation failed: {}", e))?;
-            if let Some(iterations) = osr_threshold {
-                jit.set_osr_threshold(iterations);
-            }
-            let (value, _) = run_with_executor(
-                db, compiled, descriptor, script_text, engine, Some(Box::new(jit)), name, GenericsPolicy::Off)?;
-            Ok(value)
-        })
-        .unwrap_or_else(|panic| {
-            let msg = if let Some(s) = panic.downcast_ref::<&str>() {
-                s.S()
-            } else if let Some(s) = panic.downcast_ref::<String>() {
-                s.C()
-            } else {
-                "unknown panic".S()
-            };
-            Err(format!("{name} panicked: {}", msg))
-        })
+        under_jit(db, compiled, descriptor, script_text, engine, threshold, osr_threshold, name, GenericsPolicy::Off)
     };
     let interpreted = |engine: Engine, name: &str| {
         run_with_executor(db, compiled, descriptor, script_text, engine, None, name, GenericsPolicy::Off)
@@ -397,23 +442,10 @@ fn compare_backends(
         // partway through a call.
         ("Bytecode JIT", "jit", &|| under_jit(Engine::Bytecode, 1, None, "Bytecode JIT")),
         ("OSR", "osr", &|| under_jit(Engine::Bytecode, u32::MAX, Some(2), "OSR")),
-        ("AOT", "aot", &|| run_aot(db, compiled, script_text, rider_lib_paths)),
+        ("AOT", "aot", &|| run_aot(db, compiled, script_text, rider_lib_paths, GenericsPolicy::Off)),
         ("C AOT", "c", &|| run_c_aot(db, compiled, script_text, rider_lib_paths)),
     ];
-    let mut mismatches = Vec::new();
-    for (name, engine, run) in backends {
-        if !datalove_exampletest::engine_enabled(engine) {
-            continue;
-        }
-        match run() {
-            Ok(value) if value != interp_value => mismatches.push(format!(
-                "{} output mismatch:\n  interp: {}\n  {}: {}",
-                name, interp_value, name, value)),
-            Err(e) => mismatches.push(format!("{} error: {}", name, e)),
-            _ => {}
-        }
-    }
-    mismatches
+    disagreements(&backends, interp_value)
 }
 
 fn main() {

@@ -1,6 +1,6 @@
 """Compare two recordings of the benchmarks, flagging what moved.
 
-    uv run --no-project compare.py [OLD.json NEW.json]
+    uv run --no-project python -P compare.py [OLD.json NEW.json]
 
 With no arguments, the two latest in `../target/benchvs/history`. For every
 benchmark and implementation both recorded, the median wall time old and new
@@ -27,7 +27,7 @@ def main():
     if len(sys.argv) == 3:
         old_path, new_path = sys.argv[1:]
     elif len(sys.argv) == 1:
-        recorded = sorted(HISTORY.glob("*.json"))
+        recorded = sorted(p for p in HISTORY.glob("*.json") if not p.stem.endswith("-spec"))
         if len(recorded) < 2:
             sys.exit(f"fewer than two recordings in {HISTORY}")
         old_path, new_path = recorded[-2:]

@@ -1,3 +1,4 @@
+// expect-instances: made
 ----------
 module local/test/main
 ----------

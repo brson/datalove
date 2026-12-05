@@ -34,6 +34,10 @@ pub const MAX_INSTANCES_PER_FUNCTION: usize = 64;
 /// Most instances one pass may make.
 pub const MAX_INSTANCES: usize = 4096;
 
+/// What an instance's name puts between its generic's name and its id:
+/// `push__g12`.
+pub const INSTANCE_INFIX: &str = "__g";
+
 /// Which calls to generics are pointed at instances.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum GenericsPolicy {
@@ -181,7 +185,7 @@ impl<'a> Instantiator<'a> {
         *count += 1;
 
         let (id, code_ref) = (self.place)(callee);
-        let mut unit = instantiate(&generic, bindings, id, format!("{}__g{}", generic.name, id.0));
+        let mut unit = instantiate(&generic, bindings, id, format!("{}{INSTANCE_INFIX}{}", generic.name, id.0));
         clean_copy_types(&mut unit);
         self.made.insert(key.C(), code_ref.C());
         let mut chain = chain.to_vec();

@@ -1,6 +1,6 @@
 """Time every implementation of every benchmark, and keep the result.
 
-    uv run --no-project record.py [BENCH ...]
+    uv run --no-project python -P record.py [--spec] [BENCH ...]
 
 Runs each benchmark (by default all of them) under every implementation round
 after round, alternating so that a drift in the machine lands on all of them
@@ -12,6 +12,10 @@ Writes `../target/benchvs/history/<time>-<commit>.json`, which `compare.py`
 reads. Expects `just build` to have built the CLI and the AOT executables;
 `just record` does both. `PYTHON` names the Python interpreter; Julia, Java and
 V8 (`v8`, its d8 shell) are the ones on `PATH`.
+
+`--spec` times only datalove, each engine with and without
+`--specialize-generics`, for `botdocs/plan-monomorphization.md`. `ROUNDS`
+overrides the number of rounds.
 """
 
 import datetime
@@ -31,13 +35,20 @@ AOT_DIR = ROOT / "target/benchvs"
 HISTORY = AOT_DIR / "history"
 
 BENCHES = ["fib", "sum", "primes", "wordfreq", "sieve", "mandelbrot", "nbody", "ordered"]
-ROUNDS = 3
+ROUNDS = int(os.environ.get("ROUNDS", "3"))
 TIME_LINE = re.compile(r"^time: ([\d.]+) ms compiling, ([\d.]+) ms running$", re.M)
 
 
-def implementations(bench):
+def implementations(bench, spec):
     """Each implementation as (name, argv, whether `--time` splits it)."""
     script = [str(DATALOVE), "script", "--time"]
+    if spec:
+        for flags, suffix in [([], ""), (["--specialize-generics"], "-spec")]:
+            yield f"datalove-interp{suffix}", script + flags + [f"{bench}.dfs"], True
+            yield f"datalove-jit-t1{suffix}", script + flags + ["--jit", "--jit-threshold", "1", f"{bench}.dfs"], True
+            yield f"datalove-jit{suffix}", script + flags + ["--jit", f"{bench}.dfs"], True
+            yield f"datalove-aot{suffix}", [str(AOT_DIR / f"{bench}{suffix}")], False
+        return
     yield "datalove-interp", script + [f"{bench}.dfs"], True
     yield "datalove-jit-t1", script + ["--jit", "--jit-threshold", "1", f"{bench}.dfs"], True
     yield "datalove-jit", script + ["--jit", f"{bench}.dfs"], True
@@ -59,8 +70,8 @@ def run(argv):
     return wall, proc.stderr
 
 
-def measure(bench):
-    impls = list(implementations(bench))
+def measure(bench, spec):
+    impls = list(implementations(bench, spec))
     samples = {name: [] for name, _, _ in impls}
     for _, argv, _ in impls:
         run(argv)  # A round to warm the caches, not counted.
@@ -86,19 +97,29 @@ def git(*args):
 
 
 def main():
-    benches = sys.argv[1:] or BENCHES
+    args = sys.argv[1:]
+    spec = "--spec" in args
+    benches = [a for a in args if a != "--spec"] or BENCHES
     commit = git("rev-parse", "--short", "HEAD")
     dirty = bool(git("status", "--porcelain"))
     results = {}
     for bench in benches:
         print(f"measuring {bench}", file=sys.stderr)
-        results[bench] = measure(bench)
+        results[bench] = measure(bench, spec)
 
     for bench, impls in results.items():
         print(f"\n{bench}")
         for name, r in impls.items():
             split = f"  ({r['compile']:.0f} compiling, {r['run']:.0f} running)" if "run" in r else ""
             print(f"  {name:16} {r['wall']:8.1f} ms{split}")
+
+    if spec:
+        print("\nspecialized / unspecialized, wall time")
+        engines = ["interp", "jit-t1", "jit", "aot"]
+        print(f"  {'':12}" + "".join(f"{e:>9}" for e in engines))
+        for bench, impls in results.items():
+            ratios = [impls[f"datalove-{e}-spec"]["wall"] / impls[f"datalove-{e}"]["wall"] for e in engines]
+            print(f"  {bench:12}" + "".join(f"{r:9.2f}" for r in ratios))
 
     now = datetime.datetime.now(datetime.timezone.utc)
     record = {
@@ -107,10 +128,11 @@ def main():
         "time": now.isoformat(timespec="seconds"),
         "load": os.getloadavg()[0],
         "rounds": ROUNDS,
+        "spec": spec,
         "results": results,
     }
     HISTORY.mkdir(parents=True, exist_ok=True)
-    path = HISTORY / f"{now:%Y%m%dT%H%M%S}-{commit}{'-dirty' if dirty else ''}.json"
+    path = HISTORY / f"{now:%Y%m%dT%H%M%S}-{commit}{'-dirty' if dirty else ''}{'-spec' if spec else ''}.json"
     path.write_text(json.dumps(record, indent=1))
     print(f"\nwrote {path.relative_to(ROOT)}", file=sys.stderr)
 
