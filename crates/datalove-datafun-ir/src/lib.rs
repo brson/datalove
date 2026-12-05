@@ -932,7 +932,7 @@ pub enum SlotDest {
 ///
 /// See [`ConstF64`] for why it is wrapped.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-#[serde(transparent)]
+#[serde(from = "u32", into = "u32")]
 pub struct ConstF32(pub f32);
 
 /// A 64-bit float as a constant.
@@ -949,12 +949,16 @@ pub struct ConstF32(pub f32);
 /// instantiation, and what salsa compares to decide whether lowering can be
 /// reused. Under the operator's relation a NaN constant is not equal to itself,
 /// which makes `Eq` a lie and stops any of that working.
+///
+/// It is serialized by its bits too. A text format writes every NaN as `NaN`,
+/// which reads back as the positive one, so a negative NaN would come back
+/// sorting above everything rather than below.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-#[serde(transparent)]
+#[serde(from = "u64", into = "u64")]
 pub struct ConstF64(pub f64);
 
 macro_rules! const_float_by_bits {
-    ($ty:ident, $bits:ty) => {
+    ($ty:ident, $float:ty, $bits:ty) => {
         impl PartialEq for $ty {
             fn eq(&self, other: &Self) -> bool {
                 self.0.to_bits() == other.0.to_bits()
@@ -962,6 +966,18 @@ macro_rules! const_float_by_bits {
         }
 
         impl Eq for $ty {}
+
+        impl From<$bits> for $ty {
+            fn from(bits: $bits) -> Self {
+                Self(<$float>::from_bits(bits))
+            }
+        }
+
+        impl From<$ty> for $bits {
+            fn from(value: $ty) -> Self {
+                value.0.to_bits()
+            }
+        }
 
         impl std::hash::Hash for $ty {
             fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
@@ -977,8 +993,8 @@ macro_rules! const_float_by_bits {
     };
 }
 
-const_float_by_bits!(ConstF32, u32);
-const_float_by_bits!(ConstF64, u64);
+const_float_by_bits!(ConstF32, f32, u32);
+const_float_by_bits!(ConstF64, f64, u64);
 
 /// Constant value that can be loaded or computed at compile time.
 ///
@@ -3717,11 +3733,16 @@ mod const_value_tests {
     }
 
     #[test]
-    fn a_float_constant_serializes_as_the_float() {
-        // `serde(transparent)` on the wrapper, so that what is written down
-        // did not change when the relation did.
-        let json = rmx::serde_json::to_string(&f64c(1.5)).X();
-        assert_eq!(json, r#"{"F64":1.5}"#);
+    fn a_float_constant_serializes_as_its_bits() {
+        // Written as the float, a NaN lost its sign in RON and was `null` in
+        // JSON, which reads back as nothing.
+        let negative_nan = f64::from_bits(0xFFF8_0000_0000_0000);
+        for value in [f64c(1.5), f64c(-0.0), f64c(negative_nan), ConstValue::F32(ConstF32(-f32::NAN))] {
+            let json = rmx::serde_json::to_string(&value).X();
+            let back: ConstValue = rmx::serde_json::from_str(&json).X();
+            assert_eq!(back, value, "{json}");
+        }
+        assert_eq!(rmx::serde_json::to_string(&f64c(1.5)).X(), r#"{"F64":4609434218613702656}"#);
     }
 }
 

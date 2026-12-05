@@ -1148,6 +1148,8 @@ pub enum NativeIntrinsic {
     MemSwap,
     /// `mem_replace<T>(mut dest: T, src: T): T`
     MemReplace,
+    /// `ord_compare<T>(ref self: T, ref other: T): i8`
+    OrdCompare,
 }
 
 impl NativeIntrinsic {
@@ -1158,6 +1160,7 @@ impl NativeIntrinsic {
             "list_pop" => NativeIntrinsic::ListPop,
             "mem_swap" => NativeIntrinsic::MemSwap,
             "mem_replace" => NativeIntrinsic::MemReplace,
+            "ord_compare" => NativeIntrinsic::OrdCompare,
             _ => return None,
         })
     }

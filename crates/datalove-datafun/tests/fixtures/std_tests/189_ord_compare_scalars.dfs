@@ -1,0 +1,61 @@
+require module sys/std/ord
+
+import ord.compare
+
+// `ord_compare` at each scalar type, where a compiled caller compares in
+// place rather than calling the native.
+//
+// Each comparison is made twice: once where the type is known at the call,
+// and once through a generic, where it is a type parameter. An engine that
+// specializes compares in place in the instance and calls the native in the
+// generic, and the two have to agree.
+
+fun through<T>(a: T, b: T): (i8, i8, i8) where { T is ord, }
+  ret (compare(ref a, ref b), compare(ref b, ref a), compare(ref a, ref a))
+end fun
+
+// Unsigned order puts the top bit above the rest, and signed order below.
+let u: (u8, u16, u32, u64) = (: u8 / 255, : u16 / 65535, : u32 / 4294967295,
+                              : u64 / 18446744073709551615)
+let unsigned = ((compare(ref u.0, ref : u8 / 1), compare(ref u.1, ref : u16 / 1),
+                 compare(ref u.2, ref : u32 / 1), compare(ref u.3, ref : u64 / 1)),
+                (through(u.0, : u8 / 1), through(u.3, : u64 / 1)))
+
+let i: (i8, i16, i32, i64) = (: i8 / -128, : i16 / -32768, : i32 / -2147483648,
+                              : i64 / -9223372036854775808)
+let signed = ((compare(ref i.0, ref : i8 / 127), compare(ref i.1, ref : i16 / 1),
+               compare(ref i.2, ref : i32 / 0), compare(ref i.3, ref : i64 / 9223372036854775807)),
+              (through(i.0, : i8 / 127), through(i.3, : i64 / 9223372036854775807)))
+
+let sizes = ((compare(ref : index / 7, ref : index / 3), compare(ref : offset / -7, ref : offset / 3)),
+             (through(: index / 7, : index / 3), through(: offset / -7, : offset / 3)))
+
+let flags = ((compare(ref false, ref true), compare(ref true, ref true)),
+             through(true, false))
+
+let units = (compare(ref (), ref ()), through((), ()))
+
+// Floats order by `totalOrder`: a negative nan below everything, then the
+// negative infinity, the negative zero below the positive one, and the
+// positive nan above everything. `.<` agrees with none of the ends.
+let neg_nan: f64 = 0xFFF8000000000000
+let neg_inf: f64 = 0xFFF0000000000000
+let neg_zero: f64 = 0x8000000000000000
+let pos_inf: f64 = 0x7FF0000000000000
+let pos_nan: f64 = 0x7FF8000000000000
+let f64s = ((compare(ref neg_nan, ref neg_inf), compare(ref neg_inf, ref : f64 / -1.5),
+             compare(ref : f64 / -1.5, ref : f64 / -2.5), compare(ref neg_zero, ref : f64 / 0.0),
+             compare(ref : f64 / 0.0, ref : f64 / 0.0), compare(ref pos_inf, ref pos_nan),
+             compare(ref pos_nan, ref pos_nan), compare(ref neg_nan, ref pos_nan)),
+            (through(neg_nan, neg_inf), through(neg_zero, : f64 / 0.0),
+             through(: f64 / -1.5, : f64 / -2.5), through(pos_nan, pos_inf)))
+
+let neg_nan32: f32 = 0xFFC00000
+let neg_zero32: f32 = 0x80000000
+let pos_nan32: f32 = 0x7FC00000
+let f32s = ((compare(ref neg_nan32, ref : f32 / -1.5), compare(ref neg_zero32, ref : f32 / 0.0),
+             compare(ref : f32 / -1.5, ref : f32 / -2.5), compare(ref pos_nan32, ref : f32 / 1.5)),
+            (through(neg_nan32, : f32 / -1.5), through(neg_zero32, : f32 / 0.0),
+             through(pos_nan32, : f32 / 1.5)))
+
+let output = (unsigned, signed, sizes, flags, units, f64s, f32s)

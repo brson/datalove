@@ -47,6 +47,7 @@ into a caller.
 - [The ceiling, and where generic code spends its time](#the-ceiling-and-where-generic-code-spends-its-time)
 - [A bench where instances pay](#a-bench-where-instances-pay)
 - [Tiering up from the generic](#tiering-up-from-the-generic)
+- [Comparing in place](#comparing-in-place)
 - [Open questions](#open-questions)
 
 ## Why the old plan no longer applies
@@ -377,7 +378,8 @@ Two things follow:
   fields in order. Without instances there is no concrete binding to lower
   at, except where inlining exposes one. This is the specialization that
   pays, and the run-time policy question is only worth answering once it
-  exists.
+  exists. It now does for scalars: see [Comparing in
+  place](#comparing-in-place).
 - **Some of the cost was not about generics.** Every comparison checks its
   two descriptors are of one type with `bisim::same_type`. On `ordered` they
   were always the same pointer, so the check returned on its first line, but
@@ -496,11 +498,45 @@ What is not done:
   its generics' time is in `ord_compare` either way. Ten thousand units of
   work at a binding is a low bar for a program that runs a second.
 
+## Comparing in place
+
+`ord_compare` is declared `intrinsic native fun`, as `list_push` and
+`mem_swap` are, so the Cranelift backend may do its work in place of the
+call (`open_ord_compare` in `codegen/native_intrinsics.rs`). It does where
+the operands are scalars of a static type: two compares and a subtraction
+make the -1, 0 or 1. Floats order by `totalOrder`, as the runtime's
+`total_cmp` does: a negative float's bits have all but the sign flipped,
+and then compare as signed integers. A type parameter, a string or anything
+compound still calls the native, and so does every interpreter.
+
+So a compiled generic still compares over descriptors, and an instance
+compares in a few instructions: this is what instances were missing on
+`ordered`. Instructions, `perf stat`, user space:
+
+| | before | after |
+|---|---:|---:|
+| `ordered`, `--jit` | 5.87 G | 5.87 G |
+| `ordered`, `--jit --jit-specialize` | 5.30 G | 4.54 G |
+| `ordered`, AOT | 5.58 G | 5.58 G |
+| `ordered`, AOT, specialized | 4.73 G | 3.99 G |
+
+That is 14% off the tiered JIT and 16% off AOT. `generic`, `storage` and
+`json` do not move. Neither does code without instances:
+`ordered`'s comparisons are all inside generics, so without instances none
+of them has a static type. `std_tests/189_ord_compare_scalars` compares
+each scalar type at its edges, at a static type and through a generic, on
+every engine.
+
 ## Open questions
 
-- **Lowering bounded operations at concrete bindings.** See [The
-  ceiling](#the-ceiling-and-where-generic-code-spends-its-time). Measure
-  first how much of `ordered` it gets back ahead of time.
+- **Comparing strings and compound values in place.** Scalars are done; see
+  [Comparing in place](#comparing-in-place). A string could call the
+  runtime's byte comparison without the descriptor walk, and a tuple or
+  record compare its fields in order.
+
+A float constant is serialized by its bits. Written as the float, as it
+was, a negative NaN came back from RON as the positive one, which
+`ir_replay_tests` caught once `189_ord_compare_scalars` compared one.
 - **Turning `--jit-specialize` on by default.** See [Tiering up from the
   generic](#tiering-up-from-the-generic): no bench loses, but the store
   demo pays 4.9% for instances that win it nothing, and

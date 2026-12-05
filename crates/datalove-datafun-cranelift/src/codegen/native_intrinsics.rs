@@ -64,12 +64,13 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         dest: ValueId,
         args: &[Operand],
     ) -> Result<bool, CraneliftError> {
-        use ParamMode::{In, Mut};
+        use ParamMode::{In, Mut, Ref};
         let shape: &[ParamMode] = match intrinsic {
             NativeIntrinsic::ListPush => &[Mut, In],
             NativeIntrinsic::ListPop => &[Mut],
             NativeIntrinsic::MemSwap => &[Mut, Mut],
             NativeIntrinsic::MemReplace => &[Mut, In],
+            NativeIntrinsic::OrdCompare => &[Ref, Ref],
         };
         assert_eq!(modes, shape, "intrinsic native {intrinsic:?} declared with the wrong modes");
 
@@ -78,6 +79,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             return Ok(false);
         }
         match intrinsic {
+            NativeIntrinsic::OrdCompare => return self.open_ord_compare(builder, &first_ty, dest, args),
             NativeIntrinsic::ListPush => self.open_list_push(builder, &first_ty, args)?,
             NativeIntrinsic::ListPop => return self.open_list_pop(builder, &first_ty, dest, args).map(|()| true),
             NativeIntrinsic::MemSwap if self.field_place_among(args).is_some() => {
@@ -130,6 +132,74 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let i = args.iter().position(|a| matches!(a, Operand::ValueRef(r) if self.field_places.contains_key(r)))?;
         let Operand::ValueRef(r) = &args[i] else { unreachable!("found") };
         Some((self.field_places[r].C(), &args[1 - i]))
+    }
+
+    /// `ord_compare` of two scalars, as -1, 0 or 1; false for any other type,
+    /// which the native walks.
+    ///
+    /// Floats order by IEEE 754 `totalOrder`, as the runtime's `total_cmp`
+    /// does: the bits of a negative float have all but the sign flipped, and
+    /// then compare as signed integers.
+    fn open_ord_compare(
+        &mut self,
+        builder: &mut FunctionBuilder,
+        first_ty: &IrType,
+        dest: ValueId,
+        args: &[Operand],
+    ) -> Result<bool, CraneliftError> {
+        use cl_ir::condcodes::IntCC;
+        let ty = match first_ty {
+            IrType::Ref(inner) => inner.as_ref(),
+            other => other,
+        };
+        let (signed, float_bits) = match ty {
+            IrType::Unit | IrType::Atom(_) => {
+                let equal = builder.ins().iconst(cl_types::I8, 0);
+                self.values.insert(dest, equal);
+                return Ok(true);
+            }
+            IrType::Bool | IrType::U8 | IrType::U16 | IrType::U32 | IrType::U64 | IrType::Index => (false, None),
+            IrType::I8 | IrType::I16 | IrType::I32 | IrType::I64 | IrType::Offset => (true, None),
+            IrType::F32 => (true, Some(cl_types::I32)),
+            IrType::F64 => (true, Some(cl_types::I64)),
+            _ => return Ok(false),
+        };
+        let mut a = self.ord_operand(builder, &args[0], ty)?;
+        let mut b = self.ord_operand(builder, &args[1], ty)?;
+        if let Some(int_ty) = float_bits {
+            a = Self::total_order_bits(builder, int_ty, a);
+            b = Self::total_order_bits(builder, int_ty, b);
+        }
+        let (lt, gt) = match signed {
+            true => (IntCC::SignedLessThan, IntCC::SignedGreaterThan),
+            false => (IntCC::UnsignedLessThan, IntCC::UnsignedGreaterThan),
+        };
+        let less = builder.ins().icmp(lt, a, b);
+        let greater = builder.ins().icmp(gt, a, b);
+        let ordering = builder.ins().isub(greater, less);
+        self.values.insert(dest, ordering);
+        Ok(true)
+    }
+
+    /// The scalar an `ord_compare` operand of type `ty` holds, read through
+    /// the reference where the operand is one.
+    fn ord_operand(&self, builder: &mut FunctionBuilder, op: &Operand, ty: &IrType) -> Result<cl_ir::Value, CraneliftError> {
+        let value = self.get_operand_value(builder, op)?;
+        if !matches!(self.get_operand_type(op)?, IrType::Ref(_)) {
+            return Ok(value);
+        }
+        let types::CraneliftRepr::Scalar(cl_ty) = types::ir_type_to_cranelift(ty) else {
+            panic!("{ty} was matched as a scalar");
+        };
+        Ok(builder.ins().load(cl_ty, MemFlagsData::new(), value, 0))
+    }
+
+    /// A float's bits, rearranged so that signed integer order is `totalOrder`.
+    fn total_order_bits(builder: &mut FunctionBuilder, int_ty: cl_ir::Type, float: cl_ir::Value) -> cl_ir::Value {
+        let bits = builder.ins().bitcast(int_ty, MemFlagsData::new(), float);
+        let sign = builder.ins().sshr_imm_u(bits, i64::from(int_ty.bits() - 1));
+        let flip = builder.ins().ushr_imm_u(sign, 1);
+        builder.ins().bxor(bits, flip)
     }
 
     /// `list_push`: the element stored after the last if there is room, and

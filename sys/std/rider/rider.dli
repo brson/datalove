@@ -256,7 +256,7 @@ native fun fixedint_max_value<T>(): T where { T is fixedint, }
 // so differs from `.<` over NaN and signed zero. See `sys/std/ord`.
 //
 // Borrows its operands, so comparing clones nothing.
-native fun ord_compare<T>(ref self: T, ref other: T): i8 where { T is ord, }
+intrinsic native fun ord_compare<T>(ref self: T, ref other: T): i8 where { T is ord, }
 
 // Constants of a type parameter bounded to `float`.
 //
