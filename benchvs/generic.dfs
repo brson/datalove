@@ -1,0 +1,151 @@
+// Generic benchmark - kernels written once over a type parameter and run at
+// two types each: a dot product over `T is float`, an insertion sort over
+// `T is fixedint`, and a reduction over pairs and options of one. Their work
+// is arithmetic, comparison and element moves on the parameter, which an
+// instance of the kernel does in generated code and the generic does through
+// the runtime's operations on descriptors; see
+// `botdocs/plan-monomorphization.md`.
+//
+// Prints a checksum of every kernel's results.
+
+require module sys/std/list
+require module sys/std/u32
+require module sys/std/u64
+require module sys/std/f64
+require module sys/std/f32
+
+const ROUNDS: u32 = 600
+const SORT_SIZE: index = 500
+const SIZE: index = 1000
+const DOT_REPS: u32 = 20
+const OVER_REPS: u32 = 35
+
+fun next(mut seed: u32): u32
+  set seed = seed *% 1664525 +% 1013904223
+  ret u32.shift_right_wrapping(seed, 8)
+end fun
+
+fun next64(mut seed: u64): u64
+  set seed = seed *% 6364136223846793005 +% 1442695040888963407
+  ret u64.shift_right_wrapping(seed, 20)
+end fun
+
+// The sum of the products of two lists, element by element.
+fun dot<T>(ref a: [T], ref b: [T], zero: T): !T where { T is float, }
+  var acc = zero
+  var i: index = 0
+  let n = list.len(ref a)
+  loop while i .< n
+    set acc = acc + a[i]!@ * b[i]!@
+    set i +%= 1
+  end loop
+  ret ok acc
+end fun
+
+// Sort in place by insertion, comparing with the operators.
+fun insertion_sort<T>(mut xs: [T]): !() where { T is fixedint, }
+  var i: index = 1
+  let n = list.len(ref xs)
+  loop while i .< n
+    let x = xs[i]!@
+    var j = i
+    loop while j .> 0
+      let prev = xs[j -% 1]!@
+      if prev <= x
+        break
+      end if
+      set xs[j]! = prev
+      set j -%= 1
+    end loop
+    set xs[j]! = x
+    set i +%= 1
+  end loop
+  ret ok ()
+end fun
+
+// The larger of a pair, if it is past a limit.
+fun over<T>(p: (T, T), limit: T): ?T where { T is fixedint, }
+  let (a, b) = p
+  if a .> b
+    if a .> limit
+      ret some a
+    end if
+    ret none
+  end if
+  if b .> limit
+    ret some b
+  end if
+  ret none
+end fun
+
+// How many adjacent pairs have a member past the limit.
+fun count_over<T>(ref xs: [T], limit: T): !u32 where { T is fixedint, }
+  var count: u32 = 0
+  var i: index = 1
+  let n = list.len(ref xs)
+  loop while i .< n
+    if over((xs[i -% 1]!@, xs[i]!@), limit@) |m|
+      set count +%= 1
+    end if
+    set i +%= 1
+  end loop
+  ret ok count
+end fun
+
+fun run(): !u32
+  var seed: u32 = 12345
+  var seed64: u64 = 12345
+  var total: u32 = 0
+  var r: u32 = 0
+  loop while r .< ROUNDS
+    var us: [u32] = []
+    var ls: [u64] = []
+    var fs: [f64] = []
+    var gs: [f32] = []
+    var i: index = 0
+    loop while i .< SIZE
+      let x = next(mut seed)
+      call list.push(mut us, x)
+      call list.push(mut ls, next64(mut seed64))
+      call list.push(mut fs, f64.from_u32(u32.bitand(x, 1023)) * 0.5)
+      call list.push(mut gs, f32.from_u32(u32.bitand(x, 255)) * 0.25)
+      set i +%= 1
+    end loop
+
+    var k: u32 = 0
+    loop while k .< OVER_REPS
+      set total +%= count_over(ref us, 8000000 +% k)!
+      set total +%= count_over(ref ls, 4000000000000)!
+      set k +%= 1
+    end loop
+
+    set k = 0
+    loop while k .< DOT_REPS
+      set total +%= u32.from_u64_wrapping(f64.to_bits(dot(ref fs, ref fs, 0.0)!))
+      set total +%= f32.to_bits(dot(ref gs, ref gs, 0.0)!)
+      set k +%= 1
+    end loop
+
+    var su: [u32] = []
+    var sl: [u64] = []
+    set i = 0
+    loop while i .< SORT_SIZE
+      call list.push(mut su, us[i]!)
+      call list.push(mut sl, ls[i]!)
+      set i +%= 1
+    end loop
+    call insertion_sort(mut su)!
+    call insertion_sort(mut sl)!
+    set total +%= count_over(ref su, 8000000)!
+    set total +%= u32.from_u64_wrapping(sl[SORT_SIZE -% 1]!)
+    set r +%= 1
+  end loop
+  ret ok total
+end fun
+
+let result = run()
+if result |value|
+  debuglog(value)
+else |err|
+  debuglog(false)
+end if

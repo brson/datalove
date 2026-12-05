@@ -34,7 +34,7 @@ DATALOVE = ROOT / "target/release/datalove"
 AOT_DIR = ROOT / "target/benchvs"
 HISTORY = AOT_DIR / "history"
 
-BENCHES = ["fib", "sum", "primes", "wordfreq", "sieve", "mandelbrot", "nbody", "ordered"]
+BENCHES = ["fib", "sum", "primes", "wordfreq", "sieve", "mandelbrot", "nbody", "ordered", "generic"]
 ROUNDS = int(os.environ.get("ROUNDS", "3"))
 TIME_LINE = re.compile(r"^time: ([\d.]+) ms compiling, ([\d.]+) ms running$", re.M)
 
@@ -53,6 +53,9 @@ def implementations(bench, spec):
     yield "datalove-jit-t1", script + ["--jit", "--jit-threshold", "1", f"{bench}.dfs"], True
     yield "datalove-jit", script + ["--jit", f"{bench}.dfs"], True
     yield "datalove-aot", [str(AOT_DIR / bench)], False
+    # A bench of datalove's alone, `generic`, has no other versions.
+    if not (HERE / f"{bench}.py").exists():
+        return
     yield "python", [os.environ.get("PYTHON", "python3"), f"{bench}.py"], False
     yield "julia", ["julia", "--startup-file=no", f"{bench}.jl"], False
     yield "java", ["java", "-cp", str(AOT_DIR / "java"), bench.capitalize()], False

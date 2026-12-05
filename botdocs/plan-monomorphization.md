@@ -42,6 +42,7 @@ into a caller.
 - [Testing](#testing)
 - [What a run-time experiment found](#what-a-run-time-experiment-found)
 - [The ceiling, and where generic code spends its time](#the-ceiling-and-where-generic-code-spends-its-time)
+- [A bench where instances pay](#a-bench-where-instances-pay)
 - [Open questions](#open-questions)
 
 ## Why the old plan no longer applies
@@ -374,6 +375,36 @@ Two things follow:
   saved, 248 bytes of stack -- before looking. With the pointer check
   inlined and the bisimulation out of line, `ordered` runs 12% fewer
   instructions and about 9% fewer cycles under the JIT and AOT.
+
+## A bench where instances pay
+
+`ordered` is generic, but its generic work bottoms out in a native both ways.
+What an instance turns into machine code is everything a bounded `T` does
+through operators: `+`, `*`, `.<` and the rest are `BinOp`s, which a compiled
+generic hands to the runtime's `dyn_binop` on `(ptr, descriptor)` pairs; a
+clone of an element is `clone_impl` and a matching `destroy_value`; a store
+into a list is `list_set_impl`. In an instance at `u32` each is an
+instruction or two.
+
+`benchvs/generic` is three kernels written that way, each at two types: a dot
+product over `T is float` at `f64` and `f32`, an insertion sort over `T is
+fixedint` at `u32` and `u64`, and a count over pairs and options at both.
+Specialized, they take about a third of the time each. It is datalove's
+alone: the other languages would be timing their own generics, not this
+choice. `perf stat`, user space:
+
+| | instructions | cycles |
+|---|---:|---:|
+| JIT, tiered | 75.0 G | 23.1 G |
+| JIT, tiered, specialized | 4.44 G | 1.28 G |
+| JIT, threshold 1, specialized | 4.34 G | 1.25 G |
+| AOT | 76.6 G | 20.8 G |
+| AOT, specialized | 3.86 G | 1.22 G |
+
+Specializing is 18 times as fast under the JIT. `perf record` puts 80% of the
+generic run in the runtime and 98% of the specialized one in the instances.
+Compiling the generic hardly helps it: the tiered JIT runs it about as fast as
+AOT does, since what it compiles is calls into the runtime.
 
 ## Open questions
 
