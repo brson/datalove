@@ -85,8 +85,9 @@ impl IrInterpreter {
     /// Forget everything worked out about the bodies run so far: their
     /// layouts, their bytecode, and every call site's idea of its callee.
     ///
-    /// For whoever replaces bodies, which happens between units: re-running a
-    /// unit, truncating units, swapping in a new module compilation. A new body
+    /// For whoever replaces bodies of modules, which happens between units:
+    /// swapping in a new module compilation. Replacing a script unit's bodies
+    /// needs only `forget_unit_bodies`. A new body
     /// is a new allocation, which can land where a replaced one was freed, and
     /// all of that is kept by function identity or by body address, neither of
     /// which tells the two apart. Kept, an edited function ran as it was.
@@ -127,22 +128,26 @@ impl IrInterpreter {
         unsafe { datalove_rt::c::dtlv_rti_reset(self.runtime.handle()) };
     }
 
-    /// Forget what was worked out about the functions of script unit `unit`,
-    /// whose id is about to name another unit's.
+    /// Forget what was worked out about the functions of the script units
+    /// `units`, whose ids are about to name other functions, or none.
     ///
     /// Their layouts go, and the bytecode kept with them, and every call
-    /// site's idea of its callee is checked again; a module's functions,
-    /// which have not changed, are lowered again only if a call site asks.
+    /// site's idea of its callee is checked again. A module's functions have
+    /// not changed, and keep theirs, compiled code included.
+    ///
+    /// `units` has to include every unit whose functions can call those
+    /// replaced, since their compiled code reaches the callees' old code; for
+    /// a session that is the unit replaced and every unit after it.
     ///
     /// Only where no frame runs, as for `forget_compiled_bodies`.
-    pub fn forget_unit_bodies(&mut self, unit: u32) {
+    pub fn forget_unit_bodies(&mut self, units: &[u32]) {
         assert!(self.frame_stack.is_empty(), "bodies replaced while frames run on them");
         self.code_epoch += 1;
-        let layouts = self.layout_cache.forget_unit(unit);
+        let layouts = self.layout_cache.forget_units(units);
         bytecode::release_layouts(layouts.iter().map(|l| &**l), &self.retired_call_caches);
         self.retired_call_caches.clear();
         if let Some(d) = self.call_dispatcher.get_mut().as_mut() {
-            d.unit_bodies_replaced(unit);
+            d.unit_bodies_replaced(units);
         }
     }
 

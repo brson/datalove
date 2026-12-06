@@ -339,8 +339,8 @@ impl CallDispatcher for OptimizingDispatcher {
         self.jit.natives_registered(symbols, owner);
     }
 
-    fn unit_bodies_replaced(&mut self, unit: u32) {
-        self.jit.unit_bodies_replaced(unit);
+    fn unit_bodies_replaced(&mut self, units: &[u32]) {
+        self.jit.unit_bodies_replaced(units);
     }
 
     fn code_memory(&self) -> Option<std::rc::Rc<dyn std::any::Any>> {

@@ -390,12 +390,14 @@ impl ScriptExecutor {
     /// after the move.
     ///
     /// Its frame stays until it is run again in its new place, which a move
-    /// always does.
+    /// always does. The units it passed are run again too, so their compiled
+    /// bodies go with its own.
     pub fn move_unit(&mut self, id: u32, to: usize) {
         let from = self.position(id);
         self.order.remove(from);
         self.order.insert(to, id);
         self.rebuild_script_ctx();
+        self.forget_bodies_from(from.min(to));
     }
 
     /// Take unit `id` out of the session, destroying what its frame owned.
@@ -403,11 +405,11 @@ impl ScriptExecutor {
     /// Nothing that stays reads from it once what its going reaches has run
     /// again. Its id may be given again, to the unit put back.
     pub fn remove_unit(&mut self, id: u32) {
+        self.forget_bodies_from(self.position(id));
         assert!(self.units.remove(&id).is_some(), "unit {id} is removed and the executor does not hold it");
         self.order.retain(|held| *held != id);
         self.rebuild_script_ctx();
         self.env.clear_unit(self.interp.runtime_handle(), id);
-        self.interp.forget_compiled_bodies();
     }
 
     /// Take out every unit from position `len` on, as [`Self::remove_unit`]
@@ -421,12 +423,12 @@ impl ScriptExecutor {
             "cannot truncate to {len} units; the executor holds {}",
             self.order.len(),
         );
+        self.forget_bodies_from(len);
         for id in self.order.split_off(len) {
             self.units.remove(&id);
             self.env.clear_unit(self.interp.runtime_handle(), id);
         }
         self.rebuild_script_ctx();
-        self.interp.forget_compiled_bodies();
     }
 
     /// Leave unit `id`, which an edit stopped compiling, with no frame.
@@ -463,7 +465,16 @@ impl ScriptExecutor {
         self.units.insert(id, UnitState { exports, status });
         self.rebuild_script_ctx();
         self.env.clear_unit(self.interp.runtime_handle(), id);
-        self.interp.forget_compiled_bodies();
+        self.forget_bodies_from(self.position(id));
+    }
+
+    /// Forget the compiled bodies of the units from position `from` on, one
+    /// of which is about to name other functions, or none.
+    ///
+    /// The later units go too, since only their functions can call the
+    /// replaced ones; module functions cannot, and keep their compiled code.
+    fn forget_bodies_from(&mut self, from: usize) {
+        self.interp.forget_unit_bodies(&self.order[from..]);
     }
 
     /// Mark the unit just appended as one that returned early.
@@ -616,8 +627,9 @@ impl ScriptExecutor {
             expr_buffer = Some(buffer);
         }
 
+        let from = self.position(id);
         let completion = self.interp.reexecute_script_unit_in_env(
-            id, ir_unit, &mut self.env, ret_dest, expr_dest);
+            id, &self.order[from..], ir_unit, &mut self.env, ret_dest, expr_dest);
 
         if let Ok(UnitCompletion::EarlyReturn) = completion {
             self.units.get_mut(&id).expect("the unit run is held").status = UnitStatus::ReturnedEarly;

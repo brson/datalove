@@ -219,15 +219,16 @@ pub trait CallDispatcher {
     /// dispatcher that keeps nothing per function.
     fn bodies_replaced(&mut self) {}
 
-    /// The functions of script unit `unit` are about to be other functions
-    /// under the same identities: forget what is kept about them.
+    /// The functions of the script units `units` are about to be other
+    /// functions under the same identities, or none: forget what is kept
+    /// about them.
     ///
-    /// Only the unit's own functions can have called them, since a unit's
-    /// functions are called only by it and by later units, and there are none
-    /// (the unit failed, and was the last) or the unit is the one compile-time
-    /// evaluation runs every const as.
-    fn unit_bodies_replaced(&mut self, unit: u32) {
-        let _ = unit;
+    /// Every function that can call them is among them, since a unit's
+    /// functions are called only by it and by later units; see
+    /// `IrInterpreter::forget_unit_bodies`. Module functions, which cannot,
+    /// are kept.
+    fn unit_bodies_replaced(&mut self, units: &[u32]) {
+        let _ = units;
     }
 
     /// Natives that compiled code may call, by symbol and address, and a share

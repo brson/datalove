@@ -427,8 +427,8 @@ impl CallDispatcher for LentEngine {
         self.engine().bodies_replaced();
     }
 
-    fn unit_bodies_replaced(&mut self, unit: u32) {
-        self.engine().unit_bodies_replaced(unit);
+    fn unit_bodies_replaced(&mut self, units: &[u32]) {
+        self.engine().unit_bodies_replaced(units);
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

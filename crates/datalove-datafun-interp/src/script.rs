@@ -30,41 +30,42 @@ impl IrInterpreter {
             !env.frames.has_frame(at) && env.registry.unit_functions(at).is_none_or(<[_]>::is_empty),
             "unit {at} is run as a new unit and already has a frame or functions",
         );
-        self.run_script_unit(at, false, unit, env, ret_dest, expr_dest)
+        self.run_script_unit(at, unit, env, ret_dest, expr_dest)
     }
 
     /// Run a script unit again in place of whatever unit `at` had.
     ///
     /// Every `(unit, value)` reference a later unit holds of it names it by
     /// `at`. What the old frame owned is destroyed when the new frame takes
-    /// its place; see [`FrameStore::set_frame`]. The compiled bodies are
-    /// forgotten, since `at` may have named other functions before.
+    /// its place; see [`FrameStore::set_frame`]. The compiled bodies of
+    /// `stale` are forgotten, since `at` may have named other functions
+    /// before: `stale` is `at` and every unit after it, whose functions are
+    /// the ones that can call `at`'s (see `forget_unit_bodies`).
     ///
     /// A unit reads only from the units before it, so re-running one cannot
     /// read what its own previous run left.
     pub fn reexecute_script_unit_in_env(
         &mut self,
         at: u32,
+        stale: &[u32],
         unit: &IrCodeUnit,
         env: &mut ScriptEnvironment,
         ret_dest: Destination,
         expr_dest: Option<Destination>,
     ) -> Result<UnitCompletion, InterpError> {
-        self.run_script_unit(at, true, unit, env, ret_dest, expr_dest)
+        assert!(stale.contains(&at), "unit {at} is run again and its bodies are not forgotten");
+        self.forget_unit_bodies(stale);
+        self.run_script_unit(at, unit, env, ret_dest, expr_dest)
     }
 
     fn run_script_unit(
         &mut self,
         at: u32,
-        replacing: bool,
         unit: &IrCodeUnit,
         env: &mut ScriptEnvironment,
         ret_dest: Destination,
         expr_dest: Option<Destination>,
     ) -> Result<UnitCompletion, InterpError> {
-        if replacing {
-            self.forget_compiled_bodies();
-        }
         let script_ctx = unit.script_context()
             .expect("execute_script_unit_in_env requires a script code unit");
 

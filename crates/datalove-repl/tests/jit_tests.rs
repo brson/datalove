@@ -163,6 +163,49 @@ fn jit_commands_report_and_need_the_jit() {
     }
 }
 
+/// **An edit forgets the compiled code of the units it runs again, and no
+/// other**: a module's functions, and the functions of the units before the
+/// one edited, keep theirs.
+///
+/// Editing `s` runs the units from it on again, `string.len` among the calls
+/// they make, which enters the code compiled before rather than compiling it
+/// again; `f` is defined before `s` and is not compiled again either. Editing
+/// `f` compiles it again, at its new body.
+#[test]
+fn an_edit_keeps_the_code_it_does_not_replace() {
+    if !datalove_exampletest::engine_enabled("jit") {
+        return;
+    }
+    let mut session = session_under_jit(ARENA);
+    let inputs = [
+        "require module sys/std/string",
+        "fun f(x: u32): u32\n  ret x *% (: u32 / 3)\nend fun",
+        "let s = \"hello\"",
+        "let l = string.len(ref s)",
+        "let a = f(2)",
+    ];
+    for input in inputs {
+        let outcome = enter(&mut session, input);
+        assert!(matches!(outcome, Outcome::Unit(_)) && !outcome.reset_the_session(), "{input}: {outcome:?}");
+    }
+    let compiled = jit_stats(&mut session).compiled_count;
+    assert_eq!(compiled, 2, "f and string.len are compiled");
+
+    let outcome = enter(&mut session, "/edit 3 let s = \"hi\"");
+    assert!(matches!(outcome, Outcome::Edited(_)), "{outcome:?}");
+    assert_eq!(value_of(&mut session, "l"), "2");
+    let outcome = enter(&mut session, "let b = f(3)");
+    assert!(matches!(outcome, Outcome::Unit(_)), "{outcome:?}");
+    assert_eq!(value_of(&mut session, "b"), "9");
+    assert_eq!(jit_stats(&mut session).compiled_count, compiled, "the edit compiled something again");
+
+    let outcome = enter(&mut session, "/edit 2 fun f(x: u32): u32\n  ret x *% (: u32 / 5)\nend fun");
+    assert!(matches!(outcome, Outcome::Edited(_)), "{outcome:?}");
+    assert_eq!(value_of(&mut session, "a"), "10");
+    assert_eq!(value_of(&mut session, "b"), "15");
+    assert_eq!(jit_stats(&mut session).compiled_count, compiled + 1, "f is compiled again, and only f");
+}
+
 /// **An edited generic's instances go with it**, along with the table its
 /// compiled entry passes calls on to them through.
 ///

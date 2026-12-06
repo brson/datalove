@@ -420,10 +420,10 @@ impl IrLayout {
 /// Keyed by the function rather than by the body's address, because a
 /// `CodeRef::Local` is not a name on its own; this is the same key the JIT
 /// remembers a compiled body under. The body a key maps to changes when the
-/// interpreter's bodies are all replaced, which empties the cache, and when
-/// constant evaluation, which runs every const as unit 0, gives that id to
-/// another unit's functions, which forgets that unit's entries
-/// (`IrInterpreter::forget_unit_bodies`).
+/// interpreter's bodies are all replaced, which empties the cache, and when a
+/// script unit's id is given other functions -- a unit run again or removed,
+/// or the unit 0 constant evaluation runs every const as -- which forgets
+/// those units' entries (`IrInterpreter::forget_unit_bodies`).
 #[derive(Default)]
 pub struct LayoutCache {
     entries: LookupMap<FuncIdentity, CachedLayout>,
@@ -447,11 +447,11 @@ impl LayoutCache {
         self.entries.values_unordered().map(|entry| &entry.layout)
     }
 
-    /// Forget the layouts of the functions of script unit `unit`, returning
-    /// them.
-    pub fn forget_unit(&mut self, unit: u32) -> Vec<Rc<IrLayout>> {
+    /// Forget the layouts of the functions of the script units `units`,
+    /// returning them.
+    pub fn forget_units(&mut self, units: &[u32]) -> Vec<Rc<IrLayout>> {
         self.entries
-            .extract_if_unordered(|key, _| matches!(key, FuncIdentity::Unit { unit: u, .. } if *u == unit))
+            .extract_if_unordered(|key, _| matches!(key, FuncIdentity::Unit { unit, .. } if units.contains(unit)))
             .map(|(_, entry)| entry.layout)
             .collect()
     }

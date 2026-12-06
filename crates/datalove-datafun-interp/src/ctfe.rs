@@ -63,7 +63,7 @@ impl CtfeEvaluator for InterpCtfeEvaluator {
         // Every evaluation runs as unit 0, with the local functions of the
         // unit it is for; the last evaluation's were other functions under
         // the same identities.
-        self.interp.forget_unit_bodies(0);
+        self.interp.forget_unit_bodies(&[0]);
         // The registry is lent to the environment for this evaluation and
         // taken back below; the frames are this evaluation's alone.
         let mut env = ScriptEnvironment {
@@ -147,7 +147,7 @@ impl CtfeEvaluator for InterpCtfeEvaluator {
     fn set_script_unit(&mut self, unit: u32, functions: Vec<IrCodeUnit>) {
         assert_ne!(unit, 0, "unit 0 is the one each const runs as");
         self.registry.set_unit_code_units(unit, functions);
-        self.interp.forget_unit_bodies(unit);
+        self.interp.forget_unit_bodies(&[unit]);
     }
 }
 

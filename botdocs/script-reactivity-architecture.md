@@ -274,8 +274,10 @@ A module edit needs one more thing. A unit names a module function by
 holds, so re-lowering alone changes nothing that *runs*. `set_module_registry`
 swaps it, down through `FunctionRegistry`, `ScriptEnvironment` and
 `ScriptExecutor`. It also calls `forget_compiled_bodies`, which tells a
-`CallDispatcher` that the bodies it compiled may be stale; a rerun or
-truncated unit does the same. The REPL runs without a dispatcher.
+`CallDispatcher` that every body it compiled may be stale. A rerun, removed,
+moved or truncated unit forgets less, through `forget_unit_bodies`: that unit's
+functions and those of every unit after it, which are the only ones that can
+call them. Module functions keep their compiled code across unit edits.
 
 ### 5. The reach goes backward
 

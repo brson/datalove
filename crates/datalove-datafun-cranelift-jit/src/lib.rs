@@ -1217,8 +1217,8 @@ impl CallDispatcher for JitEngine {
         self.hold_code_owner(owner);
     }
 
-    fn unit_bodies_replaced(&mut self, unit: u32) {
-        self.forget(|f| matches!(f, FuncIdentity::Unit { unit: u, .. } if *u == unit));
+    fn unit_bodies_replaced(&mut self, units: &[u32]) {
+        self.forget(|f| matches!(f, FuncIdentity::Unit { unit, .. } if units.contains(unit)));
     }
 
     fn code_memory(&self) -> Option<std::rc::Rc<dyn std::any::Any>> {
