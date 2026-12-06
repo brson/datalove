@@ -471,11 +471,8 @@ impl JitCompiler {
     ///
     /// A call reads the callee's code cell and calls its compiled code once it
     /// has some, and until then calls the callee's stub, which goes through the
-    /// trampoline to the interpreter. `ctx` is
-    /// the context the function runs in, which is where its callees are looked
-    /// up.
-    ///
-    /// Compile a function to native code.
+    /// trampoline to the interpreter. `ctx` is the context the function runs
+    /// in, which is where its callees are looked up.
     ///
     /// Each of `instances` is a call `func` makes to an instance rather than
     /// to the generic it names.
