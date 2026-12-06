@@ -174,8 +174,9 @@ pub struct JitCompiler {
     /// How much work a generic's code counts between samples, on average;
     /// see `set_work_sample`.
     work_sample: i32,
-    /// The state of the generator `next_count` draws from.
-    sample_rng: u64,
+    /// What `next_count` draws from, seeded with a constant so that a run
+    /// compiles the same instances every time.
+    sample_rng: bct::random::SeededRng,
     /// Shared native symbol table for rider functions.
     ///
     /// Populated after construction via `register_native_symbol()`.
@@ -355,7 +356,7 @@ impl JitCompiler {
             work_counters: LookupMap::default(),
             instance_tables: LookupMap::default(),
             work_sample: crate::instances::WORK_SAMPLE,
-            sample_rng: 0x9E37_79B9_7F4A_7C15,
+            sample_rng: bct::random::SeededRng::new(0),
             native_symbols,
             code_owners: Mutex::new(Vec::new()),
             code_cells: Default::default(),
@@ -413,15 +414,8 @@ impl JitCompiler {
     /// a `T` returned at `()`, or a fifth binding -- no other binding is ever
     /// sampled, and their instances are never passed calls either.
     pub fn next_count(&mut self) -> i32 {
-        // Xorshift: deterministic from run to run, which keeps a run's
-        // compiling reproducible.
-        let mut x = self.sample_rng;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        self.sample_rng = x;
-        let span = self.work_sample as u64;
-        (span / 2 + x % span).max(1) as i32
+        let span = self.work_sample;
+        self.sample_rng.random_range(span / 2..span / 2 + span).max(1)
     }
 
     /// The instance table of `key`, a generic of `type_params` type
