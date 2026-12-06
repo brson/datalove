@@ -216,6 +216,12 @@ impl JitEngine {
         self.compiler.set_work_sample(units);
     }
 
+    /// How much work a generic's code counts until its next sample; see
+    /// `JitCompiler::next_count`.
+    pub(crate) fn next_count(&mut self) -> i32 {
+        self.compiler.next_count()
+    }
+
     /// Whether the backend declined to compile `func`.
     pub(crate) fn refused(&self, func: FuncIdentity) -> bool {
         matches!(self.states.get(&func), Some(Tier::Refused))

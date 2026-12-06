@@ -657,10 +657,17 @@ impl Frame {
     /// A slot of a type that owns nothing has nothing to leak. Such a slot can
     /// still read as occupied: a generic's instance at a copy type keeps the
     /// generic's precise drops, and a drop of a copy type is no instruction at
-    /// all to the bytecode, so nothing marks the slot emptied.
+    /// all to the bytecode, so nothing marks the slot emptied. A slot of a type
+    /// parameter is never a copy type, but what is bound to it may be, and a
+    /// plain value passed on from it is copied rather than given up, so its
+    /// own descriptor says.
     #[inline]
     pub fn check_slot_empty(&self, id: SlotId) {
-        debug_assert!(self.kept_live(self.slot_index(id)) != Some(true) || self.layout().slot_is_copy[id.0 as usize],
+        debug_assert!(
+            self.kept_live(self.slot_index(id)) != Some(true)
+                || self.layout().slot_is_copy[id.0 as usize]
+                // SAFETY: a slot's descriptor.
+                || unsafe { (*self.slot_dest(id).tydesc).flags & TyDesc::PLAIN != 0 },
             "move into occupied slot {:?}", id);
     }
 

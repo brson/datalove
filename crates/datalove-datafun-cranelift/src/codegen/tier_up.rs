@@ -8,8 +8,11 @@
 //! a counter at its entry and at each loop header, and when the count runs
 //! out calls the JIT's hook with the descriptors it is running with, which
 //! credits the instance at that binding with the work, then starts the count
-//! again. The binding running when the count runs out is a sample: a binding
-//! is credited about as often as it is where the work is.
+//! again, from a count the hook draws at random around the sample size. The
+//! binding running when the count runs out is a sample: a binding is credited
+//! about as often as it is where the work is, and the random count keeps a
+//! program whose calls repeat in step with the sample size from being sampled
+//! at one binding only.
 //!
 //! Once an instance is compiled, the generic passes calls at its binding on
 //! to it, from its entry: the JIT fills a table of bindings and their
@@ -30,10 +33,9 @@ pub struct TierUp {
     /// The address of the `i32` counted down at the entry and at each loop
     /// header, which outlives the code.
     pub counter: usize,
-    /// What the counter starts again at after the hook is called.
-    pub sample: i32,
     /// `hook(rt_handle, key, descriptors)`, declared in this module: the
     /// function's identity, and an array of a descriptor per type parameter.
+    /// It returns what the counter starts again at.
     pub hook: FuncId,
     /// The function's identity, as the hook reads it.
     pub key: u64,
@@ -206,8 +208,8 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         }
         let key = builder.ins().iconst(cl_ir::types::I64, tier_up.key as i64);
         let hook = self.module.declare_func_in_func(tier_up.hook, builder.func);
-        builder.ins().call(hook, &[rt, key, array]);
-        let reset = builder.ins().iconst(cl_ir::types::I32, tier_up.sample as i64);
+        let call = builder.ins().call(hook, &[rt, key, array]);
+        let reset = builder.inst_results(call)[0];
         builder.ins().store(flags, reset, counter, 0);
         builder.ins().jump(carry_on, &[]);
 

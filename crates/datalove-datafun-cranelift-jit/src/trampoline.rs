@@ -190,7 +190,8 @@ impl EncodedFuncKey {
 /// the work the generic's compiled code has done; see `codegen::TierUp`.
 ///
 /// The instance may be compiled now, and calls at its binding enter it from
-/// then on. The call under way goes on in the generic's code.
+/// then on. The call under way goes on in the generic's code, counting down
+/// from what this returns.
 ///
 /// # Safety
 ///
@@ -201,7 +202,7 @@ pub unsafe extern "C-unwind" fn __jit_generic_hot(
     _rt_handle: LocalRtHandle,
     encoded_key: u64,
     descriptors: *const *const rtdt::TyDesc,
-) {
+) -> i32 {
     let ctx_ptr = get_dispatch_context().expect("compiled code runs with a dispatch context");
     // SAFETY: context is valid per set_dispatch_context contract.
     let ctx = unsafe { &mut *ctx_ptr.as_ptr() };
@@ -214,6 +215,7 @@ pub unsafe extern "C-unwind" fn __jit_generic_hot(
         .collect();
     ctx.jit_engine.credit_instance(key, ir_unit, &type_params, &callee_ctx, ctx.registry, ctx.interp)
         .expect("compiling an instance fails only by refusing it");
+    ctx.jit_engine.next_count()
 }
 
 /// Run a call from compiled code to a callee with no compiled code yet.

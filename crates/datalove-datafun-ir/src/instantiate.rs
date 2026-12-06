@@ -46,6 +46,15 @@ pub fn instantiate(generic: &IrCodeUnit, bindings: &[IrType], id: CodeUnitId, na
     // script unit's own body is not finished that way and calls it, and an
     // instance made for that call is called too.
     ctx.inline = false;
+    // A `T` returned where `T` is `()` is returned as lowering returns a unit:
+    // as nothing, the signature having nowhere to put it.
+    if ctx.return_type == IrType::Unit {
+        for block in &mut unit.blocks {
+            if let Terminator::Return { value } = &mut block.terminator {
+                *value = None;
+            }
+        }
+    }
 
     if let Some(ty) = dynamic_type_in(&unit) {
         panic!("instance {} of {} still mentions a type parameter: {ty}", unit.name, generic.name);

@@ -1,0 +1,33 @@
+// A generic at two bindings whose calls repeat in step with the sample size.
+//
+// `work` is called only from `driver`, at `driver`'s own type parameters, so
+// no call to it is counted at a binding: samples of its work are all that
+// credit its instances, and all that pass calls on to them. `()`'s instance
+// is never passed calls, since it returns nothing where `work` returns a `T`,
+// so samples at `()` go on for as long as the program runs.
+//
+// At this length a pair of calls is just under 1000 units of work. Counted
+// down from a fixed 1000, the samples landed at `()` every time: the instance
+// at `u32` was compiled, from the interpreter's calls, and never passed a
+// call, and `work` took a sample per round. Counted down from a random count
+// it takes about one every other round, at `()` alone once `u32`'s instance
+// has the calls at `u32`.
+fun work<T>(x: T, n: index): T
+  var i: index = 0
+  loop while i .< n
+    set i +%= 1
+  end loop
+  ret x
+end fun
+
+fun driver<A, B>(a: A, b: B, n: index): u32
+  var r: u32 = 0
+  loop while r .< 20000
+    let x = work(a@, n)
+    let y = work(b@, n)
+    set r +%= 1
+  end loop
+  ret r
+end fun
+
+let output = driver((), : u32 / 7, 498)

@@ -152,3 +152,20 @@ fn a_stack_overflow_under_the_jit_is_an_error() {
         assert!(stderr.contains("stack overflow"), "{args:?} reported no stack overflow:\n{stderr}");
     }
 }
+
+/// A generic sampled in step with its calls still passes each binding on to
+/// its instance: `work` alternates between `()`, whose instance is never
+/// passed calls, and `u32`, with each pair of calls just under a sample's
+/// worth of work. Counted down from a fixed count, every sample fell at `()`
+/// and `u32`'s instance never had a call, which left a sample per round.
+#[test]
+fn samples_in_step_with_the_calls_still_reach_every_binding() {
+    let fixture = fixture_named("sample_aliasing");
+    let stats = run_on(&fixture, &["--jit", "--jit-specialize", "--jit-stats"]);
+    check_output_of(&fixture, &stats);
+    let [compiled, samples] = numbers(&stats, "jit: instances:")[..] else {
+        panic!("unexpected instances line in:\n{stats}")
+    };
+    assert_eq!(compiled, 3, "wanted `driver`'s instance and `work`'s two:\n{stats}");
+    assert!(samples < 15_000, "{samples} samples in 20000 rounds; `u32`'s calls stayed in the generic:\n{stats}");
+}

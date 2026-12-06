@@ -171,9 +171,11 @@ pub struct JitCompiler {
     /// The table each generic's entry searches for an instance to pass a
     /// call on to, boxed as the counters are; see `codegen::TierUp`.
     instance_tables: LookupMap<FuncIdentity, Box<[AtomicUsize]>>,
-    /// How much work a generic's code counts between samples; see
-    /// `set_work_sample`.
+    /// How much work a generic's code counts between samples, on average;
+    /// see `set_work_sample`.
     work_sample: i32,
+    /// The state of the generator `next_count` draws from.
+    sample_rng: u64,
     /// Shared native symbol table for rider functions.
     ///
     /// Populated after construction via `register_native_symbol()`.
@@ -330,11 +332,12 @@ impl JitCompiler {
             .declare_function("__jit_dispatch_call", Linkage::Import, &dispatch_sig)
             .map_err(|e| JitError::CompilationFailed(format!("declare dispatch: {}", e)))?;
 
-        // __jit_generic_hot(rt_handle, encoded_key, descriptors) -> void
+        // __jit_generic_hot(rt_handle, encoded_key, descriptors) -> next count
         let mut hot_sig = cl_ir::Signature::new(call_conv);
         hot_sig.params.push(AbiParam::new(cl_types::I64)); // rt_handle
         hot_sig.params.push(AbiParam::new(cl_types::I64)); // encoded_key
         hot_sig.params.push(AbiParam::new(cl_types::I64)); // descriptors
+        hot_sig.returns.push(AbiParam::new(cl_types::I32));
         let generic_hot_func_id = jit_module
             .declare_function("__jit_generic_hot", Linkage::Import, &hot_sig)
             .map_err(|e| JitError::CompilationFailed(format!("declare generic hot: {}", e)))?;
@@ -352,6 +355,7 @@ impl JitCompiler {
             work_counters: LookupMap::default(),
             instance_tables: LookupMap::default(),
             work_sample: crate::instances::WORK_SAMPLE,
+            sample_rng: 0x9E37_79B9_7F4A_7C15,
             native_symbols,
             code_owners: Mutex::new(Vec::new()),
             code_cells: Default::default(),
@@ -398,6 +402,26 @@ impl JitCompiler {
     pub fn set_work_sample(&mut self, units: i32) {
         assert!(units > 0, "a sample is of some work");
         self.work_sample = units;
+    }
+
+    /// How much work a generic's code counts until its next sample: from half
+    /// the sample size to half again, at random.
+    ///
+    /// A fixed count samples a program whose calls repeat with a period
+    /// dividing it at the same point of that period every time, so always at
+    /// one binding. Where that binding's instance is never passed calls --
+    /// a `T` returned at `()`, or a fifth binding -- no other binding is ever
+    /// sampled, and their instances are never passed calls either.
+    pub fn next_count(&mut self) -> i32 {
+        // Xorshift: deterministic from run to run, which keeps a run's
+        // compiling reproducible.
+        let mut x = self.sample_rng;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.sample_rng = x;
+        let span = self.work_sample as u64;
+        (span / 2 + x % span).max(1) as i32
     }
 
     /// The instance table of `key`, a generic of `type_params` type
@@ -595,7 +619,6 @@ impl JitCompiler {
         let type_params = func.function_context().map_or(0, |ctx| ctx.type_param_count);
         let tier_up = count_as.map(|key| codegen::TierUp {
             counter: self.work_counter(key) as usize,
-            sample: self.work_sample,
             hook: self.generic_hot_func_id,
             key: EncodedFuncKey::from_identity(key).as_u64(),
             instances: self.instance_table(key, type_params).as_ptr() as usize,

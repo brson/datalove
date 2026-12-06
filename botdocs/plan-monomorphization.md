@@ -487,6 +487,24 @@ on its first call; and on its third, with loops entered at their second
 iteration, so that samples are taken in OSR entries and instances compiled
 from inside them).
 
+**The count between samples is random**, from 500 to 1500 units. Counted
+down from a fixed 1000, a program whose calls repeat in step with it is
+sampled at the same point of every repeat, so at one binding. That only
+delays the others while that binding's instance is still to take its calls,
+since its calls stop counting once it does. But an instance at `()` of a
+generic returning its `T` is never passed calls, as its entry returns
+nothing; nor is a fifth binding. A binding like that can take every sample
+for as long as the program runs, and an instance at another binding, even
+one already compiled from the interpreter's calls, is then never added to
+the table, which needs a sample at its binding. `jit_paths/sample_aliasing`
+is such a program: a sample per round with the fixed count, 35-40% more
+instructions, and half that with the random one.
+
+Making that program also found that an instance at `()` of a generic
+returning `T` kept the generic's `return v0`, which the backends had nowhere
+to put; `instantiate` now returns nothing there, as lowering does
+(`std_tests/190_generic_returning_t_at_unit`).
+
 What is not done:
 
 - **An OSR entry into an instance.** A long call at a binding whose

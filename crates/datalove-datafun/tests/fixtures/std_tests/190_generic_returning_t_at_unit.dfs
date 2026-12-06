@@ -1,0 +1,24 @@
+// A generic returning its `T`, at `()`.
+//
+// Lowering returns nothing from a function whose return type is `()`, even
+// where the source returns a value, since its signature has nowhere to put
+// one. An instance at `()` has to do the same: it kept the generic's
+// `return v0`, and the backends, finding no place for the value, panicked.
+
+fun id<T>(x: T): T
+  ret x
+end fun
+
+fun pass<T>(x: T, n: u32): T
+  var i: u32 = 0
+  var held = x
+  loop while i .< n
+    set held = id(held)
+    set i +%= 1
+  end loop
+  ret held
+end fun
+
+let unit = id(())
+let passed = pass((), : u32 / 3)
+let output = (id(: u32 / 7), pass("kept", : u32 / 2), unit, passed)
