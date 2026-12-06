@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::mem::ManuallyDrop;
 use std::rc::Rc;
 use bct::lookup::{LookupMap, LookupSet};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use cranelift_codegen::ir::{self as cl_ir, types as cl_types, InstBuilder, MemFlagsData};
@@ -47,7 +47,7 @@ pub(crate) struct InstanceCallee {
 /// allocated from this arena so that PC-relative references between them stay
 /// within the x86_64 32-bit offset limit. If compilation fails with "jit memory
 /// region exhausted", increase this value.
-const JIT_ARENA_SIZE: usize = 64 * 1024 * 1024;
+pub(crate) const JIT_ARENA_SIZE: usize = 64 * 1024 * 1024;
 
 /// A symbol no other function in the jit module will have.
 ///
@@ -91,19 +91,39 @@ mod perf_map {
     }
 }
 
-/// Wrap a JIT compilation error with context about arena exhaustion.
-///
-/// When the arena runs out of space, cranelift reports a generic allocation
-/// error. This annotates it so the user knows the arena size can be increased.
+/// Wrap a JIT compilation error with what was being done.
 fn jit_err(context: &str, err: impl std::fmt::Display) -> JitError {
-    let msg = err.S();
-    if msg.contains("region exhausted") {
-        JitError::CompilationFailed(format!(
-            "{context}: {msg} (JIT arena is {}MB — increase JIT_ARENA_SIZE if programs are large)",
-            JIT_ARENA_SIZE / (1024 * 1024),
-        ))
-    } else {
-        JitError::CompilationFailed(format!("{context}: {msg}"))
+    JitError::CompilationFailed(format!("{context}: {err}"))
+}
+
+/// The arena the compiler's code and data are in, saying when it is full.
+///
+/// cranelift reports a full arena as an allocation error wherever the
+/// allocation was, which by the time it reaches the compiler is text: a
+/// module error in the codegen crate, rendered. This sees the allocation
+/// itself fail instead.
+struct Arena {
+    inner: cranelift_jit::ArenaMemoryProvider,
+    /// Set by the first allocation that does not fit, and never cleared.
+    full: Arc<AtomicBool>,
+}
+
+impl cranelift_jit::JITMemoryProvider for Arena {
+    fn allocate(&mut self, size: usize, align: u64, kind: cranelift_jit::JITMemoryKind) -> std::io::Result<*mut u8> {
+        let allocated = self.inner.allocate(size, align, kind);
+        if allocated.is_err() {
+            self.full.store(true, Ordering::Relaxed);
+        }
+        allocated
+    }
+
+    unsafe fn free_memory(&mut self) {
+        // SAFETY: as the caller's, whose contract this is.
+        unsafe { self.inner.free_memory() }
+    }
+
+    fn finalize(&mut self, branch_protection: cranelift_jit::BranchProtection) -> cranelift_module::ModuleResult<()> {
+        self.inner.finalize(branch_protection)
     }
 }
 
@@ -213,6 +233,8 @@ pub struct JitCompiler {
     /// The import for each native rider function, by symbol and the address
     /// it was registered at, likewise.
     native_imports: LookupMap<(String, u64), FuncId>,
+    /// Whether the arena has run out; see [`Arena`].
+    arena_full: Arc<AtomicBool>,
 }
 
 /// Wrapper for `*const u8` that implements `Send`.
@@ -253,8 +275,9 @@ impl JitCompiler {
         self.memory.C()
     }
 
-    /// Create a new JIT compiler for the host target.
-    pub fn new(opt_level: crate::JitOptLevel) -> Result<Self, JitError> {
+    /// Create a new JIT compiler for the host target, its code and data in an
+    /// arena of `arena_size` bytes.
+    pub fn new(opt_level: crate::JitOptLevel, arena_size: usize) -> Result<Self, JitError> {
         use cranelift_codegen::ir::{self as cl_ir, types as cl_types, AbiParam};
 
         let triple = Triple::host();
@@ -283,13 +306,14 @@ impl JitCompiler {
         // contiguous region. The default SystemMemoryProvider uses separate
         // mmap regions for code and data which can land >2GB apart on x86_64,
         // causing 32-bit PC-relative relocations to overflow.
-        let arena = cranelift_jit::ArenaMemoryProvider::new_with_size(JIT_ARENA_SIZE)
+        let arena = cranelift_jit::ArenaMemoryProvider::new_with_size(arena_size)
             .map_err(|e| JitError::CompilationFailed(format!(
-                "failed to reserve {}MB JIT arena: {e}. \
+                "failed to reserve a {}KB JIT arena: {e}. \
                  The JIT compiler requires a contiguous memory region for code and data.",
-                JIT_ARENA_SIZE / (1024 * 1024),
+                arena_size / 1024,
             )))?;
-        jit_builder.memory_provider(Box::new(arena));
+        let arena_full = Arc::new(AtomicBool::new(false));
+        jit_builder.memory_provider(Box::new(Arena { inner: arena, full: Arc::clone(&arena_full) }));
 
         register_libcalls(&mut jit_builder);
         // Compiled code calls the runtime and the dispatch function as
@@ -363,6 +387,7 @@ impl JitCompiler {
             stubs: Default::default(),
             retired_cells: Vec::new(),
             native_imports: LookupMap::default(),
+            arena_full,
         })
     }
 
@@ -396,7 +421,6 @@ impl JitCompiler {
         }
     }
 
-    /// The address of the cell holding `key`'s compiled code, zero until it has some.
     /// Set how many units of work a generic's code counts between samples,
     /// for code compiled from now on: `WORK_SAMPLE` unless a test wants every
     /// unit sampled.
@@ -456,6 +480,7 @@ impl JitCompiler {
             .or_insert_with(|| Box::new(std::sync::atomic::AtomicI32::new(self.work_sample)))
     }
 
+    /// The address of the cell holding `key`'s compiled code, zero until it has some.
     fn code_cell(&mut self, key: FuncIdentity) -> *const AtomicUsize {
         &**self.code_cells.entry(key).or_insert_with(|| Box::new(AtomicUsize::new(0)))
     }
@@ -508,7 +533,30 @@ impl JitCompiler {
     }
 
     /// Compile `func`, entered at its start or, given `osr`, at a loop header.
+    ///
+    /// Once the arena is full nothing more is compiled, however small: what
+    /// failed to fit may have left the module with functions declared and
+    /// never defined, which a later finalize would trip on.
     fn compile_entry<'a>(
+        &mut self,
+        func: &IrCodeUnit,
+        ctx: &ExecutionContext<'a>,
+        registry: &FunctionRegistry,
+        interp: &mut IrInterpreter,
+        instances: &[InstanceCallee],
+        count_as: Option<FuncIdentity>,
+        osr: Option<codegen::OsrSpec>,
+    ) -> Result<CompiledCode, JitError> {
+        if self.arena_full.load(Ordering::Relaxed) {
+            return Err(JitError::ArenaFull);
+        }
+        self.compile_into_arena(func, ctx, registry, interp, instances, count_as, osr)
+            .map_err(|e| if self.arena_full.load(Ordering::Relaxed) { JitError::ArenaFull } else { e })
+    }
+
+    /// `compile_entry`, with the arena not yet full.
+    #[allow(clippy::too_many_arguments)]
+    fn compile_into_arena<'a>(
         &mut self,
         func: &IrCodeUnit,
         ctx: &ExecutionContext<'a>,

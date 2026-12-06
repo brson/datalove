@@ -20,6 +20,8 @@ serde = { version = "1.0", features = ["derive"] }
 # The engine tests run against the system library the binary ships.
 datalove-sys-packages.workspace = true
 datalove-exampletest.path = "../datalove-exampletest"
+# The REPL under the JIT, as the binary runs it.
+datalove-datafun-cranelift-jit.workspace = true
 
 [[test]]
 name = "engine_tests"

@@ -1558,6 +1558,7 @@ version = "0.2.0"
 dependencies = [
  "bcts",
  "datalove-datafun",
+ "datalove-datafun-cranelift-jit",
  "datalove-exampletest",
  "datalove-paths",
  "datalove-script-engine",

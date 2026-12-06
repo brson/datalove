@@ -59,6 +59,9 @@ pub enum JitError {
     /// the interpreter and the program runs. Kept as a variant rather than
     /// recognised from the message, which is what the dispatchers used to do.
     Unsupported(String),
+    /// The arena compiled code goes in is full, so nothing more is compiled
+    /// and the interpreter runs what is not compiled already.
+    ArenaFull,
 }
 
 impl std::fmt::Display for JitError {
@@ -66,6 +69,7 @@ impl std::fmt::Display for JitError {
         match self {
             JitError::CompilationFailed(msg) => write!(f, "JIT compilation failed: {}", msg),
             JitError::Unsupported(msg) => write!(f, "JIT cannot compile this: {}", msg),
+            JitError::ArenaFull => write!(f, "the JIT's arena is full"),
         }
     }
 }
@@ -185,9 +189,19 @@ impl JitEngine {
 
     /// Create a JIT engine that has Cranelift work as hard as `opt_level` says.
     pub fn with_opt_level(threshold: u32, opt_level: JitOptLevel) -> Result<Self, JitError> {
+        Self::with_arena(threshold, opt_level, compiler::JIT_ARENA_SIZE)
+    }
+
+    /// Create a JIT engine whose code and data have `arena_size` bytes, for a
+    /// test that fills them.
+    pub fn with_arena_size(threshold: u32, arena_size: usize) -> Result<Self, JitError> {
+        Self::with_arena(threshold, JitOptLevel::default(), arena_size)
+    }
+
+    fn with_arena(threshold: u32, opt_level: JitOptLevel, arena_size: usize) -> Result<Self, JitError> {
         Ok(Self {
             states: LookupMap::default(),
-            compiler: JitCompiler::new(opt_level)?,
+            compiler: JitCompiler::new(opt_level, arena_size)?,
             threshold,
             stats: JitStats::default(),
             count_calls: false,
@@ -415,6 +429,10 @@ impl JitEngine {
                 self.stats.function(func, &body.name).osr_refusals.push((header, why));
                 *tier = Tier::Refused;
             }
+            Err(JitError::ArenaFull) => {
+                self.stats.arena_full = true;
+                *tier = Tier::Refused;
+            }
             Err(e) => return Err(InterpError::RuntimeError(e.S())),
         }
         Ok(tier.policy(self.osr_threshold))
@@ -622,6 +640,13 @@ impl JitEngine {
                 *tier = Tier::Refused;
                 self.stats.refused_count += 1;
                 self.stats.function(key, &func.name).refusal = Some(why);
+                Ok(Recorded::Interpret)
+            }
+            Err(JitError::ArenaFull) => {
+                // Not a failure either: what is compiled goes on running,
+                // and the rest is interpreted.
+                *tier = Tier::Refused;
+                self.stats.arena_full = true;
                 Ok(Recorded::Interpret)
             }
             Err(e) => Err(e),

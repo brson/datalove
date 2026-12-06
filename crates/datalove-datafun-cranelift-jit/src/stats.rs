@@ -39,6 +39,9 @@ pub struct JitStats {
     /// Not failures: a refusal is `JitError::Unsupported`, and a failure is
     /// reported to the caller rather than counted here.
     pub refused_count: u32,
+    /// Whether the arena compiled code goes in ran out, after which nothing
+    /// more was compiled; `JitError::ArenaFull`.
+    pub arena_full: bool,
     /// Each function the jit compiled or, when calls are being counted, was
     /// called through it.
     pub functions: LookupMap<FuncIdentity, FunctionStats>,
@@ -133,6 +136,9 @@ impl JitStats {
         let _ = writeln!(out, "jit: compiled {} functions ({} refused), {:.1} ms codegen, {} bytes",
             self.compiled_count, self.refused_count,
             self.total_compile_time.as_secs_f64() * 1e3, self.total_code_size);
+        if self.arena_full {
+            let _ = writeln!(out, "jit: the arena is full, and nothing more was compiled");
+        }
         let _ = writeln!(out, "jit: calls through the dispatcher: {interpreted} interpreted, \
             {entered} interpreter -> native ({planned} planned), {exited} native -> interpreter");
         if self.instances_compiled > 0 || self.work_samples > 0 {
