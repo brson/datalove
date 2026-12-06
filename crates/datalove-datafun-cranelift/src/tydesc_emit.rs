@@ -28,6 +28,33 @@ use datalove_rtdt::{
 
 use crate::CraneliftError;
 
+/// Where the descriptor of a type is, for compiled code to point at.
+///
+/// In an object file it is a data object the emitter put there, which code
+/// reaches by its symbol. A JIT can instead point at a descriptor that is
+/// already somewhere, by its address.
+#[derive(Clone, Copy, Debug)]
+pub enum TyDescLoc {
+    Address(usize),
+    Data(DataId),
+}
+
+/// What gives codegen the descriptor of each type it asks for.
+///
+/// Shared by every function compiled into a module, so that a type asked for
+/// again is the same descriptor.
+pub trait TyDescs<M: Module> {
+    /// The descriptor of `ty`, made or emitted into `module` the first time
+    /// anything asks.
+    fn tydesc(&mut self, module: &mut M, ty: &IrType) -> Result<TyDescLoc, CraneliftError>;
+}
+
+impl<M: Module> TyDescs<M> for TyDescEmitter {
+    fn tydesc(&mut self, module: &mut M, ty: &IrType) -> Result<TyDescLoc, CraneliftError> {
+        self.emit(module, ty).map(TyDescLoc::Data)
+    }
+}
+
 // Offsets within TyInfo union for collection types.
 // TyInfoList: element_tydesc at offset 0
 // TyInfoSet: element_tydesc at offset 0

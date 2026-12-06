@@ -92,9 +92,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
     ) -> Result<(), CraneliftError> {
         self.compile_static_pass(func_id, |this, builder, addr, ty, _value| {
             let runtime = this.runtime;
-            let tydesc_id = this.tydesc(ty)?;
-            let tydesc_gv = this.module.declare_data_in_func(tydesc_id, builder.func);
-            let tydesc = builder.ins().symbol_value(PTR_TYPE, tydesc_gv);
+            let tydesc = this.tydesc(builder, ty)?;
             let destroy = this.module.declare_func_in_func(runtime.destroy_local, builder.func);
             let rt = this.rt_handle_param.expect("set at entry");
             builder.ins().call(destroy, &[rt, addr, tydesc]);

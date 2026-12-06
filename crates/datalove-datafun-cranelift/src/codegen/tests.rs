@@ -1,6 +1,7 @@
 use rmx::prelude::*;
 use super::*;
 use cranelift_object::{ObjectBuilder, ObjectModule};
+use crate::tydesc_emit::TyDescEmitter;
 use datalove_datafun_ir::{BinOp, IrBlock, IrCodeUnit, CodeUnitId, CodeUnitContext, FunctionContext, ConstValue, Terminator, SymbolTable};
 
 fn create_test_isa() -> std::sync::Arc<dyn TargetIsa> {

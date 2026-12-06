@@ -176,9 +176,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             .collect();
         for (k, &i) in built.iter().enumerate() {
             let DescriptorEntry::Built { template, args } = &table[i] else { unreachable!("a built entry") };
-            let template = self.tydesc_emitter.emit(self.module, template)?;
-            let gv = self.module.declare_data_in_func(template, builder.func);
-            let template = builder.ins().symbol_value(PTR_TYPE, gv);
+            let template = self.descriptor(builder, template)?;
             let slot = builder.create_sized_stack_slot(cl_ir::StackSlotData::new(
                 cl_ir::StackSlotKind::ExplicitSlot, args.len() as u32 * types::PTR_SIZE,
                 types::align_shift(types::PTR_ALIGN)));
@@ -270,9 +268,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         if ty.is_dynamic() && !matches!(ty, IrType::Ref(_)) {
             return self.table_entry(ty);
         }
-        let id = self.tydesc(ty)?;
-        let gv = self.module.declare_data_in_func(id, builder.func);
-        Ok(builder.ins().symbol_value(PTR_TYPE, gv))
+        self.tydesc(builder, ty)
     }
 
     /// The descriptor table entry for dynamic type `ty`.

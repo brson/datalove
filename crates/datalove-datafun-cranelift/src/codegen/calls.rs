@@ -134,9 +134,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         if ty.is_dynamic() {
             return self.table_entry(&ty);
         }
-        let tydesc_id = self.tydesc(&ty)?;
-        let tydesc_gv = self.module.declare_data_in_func(tydesc_id, builder.func);
-        Ok(builder.ins().symbol_value(PTR_TYPE, tydesc_gv))
+        self.tydesc(builder, &ty)
     }
 
     pub(super) fn compile_call(

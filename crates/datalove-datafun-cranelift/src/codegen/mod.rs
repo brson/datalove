@@ -136,7 +136,7 @@ use datalove_datafun_ir::{
 
 use datalove_datafun_ir::frame_layout::FrameLayout;
 use crate::runtime::RuntimeImports;
-use crate::tydesc_emit::TyDescEmitter;
+use crate::tydesc_emit::{TyDescLoc, TyDescs};
 use crate::types::{self, CraneliftRepr, PTR_TYPE};
 use crate::CraneliftError;
 
@@ -207,8 +207,8 @@ pub struct FunctionCompiler<'a, M: Module> {
     /// The runtime's functions, as this module imports them.
     runtime: RuntimeImports,
     /// The module's type descriptors, shared by every function compiled into
-    /// it. A descriptor is emitted the first time codegen asks for it.
-    tydesc_emitter: &'a mut TyDescEmitter,
+    /// it. A descriptor is made the first time codegen asks for it.
+    tydescs: &'a mut dyn TyDescs<M>,
     /// Runtime handle (implicit first parameter to all functions).
     rt_handle_param: Option<cl_ir::Value>,
     /// Sret pointer (implicit second parameter for aggregate returns).
@@ -284,7 +284,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         isa: &'a dyn TargetIsa,
         module: &'a mut M,
         runtime: RuntimeImports,
-        tydesc_emitter: &'a mut TyDescEmitter,
+        tydescs: &'a mut dyn TyDescs<M>,
         registry: Option<&'a FunctionRegistry>,
     ) -> Self {
         let func_ctx = func.function_context()
@@ -323,7 +323,7 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
             registry,
             frame_slot: None,
             runtime,
-            tydesc_emitter,
+            tydescs,
             rt_handle_param: None,
             sret_param: None,
             return_slot: return_slot_values(func),
@@ -350,12 +350,25 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
     /// A dynamic type has no static descriptor, only a template, so asking
     /// for one is refused: such a site wants `static_tydesc`, which reads the
     /// descriptor table.
-    pub(crate) fn tydesc(&mut self, ty: &IrType) -> Result<cranelift_module::DataId, CraneliftError> {
+    pub(crate) fn tydesc(&mut self, builder: &mut FunctionBuilder, ty: &IrType) -> Result<cl_ir::Value, CraneliftError> {
         if ty.is_dynamic() {
             return Err(CraneliftError::Unsupported(format!(
                 "a static descriptor for {ty}, which mentions a type parameter")));
         }
-        self.tydesc_emitter.emit(self.module, ty)
+        self.descriptor(builder, ty)
+    }
+
+    /// The descriptor of `ty` as a value, whether or not `ty` mentions a type
+    /// parameter: for a dynamic type, the template its descriptors are made
+    /// from.
+    pub(crate) fn descriptor(&mut self, builder: &mut FunctionBuilder, ty: &IrType) -> Result<cl_ir::Value, CraneliftError> {
+        Ok(match self.tydescs.tydesc(self.module, ty)? {
+            TyDescLoc::Address(addr) => builder.ins().iconst(PTR_TYPE, addr as i64),
+            TyDescLoc::Data(id) => {
+                let gv = self.module.declare_data_in_func(id, builder.func);
+                builder.ins().symbol_value(PTR_TYPE, gv)
+            }
+        })
     }
 
     /// Have compiled code look after each call it makes for whether the call
