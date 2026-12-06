@@ -31,16 +31,27 @@ pub struct IrTyDescTable {
     /// nothing of, by size and alignment; see `opaque_shape`.
     opaque: LookupMap<(u32, u32), ShapeId>,
     own: Vec<Box<TyDesc>>,
+    /// Which table this is, of every one made in the process; see [`Self::id`].
+    id: u64,
 }
 
 impl IrTyDescTable {
     pub fn new() -> Self {
+        static TABLES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         Self {
             cache: LookupMap::default(),
             builder: TyBuilder::new(),
             opaque: LookupMap::default(),
             own: Vec::new(),
+            id: TABLES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         }
+    }
+
+    /// Which table this is, which stays the same when the table moves, as
+    /// its descriptors do not: for code holding their addresses to check it
+    /// is given descriptors from one table only.
+    pub fn id(&self) -> u64 {
+        self.id
     }
 
     /// Get or create a TyDesc for the given IrType.

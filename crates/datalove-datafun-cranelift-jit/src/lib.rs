@@ -1095,10 +1095,14 @@ mod tests {
         // Create JIT engine.
         let mut jit = JitEngine::new(1).expect("JitEngine creation failed");
 
+        // The interpreter the code is compiled for and runs in: it points at
+        // the interpreter's descriptors.
+        let mut interp = IrInterpreter::new();
+
         // Compile main() with context (creates stub for identity()).
         let main_key = FuncIdentity::Unit { unit: 0, id: CodeUnitId(1) };
         let Recorded::Compiled { entry: CompiledEntry { code_ptr, uses_sret, .. }, .. } = jit
-            .record_call(main_key, &main_fn, 1, &ctx, &registry, &mut IrInterpreter::new())
+            .record_call(main_key, &main_fn, 1, &ctx, &registry, &mut interp)
             .expect("compilation failed")
         else {
             panic!("should compile on first call");
@@ -1106,8 +1110,7 @@ mod tests {
 
         assert!(uses_sret, "all non-Unit returns use sret");
 
-        // Set up interpreter and dispatch context.
-        let mut interp = IrInterpreter::new();
+        // Set up the dispatch context.
         let mut frames = FrameStore::new();
 
         // Create dispatch context for the trampoline.

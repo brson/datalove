@@ -245,13 +245,15 @@ pub trait CallDispatcher {
     /// in, which an interpreter it is installed in holds until the
     /// interpreter's runtime has shut down.
     ///
-    /// Values compiled code makes can point into that memory, at the type
-    /// descriptors it emitted, and they can outlive the dispatcher: one can be
-    /// taken out of the interpreter, or replaced, and dropped, while the
-    /// session's bindings stay. Every such value is gone once the runtime it
-    /// was allocated from has shut down, since the runtime's leak check
-    /// holds them to that, so only then can the memory be freed. The default
-    /// compiles nothing and has none.
+    /// Values compiled code made used to point into that memory, at the type
+    /// descriptors the JIT emitted there, and could outlive the dispatcher:
+    /// one can be taken out of the interpreter, or replaced, and dropped,
+    /// while the session's bindings stay. The JIT's code points at this
+    /// interpreter's descriptors now instead, so no value does; but the
+    /// interpreter still holds the memory until its runtime has shut down,
+    /// which outlasts every frame running the code and every call site
+    /// that could enter it. Freeing it sooner is a matter of knowing when
+    /// neither is left. The default compiles nothing and has none.
     fn code_memory(&self) -> Option<std::rc::Rc<dyn Any>> {
         None
     }

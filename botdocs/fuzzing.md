@@ -282,6 +282,12 @@ at 26 MB and 58 mappings. Freed arenas are unmapped, so a stale pointer
 into one faults. `just test` passed, as did the extended worldgen-engines
 and generative-reactive runs.
 
+Since then the JIT's code points at the interpreter's descriptors, from
+its `IrTyDescTable`, rather than emitting its own into the arena
+(`InterpTyDescs` in the JIT's `compiler.rs`), so no value points into the
+arena any more. What still holds it until the runtime shuts down is the
+code: a frame running it, or a call site that could enter it.
+
 With `-jobs`, libFuzzer writes
 `fuzz-<n>.log` in the current directory.
 

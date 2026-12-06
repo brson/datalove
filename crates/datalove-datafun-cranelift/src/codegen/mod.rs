@@ -136,7 +136,7 @@ use datalove_datafun_ir::{
 
 use datalove_datafun_ir::frame_layout::FrameLayout;
 use crate::runtime::RuntimeImports;
-use crate::tydesc_emit::{TyDescLoc, TyDescs};
+use crate::tydesc_emit::TyDescs;
 use crate::types::{self, CraneliftRepr, PTR_TYPE};
 use crate::CraneliftError;
 
@@ -362,13 +362,13 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
     /// parameter: for a dynamic type, the template its descriptors are made
     /// from.
     pub(crate) fn descriptor(&mut self, builder: &mut FunctionBuilder, ty: &IrType) -> Result<cl_ir::Value, CraneliftError> {
-        Ok(match self.tydescs.tydesc(self.module, ty)? {
-            TyDescLoc::Address(addr) => builder.ins().iconst(PTR_TYPE, addr as i64),
-            TyDescLoc::Data(id) => {
-                let gv = self.module.declare_data_in_func(id, builder.func);
-                builder.ins().symbol_value(PTR_TYPE, gv)
-            }
-        })
+        // By its symbol rather than, where the JIT knows the address, as a
+        // constant: Cranelift keeps a constant used twice live in a register
+        // across the calls between, where it makes a symbol's address again
+        // at each use. That was 0.7% more instructions on `benchvs/storage`.
+        let id = self.tydescs.tydesc(self.module, ty)?;
+        let gv = self.module.declare_data_in_func(id, builder.func);
+        Ok(builder.ins().symbol_value(PTR_TYPE, gv))
     }
 
     /// Have compiled code look after each call it makes for whether the call

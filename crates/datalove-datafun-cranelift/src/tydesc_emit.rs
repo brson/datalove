@@ -28,30 +28,22 @@ use datalove_rtdt::{
 
 use crate::CraneliftError;
 
-/// Where the descriptor of a type is, for compiled code to point at.
+/// What gives codegen the descriptor of each type it asks for, as a data
+/// symbol of the module code reaches it by.
 ///
-/// In an object file it is a data object the emitter put there, which code
-/// reaches by its symbol. A JIT can instead point at a descriptor that is
-/// already somewhere, by its address.
-#[derive(Clone, Copy, Debug)]
-pub enum TyDescLoc {
-    Address(usize),
-    Data(DataId),
-}
-
-/// What gives codegen the descriptor of each type it asks for.
-///
+/// In an object file the symbol is the descriptor, emitted there. A JIT can
+/// instead import one, resolved to a descriptor that is already somewhere.
 /// Shared by every function compiled into a module, so that a type asked for
 /// again is the same descriptor.
 pub trait TyDescs<M: Module> {
-    /// The descriptor of `ty`, made or emitted into `module` the first time
-    /// anything asks.
-    fn tydesc(&mut self, module: &mut M, ty: &IrType) -> Result<TyDescLoc, CraneliftError>;
+    /// The descriptor of `ty`, declared in `module` the first time anything
+    /// asks.
+    fn tydesc(&mut self, module: &mut M, ty: &IrType) -> Result<DataId, CraneliftError>;
 }
 
 impl<M: Module> TyDescs<M> for TyDescEmitter {
-    fn tydesc(&mut self, module: &mut M, ty: &IrType) -> Result<TyDescLoc, CraneliftError> {
-        self.emit(module, ty).map(TyDescLoc::Data)
+    fn tydesc(&mut self, module: &mut M, ty: &IrType) -> Result<DataId, CraneliftError> {
+        self.emit(module, ty)
     }
 }
 

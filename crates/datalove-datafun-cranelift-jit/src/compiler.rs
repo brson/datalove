@@ -24,7 +24,7 @@ use datalove_datafun_interp::{ExecutionContext, FuncIdentity, FunctionRegistry, 
 use datalove_datafun_cranelift::codegen::{self, build_signature_for_func, has_result};
 use datalove_datafun_cranelift::CraneliftError;
 use datalove_datafun_cranelift::runtime::RuntimeImports;
-use datalove_datafun_cranelift::tydesc_emit::TyDescEmitter;
+use datalove_datafun_cranelift::tydesc_emit::TyDescs;
 use datalove_datafun_cranelift::types::{align_shift, PTR_ALIGN, PTR_TYPE};
 
 use crate::trampoline::{self, EncodedFuncKey};
@@ -160,8 +160,8 @@ impl Drop for CodeMemory {
         if let Some(module) = self.0.get_mut().take() {
             // SAFETY: the compiler is gone, so nothing compiles into the
             // memory or enters its code, and so is every interpreter it ran
-            // in, and with their runtimes every value that could point at a
-            // descriptor in it.
+            // in, with every frame and call site that could. No value points
+            // into it: the descriptors code points at are the interpreter's.
             unsafe { module.free_memory() };
         }
     }
@@ -178,8 +178,6 @@ pub struct JitCompiler {
     isa: Arc<dyn TargetIsa>,
     /// Runtime function imports.
     runtime: RuntimeImports,
-    /// Type descriptor emitter.
-    tydesc_emitter: TyDescEmitter,
     /// Dispatch function FuncId (for JIT->interpreter calls).
     dispatch_func_id: FuncId,
     /// `__jit_generic_hot`, which a generic's code calls with a sample of its
@@ -235,6 +233,13 @@ pub struct JitCompiler {
     native_imports: LookupMap<(String, u64), FuncId>,
     /// Whether the arena has run out; see [`Arena`].
     arena_full: Arc<AtomicBool>,
+    /// The import each interpreter descriptor compiled code points at is
+    /// declared as, by its address; see [`InterpTyDescs`].
+    tydesc_imports: LookupMap<usize, cranelift_module::DataId>,
+    /// The descriptor table of the interpreter the compiler's code is
+    /// compiled for, by [`IrTyDescTable::id`](datalove_datafun_interp::IrTyDescTable::id),
+    /// once it has compiled any.
+    interp_table: Option<u64>,
 }
 
 /// Wrapper for `*const u8` that implements `Send`.
@@ -367,14 +372,11 @@ impl JitCompiler {
             .declare_function("__jit_generic_hot", Linkage::Import, &hot_sig)
             .map_err(|e| JitError::CompilationFailed(format!("declare generic hot: {}", e)))?;
 
-        let tydesc_emitter = TyDescEmitter::new();
-
         Ok(Self {
             jit_module: ManuallyDrop::new(jit_module),
             memory: Rc::default(),
             isa,
             runtime,
-            tydesc_emitter,
             dispatch_func_id,
             generic_hot_func_id,
             work_counters: LookupMap::default(),
@@ -388,6 +390,8 @@ impl JitCompiler {
             retired_cells: Vec::new(),
             native_imports: LookupMap::default(),
             arena_full,
+            tydesc_imports: LookupMap::default(),
+            interp_table: None,
         })
     }
 
@@ -664,13 +668,28 @@ impl JitCompiler {
             instance_slots: crate::instances::INSTANCE_SLOTS,
         });
 
+        // The code points at the interpreter's statics and descriptors, which
+        // last only as long as it does: compiled for one interpreter, the
+        // code is for that one alone.
+        let table = interp.tydesc_table_mut().id();
+        assert_eq!(*self.interp_table.get_or_insert(table), table,
+            "a JIT compiles for the interpreter it is installed in, and only that one");
+
+        // Gathered before the compiler borrows the interpreter's descriptors.
+        let static_consts = static_consts_of(func, interp)?;
+
         // Build a FunctionCompiler with stub mappings.
+        let mut tydescs = InterpTyDescs {
+            table: interp.tydesc_table_mut(),
+            imports: &mut self.tydesc_imports,
+            symbols: &self.native_symbols,
+        };
         let mut compiler = codegen::FunctionCompiler::new(
             func,
             self.isa.as_ref(),
             &mut *self.jit_module,
             self.runtime.C(),
-            &mut self.tydesc_emitter,
+            &mut tydescs,
             Some(registry),
         );
         compiler.set_local_funcs(local_funcs);
@@ -681,7 +700,7 @@ impl JitCompiler {
         if let Some(tier_up) = tier_up {
             compiler.set_tier_up(tier_up);
         }
-        compiler.set_static_consts(static_consts_of(func, interp)?);
+        compiler.set_static_consts(static_consts);
         compiler.abandon_on_interpreter_errors();
 
         let is_osr = osr.is_some();
@@ -1077,6 +1096,39 @@ fn register_libcalls(jit_builder: &mut JITBuilder) {
     jit_builder.symbol("nearbyintf", nearbyintf as *const u8);
     jit_builder.symbol("fma", fma as *const u8);
     jit_builder.symbol("fmaf", fmaf as *const u8);
+}
+
+/// The descriptors compiled code points at: the interpreter's, from its
+/// table, rather than emitted into the arena.
+///
+/// A value compiled code makes can hold a descriptor -- a `data` or an
+/// error does -- and outlive the code, so one in the arena would keep the
+/// arena from ever being freed. The table's live as long as the interpreter,
+/// as the values do, and the engine belongs to the interpreter, as with
+/// [`static_consts_of`]. And a type has one descriptor wherever it is made,
+/// so caches keyed by descriptor see one binding once.
+///
+/// Each is a data import, resolved to its address as a native's is, rather
+/// than a constant; see `FunctionCompiler::descriptor`.
+struct InterpTyDescs<'t> {
+    table: &'t mut datalove_datafun_interp::IrTyDescTable,
+    imports: &'t mut LookupMap<usize, cranelift_module::DataId>,
+    symbols: &'t Mutex<LookupMap<String, SendPtr>>,
+}
+
+impl<M: Module> TyDescs<M> for InterpTyDescs<'_> {
+    fn tydesc(&mut self, module: &mut M, ty: &IrType) -> Result<cranelift_module::DataId, CraneliftError> {
+        let addr = self.table.get_or_create(ty);
+        if let Some(&id) = self.imports.get(&(addr as usize)) {
+            return Ok(id);
+        }
+        let name = fmt!("__dtlv_tydesc_{:x}", addr as usize);
+        self.symbols.lock().X().insert(name.C(), SendPtr(addr as *const u8));
+        let id = module.declare_data(&name, Linkage::Import, false, false)
+            .map_err(|e| CraneliftError::Module(fmt!("declare descriptor import: {e}")))?;
+        self.imports.insert(addr as usize, id);
+        Ok(id)
+    }
 }
 
 /// Where each const a `StaticRef` in `func` names lives: in the interpreter's
