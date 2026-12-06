@@ -20,8 +20,13 @@ home here.
   - [A unit that did not run still gives away what it would have taken](#a-unit-that-did-not-run-still-gives-away-what-it-would-have-taken)
   - [Deep recursion aborts the process off Linux](#deep-recursion-aborts-the-process-off-linux)
   - [Compile-time evaluation has no limits](#compile-time-evaluation-has-no-limits)
-  - [The JIT has no way back from a full arena](#the-jit-has-no-way-back-from-a-full-arena)
+  - [A full JIT arena stays full until someone resets it](#a-full-jit-arena-stays-full-until-someone-resets-it)
   - [An edit to a module no unit requires reports nothing](#an-edit-to-a-module-no-unit-requires-reports-nothing)
+
+- [Engines and the REPL: gaps](#engines-and-the-repl-gaps)
+  - [The engine's dispatcher methods reach only the first session](#the-engines-dispatcher-methods-reach-only-the-first-session)
+  - [Native registrations pile up](#native-registrations-pile-up)
+  - [A rider stays loaded for the engine's life](#a-rider-stays-loaded-for-the-engines-life)
 
 - [The language and its checks](#the-language-and-its-checks)
   - [The loop check asks where a binding ended up, not whether its move repeats](#the-loop-check-asks-where-a-binding-ended-up-not-whether-its-move-repeats)
@@ -194,21 +199,23 @@ What it would take: a step budget in the interpreter, checked only when
 evaluating a const, failing as a C-code diagnostic on the const; and the
 interpreter's frames carried into the diagnostic as a chain of calls.
 
-### The JIT has no way back from a full arena
+### A full JIT arena stays full until someone resets it
 
-**Reasoned from the code.** The JIT puts code and data in one 64 MB arena
-reserved at start (`JIT_ARENA_SIZE`), and nothing compiled is ever freed.
-Bodies replaced during a session leave their old code behind, and their code
-cells stay in `JitCompiler::retired_cells` because old stubs hold their
-addresses. When the arena is full, compiling fails as `CompilationFailed`.
-That failure is recognised by the text "region exhausted" (`jit_err`), and the
-call that asked fails with a `RuntimeError`. The program stops, where it could
-have gone on interpreted.
+**Reproduced**, by `a_session_that_fills_the_jit_goes_on_interpreted` in
+`datalove-repl`'s `jit_tests.rs`. The JIT puts its code in one 64 MB arena
+(`JIT_ARENA_SIZE`), and nothing compiled is freed while the JIT lives: an
+edited function's old code stays behind, and so do its code cells
+(`JitCompiler::retired_cells`), because old stubs hold their addresses. A
+long REPL session editing a hot function fills it after a few hundred edits
+of a large function. Then compiling is refused (`JitError::ArenaFull`), and
+everything not yet compiled is interpreted from then on, which is correct
+but slow.
 
-Making it a refusal needs to know the `JITModule` is still usable after a
-failed definition. Dropping the engine and starting a fresh one is the
-heavier alternative. The CLI's REPL does not use the JIT, so a long session
-does not reach this today.
+`/jit reset` recovers: it drops the JIT and its arena, between steps, and
+starts a new one. Nothing does that on its own, and a script, which has no
+steps, has no way back at all. Freeing code while the program runs needs a
+module per lifetime (per unit, say), and knowing when no frame or call site
+can enter one, which is more than the epoch check that makes a reset safe.
 
 ### An edit to a module no unit requires reports nothing
 
@@ -228,6 +235,60 @@ that returns that check with its unit reports. The check is the same shape as
 `ModuleErrors`, messages and stored diagnostics, so the CLI renders either.
 How the interactive REPL shows it is the open part; it has no module editing
 yet, so nothing calls `edit_module` but the tests.
+
+## Engines and the REPL: gaps
+
+Things that work, and stop working once something the engine does not do yet
+is added.
+
+### The engine's dispatcher methods reach only the first session
+
+**Reasoned from the code.** `Engine::renew_dispatcher`, `inspect_dispatcher`,
+`dispatcher_report` and `take_dispatcher` act on the session the engine
+started with, as the engine's other unsessioned methods do. The REPL has one
+session, so `/jit` and `/jit reset` mean the right thing there. Every other
+session opened with `Engine::open_session` has its own dispatcher, made by the
+same factory, that nothing can report on or reset. What it would take: the
+same methods on `SessionMut`, with the engine's forwarding to the first
+session as now.
+
+### Native registrations pile up
+
+**Reasoned from the code.** `register_natives` hands the executor every
+native the session's modules call, not only the new ones, and the engine calls
+it whenever the session's module set moves (`take_modules`), which every
+module edit does. `IrInterpreter::natives_registered` appends each list to
+`registered_natives`, which `replace_dispatcher` replays to a new dispatcher;
+so after k module changes it holds k + 1 copies, including the symbols of
+modules that have since left. The JIT does the same thing for the dispatcher
+it lives in: `register_native_symbol` overwrites, but `hold_code_owner`
+pushes the same `Arc<RiderNatives>` into `code_owners` each time.
+
+Nothing goes wrong: a repeat overwrites the same address, and the engine
+holds the owner anyway. It costs memory in proportion to module edits times
+natives, which takes thousands of edits to notice. It would matter if riders
+could be reloaded; see the next entry. What it would take: keep
+`registered_natives` as a map from symbol to address and the owners
+deduplicated by `Arc::ptr_eq`, replayed as one call, and the same dedupe in
+`hold_code_owner`.
+
+### A rider stays loaded for the engine's life
+
+**Reasoned from the code.** A built rider library closes when the last
+`Arc` to its `LoadedLibrary` drops, and the engine's `Shared::natives` holds
+one for as long as the engine lives, on purpose: a reset or a new session
+neither rebuilds nor reloads riders. The sessions' `RegisteredNatives`, the
+interpreter's native table and `registered_natives`, and the JIT's
+`code_owners` each hold another. Nothing in a session can change a rider
+today, so nothing needs to be unloaded; the `sys` riders are linked into the
+binary and are never loaded at all.
+
+It becomes a gap when riders can be edited in a live session. The old library
+can close only once no code can call it: the interpreter's native table and
+the bytecode's native call plans hold raw addresses (the plans checked by the
+table's `generation`), and JIT code has them emitted into it. A reload would
+bump the generation, replace the dispatcher as `/jit reset` does, and drop
+every share of the old library, including the duplicates above.
 
 ## The language and its checks
 
