@@ -218,16 +218,17 @@ pub struct JitCompiler {
     /// while it is not; see `FunctionCompiler::set_code_cells`. The dispatch's
     /// round trip was over 80% of the jit's time on call-heavy code, and
     /// going through the stub to reach the code a third of a call. The cell's
-    /// address is emitted into the code, so each is boxed to stay put and
-    /// none is ever removed.
+    /// address is emitted into the code, so each is boxed to stay put, and a
+    /// forgotten function's goes to `retired`.
     code_cells: bct::lookup::LookupMap<FuncIdentity, Box<AtomicUsize>>,
     /// The stub for each callee, made by the first compilation to call it and
     /// called by every later one: a stub depends on nothing but its callee,
     /// and making one is a Cranelift compilation of its own.
     stubs: bct::lookup::LookupMap<FuncIdentity, FuncId>,
-    /// The cells of functions forgotten since, kept because the code that
-    /// reads them has their addresses.
-    retired_cells: Vec<Box<AtomicUsize>>,
+    /// The code cells, work counters and instance tables of functions
+    /// forgotten since, kept because the code that reads them has their
+    /// addresses.
+    retired: Vec<Box<dyn Any>>,
     /// The import for each native rider function, by symbol and the address
     /// it was registered at, likewise.
     native_imports: LookupMap<(String, u64), FuncId>,
@@ -387,7 +388,7 @@ impl JitCompiler {
             code_owners: Mutex::new(Vec::new()),
             code_cells: Default::default(),
             stubs: Default::default(),
-            retired_cells: Vec::new(),
+            retired: Vec::new(),
             native_imports: LookupMap::default(),
             arena_full,
             tydesc_imports: LookupMap::default(),
@@ -411,17 +412,25 @@ impl JitCompiler {
         self.code_owners.lock().expect("jit code owners poisoned").push(owner);
     }
 
-    /// Forget the code, cells and stubs of the functions `which` picks, whose
-    /// bodies have been replaced, so that what calls them from now on is
-    /// compiled against the new bodies.
+    /// Forget the code, cells, stubs, work counters and instance tables of
+    /// the functions `which` picks, whose bodies have been replaced, so that
+    /// what calls them from now on is compiled against the new bodies.
     ///
     /// Code compiled before can still reach the old ones, but no caller of
-    /// that code is left: the interpreter forgets its call sites too.
+    /// that code is left: the interpreter forgets its call sites too. A
+    /// generic's instance table goes with it, since it holds the entries of
+    /// instances of the old body; kept, the new body's code passed calls on
+    /// to them.
     pub fn forget(&mut self, mut which: impl FnMut(&FuncIdentity) -> bool) {
         self.stubs.retain_unordered(|key, _| !which(key));
-        let gone: Vec<FuncIdentity> = self.code_cells.keys_unordered().filter(|key| which(key)).copied().collect();
-        for key in gone {
-            self.retired_cells.push(self.code_cells.remove(&key).expect("a key just listed"));
+        for (_, cell) in self.code_cells.extract_if_unordered(|key, _| which(key)) {
+            self.retired.push(cell);
+        }
+        for (_, counter) in self.work_counters.extract_if_unordered(|key, _| which(key)) {
+            self.retired.push(counter);
+        }
+        for (_, table) in self.instance_tables.extract_if_unordered(|key, _| which(key)) {
+            self.retired.push(Box::new(table));
         }
     }
 
@@ -478,7 +487,8 @@ impl JitCompiler {
     }
 
     /// The counter `key`'s compiled code counts its work down, made at the
-    /// sample size the first time; it lives as long as the compiler.
+    /// sample size the first time; it lives as long as the compiler, retired
+    /// once `key` is forgotten.
     fn work_counter(&mut self, key: FuncIdentity) -> *const std::sync::atomic::AtomicI32 {
         &**self.work_counters.entry(key)
             .or_insert_with(|| Box::new(std::sync::atomic::AtomicI32::new(self.work_sample)))

@@ -162,3 +162,42 @@ fn jit_commands_report_and_need_the_jit() {
         assert!(matches!(outcome, Outcome::CommandError(_)), "{command:?}: {outcome:?}");
     }
 }
+
+/// **An edited generic's instances go with it**, along with the table its
+/// compiled entry passes calls on to them through.
+///
+/// `h` calls `g` at its own type parameter, so `g`'s compiled entry is what
+/// those calls reach, and it passes each on to the instance at the
+/// binding the call was made at. The table it does that through used to
+/// outlive the edit, and the new `g`'s entry passed calls on to instances of
+/// the old one, which returned 1 where the new body returns 2.
+#[test]
+fn an_edited_generic_drops_its_instances() {
+    if !datalove_exampletest::engine_enabled("jit") {
+        return;
+    }
+    let mut engine = Engine::with_local(datalove_sys_packages::system_library(), None).X();
+    engine.use_dispatcher(|| {
+        let mut jit = JitEngine::with_arena_size(2, ARENA).expect("the JIT starts");
+        jit.set_work_sample(1);
+        Box::new(jit)
+    }).X();
+    let mut session = Session::new(engine);
+    let inputs = [
+        "fun g<T>(ref x: T): u32\n  ret (: u32 / 1)\nend fun",
+        "fun h<T>(ref x: T): u32\n  var acc: u32 = 0\n  var i: u32 = 0\n  loop while i .< 50\n    set acc = acc +% g(ref x)\n    set i +%= 1\n  end loop\n  ret acc\nend fun",
+        "fun d(): u32\n  var acc: u32 = 0\n  var i: u32 = 0\n  loop while i .< 200\n    set acc = acc +% h(ref i) +% h(ref \"s\") +% h(ref acc)\n    set i +%= 1\n  end loop\n  ret acc\nend fun",
+        "let a = d()",
+    ];
+    for input in inputs {
+        let outcome = enter(&mut session, input);
+        assert!(matches!(outcome, Outcome::Unit(_)) && !outcome.reset_the_session(), "{input}: {outcome:?}");
+    }
+    assert_eq!(value_of(&mut session, "a"), "30000");
+    let stats = jit_stats(&mut session);
+    assert!(stats.instances_compiled > 0 && stats.work_samples > 0, "g's entry passed no calls on");
+
+    let outcome = enter(&mut session, "/edit 1 fun g<T>(ref x: T): u32\n  ret (: u32 / 2)\nend fun");
+    assert!(matches!(outcome, Outcome::Edited(_)), "{outcome:?}");
+    assert_eq!(value_of(&mut session, "a"), "60000");
+}

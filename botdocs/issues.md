@@ -204,8 +204,9 @@ interpreter's frames carried into the diagnostic as a chain of calls.
 **Reproduced**, by `a_session_that_fills_the_jit_goes_on_interpreted` in
 `datalove-repl`'s `jit_tests.rs`. The JIT puts its code in one 64 MB arena
 (`JIT_ARENA_SIZE`), and nothing compiled is freed while the JIT lives: an
-edited function's old code stays behind, and so do its code cells
-(`JitCompiler::retired_cells`), because old stubs hold their addresses. A
+edited function's old code stays behind, and so do its code cells, work
+counters and instance tables (`JitCompiler::retired`), because old code holds
+their addresses. A
 long REPL session editing a hot function fills it after a few hundred edits
 of a large function. Then compiling is refused (`JitError::ArenaFull`), and
 everything not yet compiled is interpreted from then on, which is correct
