@@ -2,7 +2,7 @@
 
 use rmx::prelude::*;
 use crate::app::{ReplExecutor, WorkerResponse};
-use crate::{Command, PackageLibrary, Session, SystemLibrary};
+use crate::{Command, MakeDispatcher, PackageLibrary, Session, SystemLibrary};
 use crate::script::{self, Engine};
 use std::sync::mpsc::{channel, Sender, Receiver, TryRecvError};
 use std::thread;
@@ -33,15 +33,17 @@ impl ThreadedExecutor {
     /// The system library is built on the worker thread rather than handed to
     /// it, because the addresses of its native functions are not `Send`.
     ///
-    /// `local` is the workspace's own library, if it has one.
-    pub fn spawn(sys: fn() -> SystemLibrary, local: Option<PackageLibrary>) -> Self {
+    /// `local` is the workspace's own library, if it has one, and
+    /// `dispatcher` what the session's calls run through, if not the
+    /// interpreter alone.
+    pub fn spawn(sys: fn() -> SystemLibrary, local: Option<PackageLibrary>, dispatcher: Option<MakeDispatcher>) -> Self {
         let (main_tx, worker_rx) = channel();
         let (worker_tx, main_rx) = channel();
 
         thread::spawn(move || {
             // The engine owns the database it compiles in, and lives for the
             // thread's lifetime.
-            match start_engine(sys(), local) {
+            match start_engine(sys(), local, dispatcher) {
                 Ok(engine) => {
                     worker_tx.send(WorkerResponse::EngineReady).I();
                     worker_thread(Session::new(engine), worker_rx, worker_tx);
@@ -64,9 +66,13 @@ impl ThreadedExecutor {
 ///
 /// Startup compiles the whole system library, which is where a bad stdlib
 /// shows up.
-fn start_engine(sys: SystemLibrary, local: Option<PackageLibrary>) -> Result<Engine, String> {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        Engine::with_local(sys, local)
+fn start_engine(sys: SystemLibrary, local: Option<PackageLibrary>, dispatcher: Option<MakeDispatcher>) -> Result<Engine, String> {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> AnyResult<Engine> {
+        let mut engine = Engine::with_local(sys, local)?;
+        if let Some(make) = dispatcher {
+            engine.use_dispatcher(make)?;
+        }
+        Ok(engine)
     }));
 
     match result {

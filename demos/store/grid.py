@@ -28,8 +28,8 @@ ROOT = HERE.parent.parent
 DATALOVE = ROOT / "target/release/datalove"
 OUT = ROOT / "target/store-grid"
 
-# Each JIT configuration: its name and the flags beside `--jit`. Compiling
-# every function on its first call, as `--jit` alone does, then tiering at a
+# Each JIT configuration: its name and its flags. Compiling every function on
+# its first call, then tiering at a
 # call threshold of 100 -- which no longer matters much, since loops are
 # entered by OSR -- across OSR thresholds and Cranelift's opt levels.
 JIT_CONFIGS = [("jit t=1", ["--jit-threshold", "1"])] + [
@@ -54,9 +54,9 @@ def rounds_for(orders):
 def engines(orders):
     """Each engine as (name, argv, whether it is a `script` run)."""
     script = [str(DATALOVE), "script", "--time"]
-    yield "interp", script + ["report.dfs"], True
+    yield "interp", script + ["--no-jit", "report.dfs"], True
     for name, flags in JIT_CONFIGS:
-        yield name, script + ["--jit"] + flags + ["report.dfs"], True
+        yield name, script + flags + ["report.dfs"], True
     yield "aot", [str(OUT / f"report-{orders}")], False
 
 
@@ -73,7 +73,7 @@ def run(argv):
 
 def jit_stats(flags):
     """What one run with `flags` compiled, and the calls through the dispatcher."""
-    _, err = run([str(DATALOVE), "script", "--jit"] + flags + ["--jit-stats", "report.dfs"])
+    _, err = run([str(DATALOVE), "script"] + flags + ["--jit-stats", "report.dfs"])
     compiled = COMPILED_LINE.search(err)
     calls = CALLS_LINE.search(err)
     return {

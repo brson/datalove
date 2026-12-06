@@ -3,9 +3,10 @@
 //! `std_all_tests` compares the three backends too, but it builds its own
 //! rider component and registers the natives itself. What it cannot see is
 //! the driver: the embedded component an installed binary links against, and
-//! the registration each of `script`, `script --jit` and `aot-compile` does
+//! the registration each of `script --no-jit`, `script` and `aot-compile` does
 //! for itself. A native reaching the interpreter and not the jit is invisible
-//! to it, and was: `script --jit` aborted on any script that called one.
+//! to it, and was: `script --jit`, as the JIT was asked for then, aborted on
+//! any script that called one.
 //!
 //! The recorded output is what all four agree on, so a disagreement is a
 //! failure rather than a blessed difference.
@@ -62,10 +63,10 @@ fn run_every_backend(path: &Path) -> Result<String, String> {
     let binary = Path::new(env!("CARGO_BIN_EXE_datalove"));
     let script: &std::ffi::OsStr = path.as_ref();
 
-    let interp = run(&binary, &["script".as_ref(), script])
+    let interp = run(&binary, &["script".as_ref(), "--no-jit".as_ref(), script])
         .map_err(|e| format!("interpreter: {}", e))?;
     if datalove_exampletest::engine_enabled("jit") {
-        let jit = run(&binary, &["script".as_ref(), "--jit".as_ref(), script])
+        let jit = run(&binary, &["script".as_ref(), script])
             .map_err(|e| format!("jit: {}", e))?;
         if interp != jit {
             return Err(format!("interpreter and jit disagree:\n{interp}---\n{jit}"));

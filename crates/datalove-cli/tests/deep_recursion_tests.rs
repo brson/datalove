@@ -31,6 +31,7 @@ debuglog(down({depth}))
 ")).X();
     Command::new(env!("CARGO_BIN_EXE_datalove"))
         .arg("script")
+        .arg("--no-jit")
         .arg(&script)
         .current_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .output()
@@ -72,7 +73,6 @@ debuglog(down(\"s\", : u32 / 200000))
 ").X();
     let output = Command::new(env!("CARGO_BIN_EXE_datalove"))
         .arg("script")
-        .arg("--jit")
         .arg("--jit-threshold")
         .arg("1000000000")
         .arg(&script)
@@ -179,9 +179,9 @@ end fun
 fn an_error_frees_what_the_unwound_frames_owned() {
     let script = format!("{LEAKY}let x = down(\"abc\")\ndebuglog x\n");
     for (engine, env, args) in [
-        (Some("bytecode"), &[][..], &[][..]),
-        (None, &[("DATALOVE_INTERP", "ir")][..], &[][..]),
-        (Some("jit"), &[][..], &["--jit"][..]),
+        (Some("bytecode"), &[][..], &["--no-jit"][..]),
+        (None, &[("DATALOVE_INTERP", "ir")][..], &["--no-jit"][..]),
+        (Some("jit"), &[][..], &[][..]),
     ] {
         if engine.is_some_and(|e| !datalove_exampletest::engine_enabled(e)) {
             continue;

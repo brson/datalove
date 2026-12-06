@@ -51,8 +51,8 @@ enum Outcome {
 /// drop of a value whose destruction went another way, and compiled code
 /// frees what it frees, where the allocator's record sees a second free.
 const AGAIN: &[(&str, &[&str], &[(&str, &str)])] = &[
-    ("the IR walker", &[], &[("DATALOVE_INTERP", "ir")]),
-    ("the JIT", &["--jit", "--jit-threshold", "0"], &[]),
+    ("the IR walker", &["--no-jit"], &[("DATALOVE_INTERP", "ir")]),
+    ("the JIT", &["--jit-threshold", "0"], &[]),
 ];
 
 /// Run the binary on a script, with the leak check on: what it wrote to

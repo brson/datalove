@@ -68,6 +68,7 @@ pub fn run(
     fs: DynFs,
     sys: fn() -> SystemLibrary,
     local: Option<PackageLibrary>,
+    dispatcher: Option<repl::MakeDispatcher>,
     load: Option<&Path>,
 ) -> AnyResult<()> {
     // Before the terminal is taken over, so a file that cannot be read is
@@ -111,7 +112,7 @@ pub fn run(
     let mut terminal = Terminal::new(backend)?;
 
     // Create app and run it, passing the stderr log path.
-    let executor = ThreadedExecutor::spawn(sys, local);
+    let executor = ThreadedExecutor::spawn(sys, local, dispatcher);
     let mut app = RatatuiApp::with_stderr_log(executor, stderr_log_path);
     let session_path = fs.current_dir().join(repl::SESSION_FILE_NAME);
     app.repl.set_session_path(fs, session_path);

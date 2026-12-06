@@ -29,6 +29,13 @@ pub use session::{NumberedUnit, Session};
 // The system library a driver supplies to the engine.
 pub use script::{PackageLibrary, SystemLibrary};
 
+/// What makes the dispatcher a session's calls run through, which a driver
+/// supplies to the engine; see `Engine::use_dispatcher`. The JIT is one.
+///
+/// A function rather than a closure, so that it can be handed to the worker
+/// thread that builds the engine.
+pub type MakeDispatcher = fn() -> Box<dyn script::CallDispatcher>;
+
 const REPL_COMMAND_SIGIL: char = '/';
 
 /// The worldfile `/save` writes in the workspace root.

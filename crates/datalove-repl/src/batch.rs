@@ -52,14 +52,20 @@ pub fn run_source(session: &mut Session, source: &str) -> Vec<InputResult> {
 
 /// Execute a script file and print one JSON result per input.
 ///
-/// `local` is the workspace's own library, if it has one.
+/// `local` is the workspace's own library, if it has one, and `dispatcher`
+/// what the session's calls run through, if not the interpreter alone.
 pub fn run_script(
     fs: &dyn Fs,
     sys: SystemLibrary,
     local: Option<PackageLibrary>,
+    dispatcher: Option<crate::MakeDispatcher>,
     script_path: &std::path::Path,
 ) -> AnyResult<()> {
-    let mut session = Session::new(Engine::with_local(sys, local)?);
+    let mut engine = Engine::with_local(sys, local)?;
+    if let Some(make) = dispatcher {
+        engine.use_dispatcher(make)?;
+    }
+    let mut session = Session::new(engine);
     let contents = fs.read_to_string(script_path)
         .context("failed to read script file")?;
 

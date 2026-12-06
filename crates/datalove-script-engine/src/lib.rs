@@ -15,6 +15,8 @@ pub use engine::{Compiled, Engine, ModuleErrors, OnCompileError, SessionId, Sess
 
 // The system library a driver supplies to the engine.
 pub use datalove_datafun::driver::{PackageLibrary, SystemLibrary};
+// What `Engine::use_dispatcher` runs a session's calls through.
+pub use datalove_datafun_interp::CallDispatcher;
 // How `Engine::unit_diagnostics` renders.
 pub use bct::render::TextStyle;
 

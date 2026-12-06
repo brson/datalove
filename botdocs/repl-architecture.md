@@ -173,11 +173,19 @@ the methods on `Engine` itself act on and which is all the REPL uses;
 session. See [plan-multi-session.md](plan-multi-session.md) for where this is
 going: sessions on threads of their own.
 
-`ThreadedExecutor::spawn(sys, local)` takes `fn() -> SystemLibrary` instead of
-a value. The native addresses are raw pointers and so not `Send`, and the
-worker thread builds its own library. `datalove-cli` passes
+`ThreadedExecutor::spawn(sys, local, dispatcher)` takes `fn() -> SystemLibrary`
+instead of a value. The native addresses are raw pointers and so not `Send`,
+and the worker thread builds its own library. `datalove-cli` passes
 `datalove::sys_packages::system_library`, which is the copy embedded in the
 binary; see [compiler-guide.md](compiler-guide.md) under "The Shipped Binary".
+
+**Calls run under the JIT.** `dispatcher` is a `MakeDispatcher`, a
+`fn() -> Box<dyn CallDispatcher>` for the same reason, which the worker hands
+to `Engine::use_dispatcher` before the first unit: each session gets a
+dispatcher of its own, kept across its edits, and a reset makes a new one.
+`datalove-cli` passes the JIT as `script` runs it, tuned and specializing,
+for `repl` and `repl --script`, and nothing under `--no-jit`. `repl --load
+--record` runs interpreted: the trace is the same either way.
 
 **The roots follow the units.** Before every step -- an append, an edit, a
 splice -- `Compiling::compile_units` narrows the module compiler's roots to what

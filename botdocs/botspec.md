@@ -2808,18 +2808,19 @@ literal whose type is inferred: it is a `span` where one is expected, as in
 | `docs` | Generate HTML documentation from `mandocs/` and `botdocs/` |
 | `loc` | Count lines of datalove code, comments and blanks under a directory |
 
-`script` takes `--jit` to compile hot functions rather than interpreting them,
-with `--jit-threshold` to say how many calls make a function hot,
+`script` compiles hot functions with the JIT unless given `--no-jit`, which
+interprets every call; `--jit-threshold` says how many calls make a function hot,
 `--jit-osr-threshold` how many iterations make a loop worth entering in compiled
 code partway through a call, `--jit-opt-level` how hard the code generator
-works, `--no-jit-specialize` to leave generics' code over descriptors
-rather than compiling instances of them, and `--jit-stats` to report what was
+works, `--no-jit-specialize` leaves generics' code over descriptors
+rather than compiling instances of them, and `--jit-stats` reports what was
 compiled; `--time` prints how long
 compiling and running took (`--jit-stats` implies it). `aot-compile` takes `-o`
 for the output path, `--link`, `--run` and `--c`, the last emitting C and
 compiling that rather than emitting an object file directly. `script`,
 `script-ir`, `script-world` and `aot-compile` each take `--no-sys` to leave the
-system library out. `repl` takes `--script` to run a script through the REPL's
+system library out. `repl` runs its units under the JIT too, unless given
+`--no-jit`, and takes `--script` to run a script through the REPL's
 engine without prompting, `--load` to replay a session `/save` wrote, and,
 with `--load`, `--record` to write the replayed session as a JSON trace for
 the docs to replay instead of starting the REPL. `worldgen` takes an optional

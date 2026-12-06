@@ -44,14 +44,14 @@ def implementations(bench, spec):
     script = [str(DATALOVE), "script", "--time"]
     if spec:
         for flags, suffix in [([], ""), (["--specialize-generics"], "-spec")]:
-            yield f"datalove-interp{suffix}", script + flags + [f"{bench}.dfs"], True
-            yield f"datalove-jit-t1{suffix}", script + flags + ["--jit", "--jit-threshold", "1", f"{bench}.dfs"], True
-            yield f"datalove-jit{suffix}", script + flags + ["--jit", f"{bench}.dfs"], True
+            yield f"datalove-interp{suffix}", script + flags + ["--no-jit", f"{bench}.dfs"], True
+            yield f"datalove-jit-t1{suffix}", script + flags + ["--jit-threshold", "1", f"{bench}.dfs"], True
+            yield f"datalove-jit{suffix}", script + flags + [f"{bench}.dfs"], True
             yield f"datalove-aot{suffix}", [str(AOT_DIR / f"{bench}{suffix}")], False
         return
-    yield "datalove-interp", script + [f"{bench}.dfs"], True
-    yield "datalove-jit-t1", script + ["--jit", "--jit-threshold", "1", f"{bench}.dfs"], True
-    yield "datalove-jit", script + ["--jit", f"{bench}.dfs"], True
+    yield "datalove-interp", script + ["--no-jit", f"{bench}.dfs"], True
+    yield "datalove-jit-t1", script + ["--jit-threshold", "1", f"{bench}.dfs"], True
+    yield "datalove-jit", script + [f"{bench}.dfs"], True
     yield "datalove-aot", [str(AOT_DIR / bench)], False
     # A bench of datalove's alone, `generic`, has no other versions.
     if not (HERE / f"{bench}.py").exists():

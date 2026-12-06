@@ -845,8 +845,8 @@ means the codegen stops naming it and the module that wants it imports it.
 
 ## The Shipped Binary
 
-An installed `datalove` carries its standard library. `repl`, `script` and
-`script --jit` work with `sys/` deleted and cargo off `PATH`. `aot-compile`
+An installed `datalove` carries its standard library. `repl` and `script`,
+under the JIT or not, work with `sys/` deleted and cargo off `PATH`. `aot-compile`
 does not: it emits a separate executable, and the runtime and riders that
 executable calls have to reach it as a library the linker is given, which is
 built with cargo.
@@ -1634,9 +1634,10 @@ All of them consume `IrCodeUnit` and agree with `ir::layout`.
   enough (on-stack replacement; see [Tuning the JIT](plan-jit-tuning.md#osr)).
   `OptimizingDispatcher` executes native code when a function is compiled, and
   otherwise counts toward the threshold. `DispatcherMode::Tuned` uses thresholds;
-  `Chaos` makes seeded pseudo-random decisions for testing. `script --jit` runs
-  under an `OptimizingDispatcher` at a threshold of 100 with OSR at 1000
-  iterations unless given `--jit-threshold` and `--jit-osr-threshold`,
+  `Chaos` makes seeded pseudo-random decisions for testing. `script` and `repl`
+  run under an `OptimizingDispatcher` unless given `--no-jit`, at a threshold
+  of 100 with OSR at 1000 iterations unless given `--jit-threshold` and
+  `--jit-osr-threshold`,
   `--jit-opt-level` sets Cranelift's `opt_level` (`speed` by default),
   `--no-jit-specialize` leaves generics compiled over descriptors rather than
   compiling instances of them at hot bindings (see

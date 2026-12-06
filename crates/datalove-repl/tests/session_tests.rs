@@ -13,7 +13,7 @@ use std::sync::Arc;
 type App = ReplApp<ThreadedExecutor>;
 
 fn app(fs: &DynFs, save_path: &Path) -> App {
-    let executor = ThreadedExecutor::spawn(datalove_sys_packages::system_library, None);
+    let executor = ThreadedExecutor::spawn(datalove_sys_packages::system_library, None, None);
     let mut app = ReplApp::with_executor(executor);
     app.set_session_path(fs.C(), save_path.to_path_buf());
     app

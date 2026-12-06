@@ -100,6 +100,9 @@ struct ReplCommand {
     /// hold the modules, data and riders the session requires.
     #[arg(long, value_name = "PATH", requires = "load")]
     record: Option<PathBuf>,
+    /// Interpret every call rather than compiling hot functions with the JIT.
+    #[arg(long)]
+    no_jit: bool,
 }
 
 #[derive(clap::Args)]
@@ -109,27 +112,27 @@ struct ScriptCommand {
     /// Run without loading the sys library.
     #[arg(long)]
     no_sys: bool,
-    /// Enable the JIT compiler for function execution.
+    /// Interpret every call rather than compiling hot functions with the JIT.
     #[arg(long)]
-    jit: bool,
+    no_jit: bool,
     /// Compile a function on this call to it [default: 100].
-    #[arg(long, value_name = "CALLS", requires = "jit")]
+    #[arg(long, value_name = "CALLS", conflicts_with = "no_jit")]
     jit_threshold: Option<u32>,
     /// Go on in compiled code from a loop once it has run this many times,
     /// in a function not yet compiled [default: 1000].
-    #[arg(long, value_name = "ITERATIONS", requires = "jit")]
+    #[arg(long, value_name = "ITERATIONS", conflicts_with = "no_jit")]
     jit_osr_threshold: Option<u32>,
     /// How hard the JIT's code generator works: none, speed or speed_and_size
     /// [default: speed].
-    #[arg(long, value_name = "LEVEL", requires = "jit")]
+    #[arg(long, value_name = "LEVEL", conflicts_with = "no_jit")]
     jit_opt_level: Option<datalove::datafun_jit::JitOptLevel>,
     /// Leave a generic compiled over descriptors, rather than compiling an
     /// instance of it at each binding it is hot at.
-    #[arg(long, requires = "jit")]
+    #[arg(long, conflicts_with = "no_jit")]
     no_jit_specialize: bool,
     /// Print to stderr what the JIT compiled and how calls crossed between it
     /// and the interpreter. Implies `--time`.
-    #[arg(long, requires = "jit")]
+    #[arg(long, conflicts_with = "no_jit")]
     jit_stats: bool,
     /// Print to stderr how long compiling and running took.
     #[arg(long)]
@@ -429,7 +432,7 @@ impl ReplCommand {
         // directory, and a REPL's workspace is that directory.
         if let Some(script_path) = &self.script {
             let local = local_library_for(&*fs, Some(script_path))?;
-            datalove::repl::run_script(&*fs, datalove::sys_packages::system_library(), local, script_path)
+            datalove::repl::run_script(&*fs, datalove::sys_packages::system_library(), local, self.dispatcher(), script_path)
         } else if let (Some(record_path), Some(world_path)) = (&self.record, &self.load) {
             let trace = datalove::repl::record_world(&*fs, datalove::sys_packages::system_library(), world_path)?;
             let json = rmx::serde_json::to_string_pretty(&trace)?;
@@ -441,10 +444,41 @@ impl ReplCommand {
                 fs,
                 datalove::sys_packages::system_library,
                 local,
+                self.dispatcher(),
                 self.load.as_deref(),
             )
         }
     }
+
+    /// What makes the dispatcher each session's calls run through: the JIT,
+    /// as `script` runs it by default, unless `--no-jit`.
+    fn dispatcher(&self) -> Option<datalove::repl::MakeDispatcher> {
+        fn jit() -> Box<dyn datalove::datafun_interp::CallDispatcher> {
+            Box::new(tuned_jit(None, None).expect("the JIT starts"))
+        }
+        (!self.no_jit).then_some(jit as datalove::repl::MakeDispatcher)
+    }
+}
+
+/// The JIT as it runs by default, compiling a function on call `threshold`
+/// and, by OSR, a loop on iteration `osr_threshold`, or the defaults.
+///
+/// The defaults are the production ones: compiling a function on its
+/// hundredth call, and a loop's code on its thousandth iteration. On the
+/// store demo, `benchvs` and `botdocs/learn.dfs` that is as fast as compiling
+/// every function on its first call or faster -- much faster on a short run
+/// -- and compiles about half as many; see `botdocs/plan-jit-tuning.md`.
+fn tuned_jit(
+    threshold: Option<u32>,
+    opt_level: Option<datalove::datafun_jit::JitOptLevel>,
+) -> AnyResult<datalove::datafun_jit::OptimizingDispatcher> {
+    use datalove::datafun_jit::{DispatcherConfig, DispatcherMode, OptimizingDispatcher, DEFAULT_JIT_THRESHOLD};
+    let config = DispatcherConfig {
+        jit_enabled: true,
+        mode: DispatcherMode::Tuned { jit_threshold: threshold.unwrap_or(DEFAULT_JIT_THRESHOLD) },
+        opt_level: opt_level.unwrap_or_default(),
+    };
+    OptimizingDispatcher::with_config(config).map_err(|e| anyhow!("Failed to create JIT engine: {:?}", e))
 }
 
 /// The policy `--specialize-generics` asks for.
@@ -460,32 +494,16 @@ impl ScriptCommand {
 
     fn run(&self, fs: &dyn Fs) -> AnyResult<()> {
         use datalove::datafun;
-        use datalove::datafun_jit::{
-            DispatcherConfig, DispatcherMode, OptimizingDispatcher, DEFAULT_JIT_THRESHOLD,
-        };
+        use datalove::datafun_jit::OptimizingDispatcher;
 
         let start = std::time::Instant::now();
         let db = datafun::Database::default();
         let script = compile::compile_script(fs, &db, &self.file_path, self.no_sys, self.generics())?;
 
-        // The production defaults: compiling a function on its hundredth
-        // call, and a loop's code, by OSR, on its thousandth iteration. On
-        // the store demo, `benchvs` and `botdocs/learn.dfs` that is as fast
-        // as compiling every function on its first call or faster -- much
-        // faster on a short run -- and compiles about half as many; see
-        // `botdocs/plan-jit-tuning.md`. `opt_level` stays `speed`: `none`
-        // compiles faster and was faster on the demo, but 28% slower on
-        // `benchvs/primes`.
-        let call_dispatcher: Option<Box<dyn datalove::datafun_interp::CallDispatcher>> = if self.jit {
-            let config = DispatcherConfig {
-                jit_enabled: true,
-                mode: DispatcherMode::Tuned {
-                    jit_threshold: self.jit_threshold.unwrap_or(DEFAULT_JIT_THRESHOLD),
-                },
-                opt_level: self.jit_opt_level.unwrap_or_default(),
-            };
-            let mut dispatcher = OptimizingDispatcher::with_config(config)
-                .map_err(|e| anyhow!("Failed to create JIT engine: {:?}", e))?;
+        // `opt_level` stays `speed` by default: `none` compiles faster and
+        // was faster on the store demo, but 28% slower on `benchvs/primes`.
+        let call_dispatcher: Option<Box<dyn datalove::datafun_interp::CallDispatcher>> = if !self.no_jit {
+            let mut dispatcher = tuned_jit(self.jit_threshold, self.jit_opt_level)?;
             if self.jit_stats {
                 dispatcher.jit_mut().count_calls();
             }

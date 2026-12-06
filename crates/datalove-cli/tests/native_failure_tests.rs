@@ -125,9 +125,9 @@ fn each(run: impl Fn(&str, &Failing)) {
 #[test]
 fn a_failed_native_ends_the_program_on_each_interpreter() {
     each(|name, failing| {
-        check(&format!("{name}, the IR walker"), failing, &["script"], &[("DATALOVE_INTERP", "ir")]);
+        check(&format!("{name}, the IR walker"), failing, &["script", "--no-jit"], &[("DATALOVE_INTERP", "ir")]);
         if datalove_exampletest::engine_enabled("bytecode") {
-            check(&format!("{name}, the bytecode"), failing, &["script"], &[("DATALOVE_INTERP", "bc")]);
+            check(&format!("{name}, the bytecode"), failing, &["script", "--no-jit"], &[("DATALOVE_INTERP", "bc")]);
         }
     });
 }
@@ -138,7 +138,7 @@ fn a_failed_native_ends_the_program_under_the_jit() {
         return;
     }
     each(|name, failing| {
-        check(&format!("{name}, the JIT"), failing, &["script", "--jit", "--jit-threshold", "0"], &[]);
+        check(&format!("{name}, the JIT"), failing, &["script", "--jit-threshold", "0"], &[]);
     });
 }
 

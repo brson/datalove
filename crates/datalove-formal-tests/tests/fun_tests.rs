@@ -1391,15 +1391,15 @@ fn rust_run_on(text: &str, engine: Engine) -> RustRun {
     cmd.env("DATALOVE_LEAK_CHECK", "panic");
     let (status, lines) = match engine {
         Engine::Bytecode => {
-            cmd.arg("script").arg(&path);
+            cmd.arg("script").arg("--no-jit").arg(&path);
             run_bounded(cmd, run_limit)
         }
         Engine::Ir => {
-            cmd.env("DATALOVE_INTERP", "ir").arg("script").arg(&path);
+            cmd.env("DATALOVE_INTERP", "ir").arg("script").arg("--no-jit").arg(&path);
             run_bounded(cmd, run_limit)
         }
         Engine::Jit => {
-            cmd.args(["script", "--jit", "--jit-threshold", "1", "--jit-osr-threshold", "1"]).arg(&path);
+            cmd.args(["script", "--jit-threshold", "1", "--jit-osr-threshold", "1"]).arg(&path);
             run_bounded(cmd, run_limit)
         }
         Engine::CraneliftAot | Engine::CAot => {
