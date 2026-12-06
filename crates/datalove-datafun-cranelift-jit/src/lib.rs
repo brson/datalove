@@ -193,7 +193,7 @@ impl JitEngine {
             count_calls: false,
             osr_threshold: DEFAULT_OSR_THRESHOLD,
             loops: LookupMap::default(),
-            specialize: false,
+            specialize: true,
             instances: instances::Instances::default(),
         })
     }
@@ -205,6 +205,8 @@ impl JitEngine {
     /// counts its work (`codegen::TierUp`); an instance is compiled once the
     /// calls at its binding and the samples of the generic's work there come
     /// to the threshold, and calls at that binding enter it from then on.
+    ///
+    /// On by default.
     pub fn set_specialize(&mut self, specialize: bool) {
         self.specialize = specialize;
     }

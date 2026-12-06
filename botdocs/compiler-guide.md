@@ -1637,7 +1637,10 @@ All of them consume `IrCodeUnit` and agree with `ir::layout`.
   `Chaos` makes seeded pseudo-random decisions for testing. `script --jit` runs
   under an `OptimizingDispatcher` at a threshold of 100 with OSR at 1000
   iterations unless given `--jit-threshold` and `--jit-osr-threshold`,
-  `--jit-opt-level` sets Cranelift's `opt_level` (`speed` by default), and `--jit-stats` prints its `JitStats`: each function's
+  `--jit-opt-level` sets Cranelift's `opt_level` (`speed` by default),
+  `--no-jit-specialize` leaves generics compiled over descriptors rather than
+  compiling instances of them at hot bindings (see
+  [Specializing Generics](plan-monomorphization.md#on-by-default)), and `--jit-stats` prints its `JitStats`: each function's
   codegen time and size and, counted only when asked for since it is a second
   table probe per call, the calls that crossed from the interpreter into
   compiled code or back. Calls between compiled functions go straight from one

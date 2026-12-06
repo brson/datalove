@@ -36,6 +36,10 @@
 //!   the binding it runs at on every unit of work, and an instance at a
 //!   binding is compiled once that is hot.
 //!
+//! The JIT specializes at run time by default, and every engine with a JIT
+//! but jitspec turns that off, so that generics' code over descriptors is
+//! what they test.
+//!
 //! The last six compile differently, so they are held to the reference's
 //! outputs and debug logs (specaot, like aot, to its debug log), not to its
 //! IR, and only for a program the reference compiled without error: a `const`
@@ -626,7 +630,7 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
                 Differential::SpecJit => Setup {
                     differential: Some(engine),
                     engine: Engine::IrWalker,
-                    dispatcher: Some(Box::new(JitEngine::new(1).map_err(|e| e.S())?)),
+                    dispatcher: Some(Box::new(unspecialized_jit(1)?)),
                 },
                 // Under Miri, without the JIT.
                 Differential::SpecChaos => Setup {
@@ -635,9 +639,7 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
                     dispatcher: if cfg!(miri) {
                         None
                     } else {
-                        Some(Box::new(
-                            OptimizingDispatcher::with_config(DispatcherConfig::chaos(derive_seed(seed, "dispatcher"))).map_err(|e| e.S())?,
-                        ))
+                        Some(Box::new(unspecialized_chaos(derive_seed(seed, "dispatcher"))?))
                     },
                 },
                 _ => Setup { engine: Engine::Bytecode, dispatcher: None, differential: Some(engine) },
@@ -662,14 +664,12 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
             Differential::Jit => Some(Setup {
                 differential: Some(engine),
                 engine: Engine::IrWalker,
-                dispatcher: Some(Box::new(JitEngine::new(1).map_err(|e| e.S())?)),
+                dispatcher: Some(Box::new(unspecialized_jit(1)?)),
             }),
             Differential::Chaos => Some(Setup {
                 differential: Some(engine),
                 engine: Engine::Bytecode,
-                dispatcher: Some(Box::new(
-                    OptimizingDispatcher::with_config(DispatcherConfig::chaos(derive_seed(seed, "dispatcher"))).map_err(|e| e.S())?,
-                )),
+                dispatcher: Some(Box::new(unspecialized_chaos(derive_seed(seed, "dispatcher"))?)),
             }),
             Differential::JitSpec => Some(Setup {
                 differential: Some(engine),
@@ -686,7 +686,7 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
                 differential: Some(engine),
                 engine: Engine::Bytecode,
                 dispatcher: Some({
-                    let mut jit = JitEngine::new(u32::MAX).map_err(|e| e.S())?;
+                    let mut jit = unspecialized_jit(u32::MAX)?;
                     jit.set_osr_threshold(SeededRng::derive(seed, "osr").random_range(1..=3));
                     Box::new(jit)
                 }),
@@ -728,6 +728,21 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
     }
 
     Ok((reference, rendered))
+}
+
+/// A JIT compiling a function on call `threshold`, without specializing at
+/// run time.
+fn unspecialized_jit(threshold: u32) -> Result<JitEngine, String> {
+    let mut jit = JitEngine::new(threshold).map_err(|e| e.S())?;
+    jit.set_specialize(false);
+    Ok(jit)
+}
+
+/// The chaos dispatcher of `seed`, its JIT not specializing at run time.
+fn unspecialized_chaos(seed: u64) -> Result<OptimizingDispatcher, String> {
+    let mut dispatcher = OptimizingDispatcher::with_config(DispatcherConfig::chaos(seed)).map_err(|e| e.S())?;
+    dispatcher.jit_mut().set_specialize(false);
+    Ok(dispatcher)
 }
 
 /// What went wrong compiling each unit that did not compile.

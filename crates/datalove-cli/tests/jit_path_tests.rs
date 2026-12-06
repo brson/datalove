@@ -161,7 +161,7 @@ fn a_stack_overflow_under_the_jit_is_an_error() {
 #[test]
 fn samples_in_step_with_the_calls_still_reach_every_binding() {
     let fixture = fixture_named("sample_aliasing");
-    let stats = run_on(&fixture, &["--jit", "--jit-specialize", "--jit-stats"]);
+    let stats = run_on(&fixture, &["--jit", "--jit-stats"]);
     check_output_of(&fixture, &stats);
     let [compiled, samples] = numbers(&stats, "jit: instances:")[..] else {
         panic!("unexpected instances line in:\n{stats}")

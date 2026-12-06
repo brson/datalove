@@ -2812,7 +2812,9 @@ literal whose type is inferred: it is a `span` where one is expected, as in
 with `--jit-threshold` to say how many calls make a function hot,
 `--jit-osr-threshold` how many iterations make a loop worth entering in compiled
 code partway through a call, `--jit-opt-level` how hard the code generator
-works, and `--jit-stats` to report what was compiled; `--time` prints how long
+works, `--no-jit-specialize` to leave generics' code over descriptors
+rather than compiling instances of them, and `--jit-stats` to report what was
+compiled; `--time` prints how long
 compiling and running took (`--jit-stats` implies it). `aot-compile` takes `-o`
 for the output path, `--link`, `--run` and `--c`, the last emitting C and
 compiling that rather than emitting an object file directly. `script`,

@@ -376,8 +376,8 @@ fn under_jit(
         if let Some(iterations) = osr_threshold {
             jit.set_osr_threshold(iterations);
         }
+        jit.set_specialize(jit_specialize);
         if jit_specialize {
-            jit.set_specialize(true);
             jit.set_work_sample(1);
         }
         let (value, _) = run_with_executor(

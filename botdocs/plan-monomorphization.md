@@ -10,7 +10,8 @@ the tuned JIT and found the cost is somewhere else; see [The ceiling, and
 where generic code spends its time](#the-ceiling-and-where-generic-code-spends-its-time).
 Then it brought the run-time version back behind `--jit-specialize`, with
 the generic's compiled code as the tier that decides; see [Tiering up from
-the generic](#tiering-up-from-the-generic).
+the generic](#tiering-up-from-the-generic). That is now on by default; see
+[On by default](#on-by-default).
 This replaces an earlier plan written under erasure, which had to lower a
 generic again from source to get a concrete copy. Under the current design it
 does not.
@@ -48,6 +49,7 @@ into a caller.
 - [A bench where instances pay](#a-bench-where-instances-pay)
 - [Tiering up from the generic](#tiering-up-from-the-generic)
 - [Comparing in place](#comparing-in-place)
+- [On by default](#on-by-default)
 - [Open questions](#open-questions)
 
 ## Why the old plan no longer applies
@@ -249,7 +251,8 @@ pass first.
   policy on `CompilerOptions` and `AnalysisOptions`.
 - `--specialize-generics` on `script`, `script-ir` and `aot-compile`, which
   compiles the modules and the script under `All`, for measuring.
-- At run time, `JitEngine::set_specialize` and `script --jit-specialize`:
+- At run time, on by default; `JitEngine::set_specialize` and
+  `script --no-jit-specialize` turn it off:
   `crates/datalove-datafun-cranelift-jit/src/instances.rs` and the
   generic's tier in `crates/datalove-datafun-cranelift/src/codegen/tier_up.rs`;
   see [Tiering up from the generic](#tiering-up-from-the-generic).
@@ -545,6 +548,40 @@ of them has a static type. `std_tests/189_ord_compare_scalars` compares
 each scalar type at its edges, at a static type and through a generic, on
 every engine.
 
+A float constant is serialized by its bits. Written as the float, as it
+was, a negative NaN came back from RON as the positive one, which
+`ir_replay_tests` caught once `189_ord_compare_scalars` compared one.
+
+## On by default
+
+With scalars compared in place, the store demo's cost from specializing
+fell to noise, and no bench lost, so the JIT specializes by default:
+`JitEngine` starts with it on, and `script --no-jit-specialize` turns it
+off. Measured in December on every benchvs bench and the store demo at
+20,000 orders, under `--jit` and `--jit --jit-threshold 1`, with and
+without it; instructions are `perf stat`, user space, and every output
+was the same:
+
+| bench | `--jit` | with | threshold 1 | with | instances |
+|---|---:|---:|---:|---:|---:|
+| `generic` | 74.98 G | 0.059 | 74.95 G | 0.058 | 8 |
+| `ordered` | 5.87 G | 0.774 | 5.82 G | 0.760 | 36 |
+| `wordfreq` | 6.47 G | 0.996 | 6.45 G | 0.996 | 2 |
+| store demo | 3.17 G | 1.007 | 3.34 G | 1.000 | 14, 23 |
+| the other nine | | 1.000 | | 1.000 | 0 |
+
+Wall time follows the instructions: `ordered` 20% faster, `generic` 17
+times, the rest within the noise of a shared machine. The store demo still
+compiles 14 instances, 45 functions where it compiled 31, for nothing, as
+its generics' time is in comparing strings and compound values, which
+instances still call the native for. `botdocs/learn.dfs` is not measured.
+
+The test engines with a JIT -- `jit`, `chaos`, `osr` and the
+specialize-ahead-of-time ones in `engine_tests`, and `jit`, `osr` and
+`specjit`, `specosr` in `std_engine_tests` -- turn it off, so that generics'
+code over descriptors is still what most of them test; `jitspec` and
+`jitspecosr` test it on, sampling at every unit of work.
+
 ## Open questions
 
 - **Comparing strings and compound values in place.** Scalars are done; see
@@ -552,13 +589,6 @@ every engine.
   runtime's byte comparison without the descriptor walk, and a tuple or
   record compare its fields in order.
 
-A float constant is serialized by its bits. Written as the float, as it
-was, a negative NaN came back from RON as the positive one, which
-`ir_replay_tests` caught once `189_ord_compare_scalars` compared one.
-- **Turning `--jit-specialize` on by default.** See [Tiering up from the
-  generic](#tiering-up-from-the-generic): no bench loses, but the store
-  demo pays 4.9% for instances that win it nothing, and
-  `botdocs/learn.dfs` is still to be measured.
 - **Exposing it to the backends.** Ahead of time it is a clear win and needs
   nothing of the backends, which already compile instances as ordinary
   functions; what it needs is a decision to turn it on, and tests on each.
