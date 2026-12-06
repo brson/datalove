@@ -347,6 +347,10 @@ impl CallDispatcher for OptimizingDispatcher {
         self.jit().code_memory()
     }
 
+    fn report(&self, module_path: &dyn Fn(datalove_datafun_ir::IrModuleId) -> Option<String>) -> Option<String> {
+        self.jit().report(module_path)
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }

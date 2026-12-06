@@ -139,8 +139,12 @@ impl JitStats {
         if self.arena_full {
             let _ = writeln!(out, "jit: the arena is full, and nothing more was compiled");
         }
-        let _ = writeln!(out, "jit: calls through the dispatcher: {interpreted} interpreted, \
-            {entered} interpreter -> native ({planned} planned), {exited} native -> interpreter");
+        // All nought when calls are not being counted, which is the REPL's
+        // case; then the line would say nothing true.
+        if interpreted + entered + exited + planned > 0 {
+            let _ = writeln!(out, "jit: calls through the dispatcher: {interpreted} interpreted, \
+                {entered} interpreter -> native ({planned} planned), {exited} native -> interpreter");
+        }
         if self.instances_compiled > 0 || self.work_samples > 0 {
             let _ = writeln!(out, "jit: instances: {} compiled, {} samples of generics' work",
                 self.instances_compiled, self.work_samples);

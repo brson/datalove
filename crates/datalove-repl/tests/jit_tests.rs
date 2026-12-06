@@ -4,7 +4,7 @@ use rmx::prelude::*;
 
 use datalove_datafun_cranelift_jit::JitEngine;
 use datalove_repl::script::Engine;
-use datalove_repl::{Session, run_source};
+use datalove_repl::{Command, Input, InputParse, JitCommand, Outcome, ReplCommand, Session, parse_input, run_source};
 
 /// The JIT's arena in these tests, small enough to fill in a few dozen edits
 /// where the binary's takes hundreds of a function a thousand times this size.
@@ -37,9 +37,7 @@ fn a_session_that_fills_the_jit_goes_on_interpreted() {
     if !datalove_exampletest::engine_enabled("jit") {
         return;
     }
-    let mut engine = Engine::with_local(datalove_sys_packages::system_library(), None).X();
-    engine.use_dispatcher(|| Box::new(JitEngine::with_arena_size(1, ARENA).expect("the JIT starts"))).X();
-    let mut session = Session::new(engine);
+    let mut session = session_under_jit(ARENA);
 
     let mut inputs = vec![
         big(0),
@@ -57,7 +55,110 @@ fn a_session_that_fills_the_jit_goes_on_interpreted() {
             "input {i} of {}: {}", inputs.len(), &json[json.len().saturating_sub(600)..]);
     }
 
-    let dispatcher = session.engine().take_dispatcher().expect("the session runs under the JIT");
-    let jit = dispatcher.as_any().downcast_ref::<JitEngine>().X();
-    assert!(jit.stats().arena_full, "the session never filled the arena");
+    assert!(jit_stats(&mut session).arena_full, "the session never filled the arena");
+
+    // A new JIT has the whole arena again, and compiles the next edit.
+    assert!(matches!(enter(&mut session, "/jit reset"), Outcome::Jit(_)));
+    let (compiled, full) = (jit_stats(&mut session).compiled_count, jit_stats(&mut session).arena_full);
+    assert_eq!((compiled, full), (0, false), "the new JIT starts empty");
+    let outcome = enter(&mut session, &fmt!("/edit 1 {}", big(EDITS + 1)));
+    assert!(matches!(outcome, Outcome::Edited(_)), "{outcome:?}");
+    let stats = jit_stats(&mut session);
+    assert!(stats.compiled_count > 0 && !stats.arena_full, "the new JIT compiled nothing after the edit");
+}
+
+/// The session's JIT, under the threshold every test here compiles at.
+fn session_under_jit(arena: usize) -> Session {
+    let mut engine = Engine::with_local(datalove_sys_packages::system_library(), None).X();
+    engine.use_dispatcher(move || Box::new(JitEngine::with_arena_size(1, arena).expect("the JIT starts"))).X();
+    Session::new(engine)
+}
+
+/// What entering `input` in the session comes to, as typed multiline input.
+fn enter(session: &mut Session, input: &str) -> Outcome {
+    match parse_input(Input::Multiline(input.S())) {
+        InputParse::Command(command) => session.eval(command),
+        other => panic!("{input:?} is not a command: {other:?}"),
+    }
+}
+
+/// The statistics of the session's JIT, a copy.
+fn jit_stats(session: &mut Session) -> datalove_datafun_cranelift_jit::JitStats {
+    session.engine()
+        .inspect_dispatcher(|dispatcher| dispatcher.as_any().downcast_ref::<JitEngine>().X().stats().C())
+        .expect("the session runs under the JIT")
+}
+
+/// The value bound to `name`, rendered.
+fn value_of(session: &mut Session, name: &str) -> String {
+    session.engine().get_environment().into_iter()
+        .find(|binding| binding.name == name)
+        .and_then(|binding| binding.value)
+        .unwrap_or_else(|| panic!("nothing is bound to {name}"))
+}
+
+/// **`/jit reset` frees the old JIT's memory**, with nothing else holding
+/// it, and keeps the session: what the units bound stays, and the functions
+/// they define are compiled again by the new JIT when they are next called.
+///
+/// `n` calls a rider native, which compiled code calls directly; so the new
+/// JIT compiling it says it was told of the natives the old one was.
+#[test]
+fn a_jit_reset_frees_the_code_and_keeps_the_session() {
+    if !datalove_exampletest::engine_enabled("jit") {
+        return;
+    }
+    let mut session = session_under_jit(ARENA);
+    let inputs = [
+        "require module sys/std/string",
+        "fun f(x: u32): u32\n  ret x *% (: u32 / 3) +% (: u32 / 1)\nend fun",
+        "fun n(s: string): bool\n  ret string.contains(ref s, ref \"ell\")\nend fun",
+        "let a = f(5)",
+        "let c = n(\"hello\")",
+    ];
+    for input in inputs {
+        let outcome = enter(&mut session, input);
+        assert!(matches!(outcome, Outcome::Unit(_)) && !outcome.reset_the_session(), "{input}: {outcome:?}");
+    }
+    assert_eq!(jit_stats(&mut session).compiled_count, 2, "f and n are compiled");
+    let memory = session.engine()
+        .inspect_dispatcher(|dispatcher| std::rc::Rc::downgrade(&dispatcher.code_memory().X()))
+        .X();
+
+    assert!(matches!(enter(&mut session, "/jit reset"), Outcome::Jit(_)));
+    assert!(memory.upgrade().is_none(), "the old JIT's memory outlived it");
+    assert_eq!(jit_stats(&mut session).compiled_count, 0, "the new JIT starts empty");
+    assert_eq!(value_of(&mut session, "a"), "16");
+    assert_eq!(value_of(&mut session, "c"), "true");
+
+    for input in ["let b = f(a)", "let d = n(\"yellow\")"] {
+        let outcome = enter(&mut session, input);
+        assert!(matches!(outcome, Outcome::Unit(_)) && !outcome.reset_the_session(), "{input}: {outcome:?}");
+    }
+    assert_eq!(value_of(&mut session, "b"), "49");
+    assert_eq!(value_of(&mut session, "d"), "true");
+    let stats = jit_stats(&mut session);
+    assert_eq!((stats.compiled_count, stats.refused_count), (2, 0), "f and n are compiled again");
+}
+
+/// `/jit` reports what the JIT did, and both forms are errors in a session
+/// that runs without it.
+#[test]
+fn jit_commands_report_and_need_the_jit() {
+    if !datalove_exampletest::engine_enabled("jit") {
+        return;
+    }
+    let mut session = session_under_jit(ARENA);
+    enter(&mut session, "fun f(x: u32): u32\n  ret x\nend fun");
+    enter(&mut session, "let a = f(1)");
+    match enter(&mut session, "/jit") {
+        Outcome::Jit(report) => assert!(report.starts_with("jit: compiled 1 functions"), "{report}"),
+        other => panic!("/jit came to {other:?}"),
+    }
+
+    let mut session = Session::new(Engine::with_local(datalove_sys_packages::system_library(), None).X());
+    for command in [JitCommand::Stats, JitCommand::Reset] {
+        let outcome = session.eval(Command::ReplCommand(ReplCommand::Jit(command)));
+        assert!(matches!(outcome, Outcome::CommandError(_)), "{command:?}: {outcome:?}");
+    }
 }

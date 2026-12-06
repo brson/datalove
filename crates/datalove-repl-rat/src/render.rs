@@ -188,6 +188,9 @@ fn eval_lines(eval: &repl::Outcome) -> Vec<Line<'_>> {
             lines
         }
         repl::Outcome::CommandError(e) => vec![marked("✗", Color::Red, fmt!("error: {e}"))],
+        repl::Outcome::Jit(said) => said.lines().enumerate()
+            .map(|(i, line)| marked(if i == 0 { "ℹ" } else { " " }, Color::Blue, line))
+            .collect(),
         repl::Outcome::Saved { path, inputs } => vec![marked("✓", Color::Green, fmt!("saved {inputs} inputs to {path}"))],
         repl::Outcome::Help => vec![marked("ℹ", Color::Blue, "shown in the Help tab")],
         repl::Outcome::Loaded { inputs } => vec![marked("✓", Color::Green, fmt!("loaded {inputs} inputs"))],

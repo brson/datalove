@@ -2,7 +2,7 @@
 
 use rmx::prelude::*;
 use datalove_repl::script::Unit;
-use datalove_repl::{Command, Input, InputParse, Place, ReplCommand, parse_input};
+use datalove_repl::{Command, Input, InputParse, JitCommand, Place, ReplCommand, parse_input};
 
 fn command(input: &str) -> ReplCommand {
     match parse_input(Input::Multiline(input.S())) {
@@ -146,4 +146,11 @@ fn an_open_bracket_in_multiline_input_is_a_unit() {
         parse_input(Input::Multiline("let xs = [".S())),
         InputParse::Command(Command::Unit(Unit::Fragment(_))),
     ));
+}
+
+#[test]
+fn jit_reports_or_resets() {
+    assert!(matches!(command("/jit"), ReplCommand::Jit(JitCommand::Stats)));
+    assert!(matches!(command("/jit reset"), ReplCommand::Jit(JitCommand::Reset)));
+    assert!(matches!(command("/jit off"), ReplCommand::Usage(usage) if usage == "usage: /jit [reset]"));
 }

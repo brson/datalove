@@ -838,6 +838,17 @@ impl ScriptExecutor {
         self.interp.set_dispatcher(dispatcher);
     }
 
+    /// Install `dispatcher` in place of the one installed, dropping that one
+    /// and the memory its code is in; see `IrInterpreter::replace_dispatcher`.
+    pub fn replace_dispatcher(&mut self, dispatcher: Box<dyn CallDispatcher>) {
+        self.interp.replace_dispatcher(dispatcher);
+    }
+
+    /// What `f` makes of the installed dispatcher, if there is one.
+    pub fn inspect_dispatcher<R>(&self, f: impl FnOnce(&dyn CallDispatcher) -> R) -> Option<R> {
+        self.interp.inspect_dispatcher(f)
+    }
+
     /// Choose what runs function bodies, before running any.
     pub fn set_engine(&mut self, engine: datalove_datafun_interp::Engine) {
         self.interp.set_engine(engine);

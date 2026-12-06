@@ -117,7 +117,8 @@ what lets the tests drive the state machine with a scripted mock.
 ## The command queue
 
 Some commands are the engine's: units, and the commands that change the
-session, `/reset`, `/edit`, `/edit-data`, `/delete`, `/insert` and `/move`. The rest are the app's:
+session, `/reset`, `/edit`, `/edit-data`, `/delete`, `/insert` and `/move`,
+and `/jit`, which reaches the session's dispatcher. The rest are the app's:
 `/undo`, `/redo`, `/save`, `/load`, `/help` and `/exit`, which read the history
 and the app's units, and may send the engine commands of their own. Each runs
 against what every command entered before it leaves, however fast they were
@@ -186,6 +187,19 @@ dispatcher of its own, kept across its edits, and a reset makes a new one.
 `datalove-cli` passes the JIT as `script` runs it, tuned and specializing,
 for `repl` and `repl --script`, and nothing under `--no-jit`. `repl --load
 --record` runs interpreted: the trace is the same either way.
+
+**`/jit` and `/jit reset` are the session's.** `/jit` shows the report
+`--jit-stats` prints for a script, through `CallDispatcher::report`, so the
+REPL never names the JIT's type. `/jit reset` calls `Engine::renew_dispatcher`,
+which hands the session's interpreter a new dispatcher from the factory.
+`IrInterpreter::replace_dispatcher` drops the old one and the interpreter's
+share of its `CodeMemory`, which frees the arena, and tells the new one of
+every native registered so far, since compiled code calls natives by
+address. It runs between steps, with no frame on the stack, and the
+dispatcher epoch it bumps stops every call site planned under the old one
+from entering the freed code. The units and their bindings stay. Nothing
+resets the JIT on its own: a full arena still just stops compiling. A saved
+session replays `/jit reset` and drops `/jit`, as it drops `/help`.
 
 **The roots follow the units.** Before every step -- an append, an edit, a
 splice -- `Compiling::compile_units` narrows the module compiler's roots to what
@@ -822,7 +836,8 @@ setup and the loop together.
 - No cancellation. The worker has no way to be interrupted, and an infinite
   loop in evaluated code wedges the worker with no interrupt key.
 - `/exit`, `/help`, `/reset`, `/save`, `/load`, `/edit`, `/edit-data`,
-  `/delete`, `/insert`, `/move`, `/undo` and `/redo` are the only commands.
+  `/delete`, `/insert`, `/move`, `/undo`, `/redo` and `/jit` are the only
+  commands.
 - Undo and redo have no key; they are typed.
 - A command whose source spans lines cannot be typed: an input starting with
   the sigil is a command on its first line. Only a replay, or an edit from

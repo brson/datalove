@@ -179,6 +179,9 @@ pub struct IrInterpreter {
     pub(crate) call_weight: u32,
     /// Native function dispatch table for rider functions.
     native_table: NativeFunctionTable,
+    /// Every call to `natives_registered`, for a dispatcher installed by
+    /// `replace_dispatcher`, which compiles calls to the same natives.
+    registered_natives: RefCell<Vec<(Vec<(String, *const u8)>, std::sync::Arc<dyn std::any::Any + Send + Sync>)>>,
     /// What runs function bodies.
     engine: Engine,
     /// What the bytecode lowering has done, for `DATALOVE_BC_STATS`.
@@ -265,6 +268,7 @@ impl IrInterpreter {
             dispatcher_epoch: std::cell::Cell::new(0),
             call_weight: 1,
             native_table: NativeFunctionTable::new(),
+            registered_natives: RefCell::new(Vec::new()),
             engine: Engine::from_env(),
             static_pool: StaticPool::default(),
             bc_stats: bytecode::BcStats {
@@ -302,9 +306,36 @@ impl IrInterpreter {
     /// Tell the call dispatcher, if there is one, about natives compiled code
     /// may call; see [`CallDispatcher::natives_registered`].
     pub fn natives_registered(&self, symbols: &[(String, *const u8)], owner: std::sync::Arc<dyn std::any::Any + Send + Sync>) {
+        self.registered_natives.borrow_mut().push((symbols.to_vec(), std::sync::Arc::clone(&owner)));
         if let Some(dispatcher) = self.call_dispatcher.borrow_mut().as_mut() {
             dispatcher.natives_registered(symbols, owner);
         }
+    }
+
+    /// Install `dispatcher` in place of the one installed, which is dropped,
+    /// and with it, once nothing else holds a share, the memory its code is
+    /// in; see [`CallDispatcher::code_memory`].
+    ///
+    /// Between calls, which `&mut self` and an empty frame stack say this is:
+    /// nothing is running the old dispatcher's code, and the call sites
+    /// planned to enter it are not trusted under the new one. The new one is
+    /// told of every native registered so far, as the old one was.
+    pub fn replace_dispatcher(&mut self, mut dispatcher: Box<dyn CallDispatcher>) {
+        assert!(self.frame_stack.is_empty(), "a dispatcher is replaced between calls");
+        if let Some(old) = self.call_dispatcher.get_mut().take() {
+            if let Some(memory) = old.code_memory() {
+                self.code_memory.get_mut().retain(|held| !std::rc::Rc::ptr_eq(held, &memory));
+            }
+        }
+        for (symbols, owner) in self.registered_natives.get_mut().iter() {
+            dispatcher.natives_registered(symbols, std::sync::Arc::clone(owner));
+        }
+        self.set_dispatcher(dispatcher);
+    }
+
+    /// What `f` makes of the installed dispatcher, if there is one.
+    pub fn inspect_dispatcher<R>(&self, f: impl FnOnce(&dyn CallDispatcher) -> R) -> Option<R> {
+        self.call_dispatcher.borrow().as_deref().map(f)
     }
 
     /// Install `dispatcher` in place of the one taken out to make a call,

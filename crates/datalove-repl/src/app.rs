@@ -1062,7 +1062,7 @@ impl<E: ReplExecutor> ReplApp<E> {
             // What each unit an edit reached came to is the units' to show;
             // the edit itself was made.
             repl::Outcome::Unit(script::Eval::Ran(_) | script::Eval::Value(_))
-            | repl::Outcome::Edited(_) => Some(EntryStatus::Success),
+            | repl::Outcome::Edited(_) | repl::Outcome::Jit(_) => Some(EntryStatus::Success),
             repl::Outcome::Unit(script::Eval::RuntimeError(_) | script::Eval::Crashed(_)) | repl::Outcome::Reset => {
                 unreachable!("a reset was handled above")
             }

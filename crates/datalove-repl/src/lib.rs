@@ -124,7 +124,8 @@ pub fn read_world(fs: &dyn Fs, path: &std::path::Path) -> AnyResult<World> {
                     bail!("{} holds a REPL command that is not one: '{input}'", path.display());
                 }
                 match ReplCommand::named(&input) {
-                    ReplCommand::Save | ReplCommand::Load | ReplCommand::Help => continue,
+                    ReplCommand::Save | ReplCommand::Load | ReplCommand::Help
+                    | ReplCommand::Jit(JitCommand::Stats) => continue,
                     command => Command::ReplCommand(command),
                 }
             }
@@ -213,12 +214,26 @@ pub enum ReplCommand {
     /// What the app asks to show the selected unit's detail. Nothing reads it
     /// from input.
     Describe { unit: u32 },
+    /// Show what the session's JIT has done, `/jit`, or drop it and start a
+    /// new one, `/jit reset`.
+    Jit(JitCommand),
     /// Number the next unit made `next`.
     ///
     /// What dropping changes taken back asks of the session, so the numbers
     /// they took are given again, as a replay of the history would. Nothing
     /// reads it from input.
     Renumber { next: u32 },
+}
+
+/// What `/jit` does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum JitCommand {
+    /// Report what the JIT has compiled, and what calls went through it.
+    Stats,
+    /// Drop the JIT, freeing the memory its code is in, and start a new one,
+    /// keeping the session's units and bindings; what was compiled is
+    /// compiled again as calls warm up.
+    Reset,
 }
 
 /// Which side of a unit `/insert` puts the new one.
@@ -252,6 +267,8 @@ pub enum Outcome {
     Loaded { inputs: usize },
     /// What the session has to say about a unit.
     Detail(UnitDetail),
+    /// What `/jit` said, or did.
+    Jit(String),
     /// A REPL command that could not be carried out.
     CommandError(String),
     /// The history was saved, as this many inputs, to this path.
@@ -370,6 +387,11 @@ impl ReplCommand {
             "exit" => bare(ReplCommand::Exit),
             "help" => bare(ReplCommand::Help),
             "reset" => bare(ReplCommand::Reset),
+            "jit" => match args {
+                "" => ReplCommand::Jit(JitCommand::Stats),
+                "reset" => ReplCommand::Jit(JitCommand::Reset),
+                _ => usage("/jit [reset]"),
+            },
             "save" => bare(ReplCommand::Save),
             "load" => bare(ReplCommand::Load),
             "undo" => bare(ReplCommand::Undo),

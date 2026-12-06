@@ -151,6 +151,10 @@ pub const DEFAULT_JIT_THRESHOLD: u32 = 100;
 /// Loop iterations before compiling an entry at the loop, unless set.
 pub const DEFAULT_OSR_THRESHOLD: u32 = 1000;
 
+/// How many functions each of the report's tables lists, for
+/// `CallDispatcher::report`.
+const REPORT_TOP: usize = 10;
+
 /// How hard Cranelift works on the code it generates: its `opt_level`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum JitOptLevel {
@@ -1219,6 +1223,10 @@ impl CallDispatcher for JitEngine {
 
     fn code_memory(&self) -> Option<std::rc::Rc<dyn std::any::Any>> {
         Some(self.compiler.code_memory())
+    }
+
+    fn report(&self, module_path: &dyn Fn(datalove_datafun_ir::IrModuleId) -> Option<String>) -> Option<String> {
+        Some(self.stats.report(REPORT_TOP, module_path))
     }
 
     fn as_any(&self) -> &dyn Any {

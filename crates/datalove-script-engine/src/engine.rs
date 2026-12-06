@@ -638,6 +638,40 @@ impl Engine {
         self.sessions.get_mut(&first).X().executor.take_dispatcher()
     }
 
+    /// Whether the sessions run their calls through a dispatcher; see
+    /// [`Engine::use_dispatcher`].
+    pub fn has_dispatcher(&self) -> bool {
+        self.shared.dispatcher.is_some()
+    }
+
+    /// Give the first session a new dispatcher, dropping the one it has, and
+    /// the memory that one's compiled code is in, while keeping its units and
+    /// what they bound.
+    ///
+    /// What the old one compiled is compiled again by the new one, as the
+    /// units' calls warm up again. The engine must have a dispatcher.
+    pub fn renew_dispatcher(&mut self) {
+        let make = self.shared.dispatcher.as_ref().expect("the sessions run under a dispatcher");
+        let first = self.first;
+        self.sessions.get_mut(&first).X().executor.replace_dispatcher(make());
+    }
+
+    /// What `f` makes of the first session's dispatcher, if it has one.
+    pub fn inspect_dispatcher<R>(&self, f: impl FnOnce(&dyn CallDispatcher) -> R) -> Option<R> {
+        self.first_state().executor.inspect_dispatcher(f)
+    }
+
+    /// What the first session's dispatcher says it has done, its functions
+    /// named by their modules' paths; `None` if it has no dispatcher, or one
+    /// with nothing to say.
+    pub fn dispatcher_report(&self) -> Option<String> {
+        let paths = {
+            let mut modules = self.shared.modules.borrow_mut();
+            modules.module_compiler.compile(&self.shared.db).module_paths(&self.shared.db)
+        };
+        self.inspect_dispatcher(|dispatcher| dispatcher.report(&|id| paths.get(&id).cloned())).flatten()
+    }
+
     /// The required modules that do not compile; see [`ModuleErrors`].
     ///
     /// Required by any open session: the sessions share the modules, so a

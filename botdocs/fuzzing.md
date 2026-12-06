@@ -286,7 +286,9 @@ Since then the JIT's code points at the interpreter's descriptors, from
 its `IrTyDescTable`, rather than emitting its own into the arena
 (`InterpTyDescs` in the JIT's `compiler.rs`), so no value points into the
 arena any more. What still holds it until the runtime shuts down is the
-code: a frame running it, or a call site that could enter it.
+code: a frame running it, or a call site that could enter it. Between
+calls neither is left, and `IrInterpreter::replace_dispatcher` frees it
+then; the REPL's `/jit reset` is the one caller.
 
 With `-jobs`, libFuzzer writes
 `fuzz-<n>.log` in the current directory.

@@ -87,6 +87,10 @@ A unit moved keeps its number.
   as the world outside the session would; the units that require it run
   again. It is not a change to the code, so `/undo` does not take it back.
 - `/reset` -- start the session again, empty.
+- `/jit` -- what the JIT has compiled, and what calls went through it.
+- `/jit reset` -- drop the JIT, and the memory its code is in, and start a
+  new one. The units and their bindings stay; what was compiled is compiled
+  again as calls warm up.
 - `/save` -- save everything entered to `repl-session.world`.
 - `/load` -- start the session again as `repl-session.world` has it.
 - `/exit` -- leave; **Ctrl+C** twice too.

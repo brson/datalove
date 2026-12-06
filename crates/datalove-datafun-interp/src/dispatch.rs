@@ -243,18 +243,29 @@ pub trait CallDispatcher {
 
     /// A share of the memory the dispatcher's compiled code and its data are
     /// in, which an interpreter it is installed in holds until the
-    /// interpreter's runtime has shut down.
+    /// interpreter's runtime has shut down, or until
+    /// `IrInterpreter::replace_dispatcher` replaces it.
     ///
     /// Values compiled code made used to point into that memory, at the type
     /// descriptors the JIT emitted there, and could outlive the dispatcher:
     /// one can be taken out of the interpreter, or replaced, and dropped,
     /// while the session's bindings stay. The JIT's code points at this
-    /// interpreter's descriptors now instead, so no value does; but the
-    /// interpreter still holds the memory until its runtime has shut down,
-    /// which outlasts every frame running the code and every call site
-    /// that could enter it. Freeing it sooner is a matter of knowing when
-    /// neither is left. The default compiles nothing and has none.
+    /// interpreter's descriptors now instead, so no value does, and the
+    /// memory can go once no frame is running the code and no call site will
+    /// enter it. The interpreter knows that much only between calls, when a
+    /// replacement bumps the dispatcher epoch; a dispatcher merely set or
+    /// taken out may be put back, and its share is kept. The default
+    /// compiles nothing and has none.
     fn code_memory(&self) -> Option<std::rc::Rc<dyn Any>> {
+        None
+    }
+
+    /// What the dispatcher has done, as a report for a person; `None` for one
+    /// with nothing to say, which is the default.
+    ///
+    /// `module_path` names the module an `IrModuleId` is, where it is known.
+    fn report(&self, module_path: &dyn Fn(IrModuleId) -> Option<String>) -> Option<String> {
+        let _ = module_path;
         None
     }
 

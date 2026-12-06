@@ -4,7 +4,7 @@ use rmx::prelude::*;
 use serde::{Serialize, Deserialize};
 
 use crate::script::{self, Engine, Unit};
-use crate::{Command, Outcome, Place, ReplCommand, UnitStep};
+use crate::{Command, JitCommand, Outcome, Place, ReplCommand, UnitStep};
 
 /// A unit of the session, and its number.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +91,7 @@ impl Session {
                     Some(index) => Outcome::Detail(self.describe(index)),
                     None => no_unit(unit),
                 },
+                ReplCommand::Jit(command) => self.jit(command),
                 ReplCommand::Renumber { next } => {
                     self.engine.set_next_id(next);
                     Outcome::Edited(Vec::new())
@@ -106,6 +107,22 @@ impl Session {
             "the engine's units are the session's, with the same numbers",
         );
         eval
+    }
+
+    fn jit(&mut self, command: JitCommand) -> Outcome {
+        if !self.engine.has_dispatcher() {
+            return Outcome::CommandError("the session runs without the JIT".S());
+        }
+        match command {
+            JitCommand::Stats => match self.engine.dispatcher_report() {
+                Some(report) => Outcome::Jit(report),
+                None => Outcome::CommandError("the session's dispatcher has nothing to report".S()),
+            },
+            JitCommand::Reset => {
+                self.engine.renew_dispatcher();
+                Outcome::Jit("jit: dropped, and a new one started".S())
+            }
+        }
     }
 
     fn edit(&mut self, number: u32, source: Unit) -> Outcome {
