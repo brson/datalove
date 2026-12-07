@@ -60,7 +60,7 @@
 //! it was entered through, or, at the bottom, by whoever entered the loop. A
 //! cache replaced while frames may still borrow from it is retired to the
 //! interpreter until no frame runs, and every cache is forgotten when bodies
-//! are replaced (`IrInterpreter::forget_compiled_bodies`).
+//! are replaced (`IrInterpreter::forget_bodies`).
 //!
 //! See `botdocs/plan-bytecode.md`, and "Performance Notes" in
 //! `botdocs/compiler-guide.md`.

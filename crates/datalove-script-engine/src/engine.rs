@@ -258,7 +258,7 @@ impl SessionState {
         work: impl FnOnce(&mut ScriptCompiler<'_>) -> R,
     ) -> R {
         if self.taken != changes {
-            take_modules(&mut self.executor, &mut self.natives, compiled);
+            take_modules(db, &mut self.executor, &mut self.natives, compiled);
             self.taken = changes;
         }
         let mut compiler = compiled
@@ -336,11 +336,12 @@ impl ModuleErrors {
 /// nothing called before. A module keeps its `IrModuleId` across the change,
 /// so the units already lowered still call the modules they named.
 fn take_modules(
+    db: &datafun::Database,
     executor: &mut ScriptExecutor,
     natives: &mut RegisteredNatives,
     compiled: &datafun::driver::CompiledModules<'_>,
 ) {
-    executor.set_module_registry(compiled.shared.module_registry.C());
+    executor.set_module_registry(compiled.shared.module_registry.C(), &compiled.module_requires(db));
     *natives = register_natives(&natives.natives, compiled, executor)
         .expect("the natives of modules that compiled are found");
 }

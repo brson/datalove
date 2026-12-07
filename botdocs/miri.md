@@ -168,7 +168,7 @@ Each of these passed the native suites, including under the leak checker.
   layouts and bodies, so recursion is a reference cycle. The native leak
   check watches the runtime's allocator, not the Rust heap, and missed it.
   The cycles are broken wherever layouts are let go: when the interpreter
-  drops, and in `forget_compiled_bodies` and `forget_unit_bodies`, which an
+  drops, and in `forget_compiled_bodies` and `forget_bodies`, which an
   edit, a truncation, a module swap and every CTFE evaluation go through.
   The replay reruns each fixture's body in place so that Miri sees the
   second of those.

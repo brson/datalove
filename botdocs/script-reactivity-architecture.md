@@ -273,11 +273,14 @@ A module edit needs one more thing. A unit names a module function by
 `CodeRef::Module`, resolved against the `ModuleFunctionRegistry` the executor
 holds, so re-lowering alone changes nothing that *runs*. `set_module_registry`
 swaps it, down through `FunctionRegistry`, `ScriptEnvironment` and
-`ScriptExecutor`. It also calls `forget_compiled_bodies`, which tells a
-`CallDispatcher` that every body it compiled may be stale. A rerun, removed,
-moved or truncated unit forgets less, through `forget_unit_bodies`: that unit's
-functions and those of every unit after it, which are the only ones that can
-call them. Module functions keep their compiled code across unit edits.
+`ScriptExecutor`. It also forgets what was compiled from the bodies the swap
+replaced, through `forget_bodies`, which tells a `CallDispatcher` too:
+`ModuleFunctionRegistry::replaced_by` says which module functions those are,
+the ones whose body changed and every one that calls one, and every unit's
+functions go with them. A rerun, removed, moved or truncated unit forgets that
+unit's functions and those of every unit after it, which are the only ones
+that can call them. Module functions keep their compiled code across unit
+edits, and across module edits that do not reach them.
 
 ### 5. The reach goes backward
 

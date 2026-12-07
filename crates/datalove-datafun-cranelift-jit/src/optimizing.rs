@@ -331,16 +331,12 @@ impl CallDispatcher for OptimizingDispatcher {
     }
 
 
-    fn bodies_replaced(&mut self) {
-        self.jit.bodies_replaced();
+    fn bodies_replaced(&mut self, which: &dyn Fn(&FuncIdentity) -> bool) {
+        self.jit.bodies_replaced(which);
     }
 
     fn natives_registered(&mut self, symbols: &[(String, *const u8)], owner: std::sync::Arc<dyn Any + Send + Sync>) {
         self.jit.natives_registered(symbols, owner);
-    }
-
-    fn unit_bodies_replaced(&mut self, units: &[u32]) {
-        self.jit.unit_bodies_replaced(units);
     }
 
     fn code_memory(&self) -> Option<std::rc::Rc<dyn std::any::Any>> {

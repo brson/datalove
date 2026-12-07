@@ -81,6 +81,22 @@ impl<'db> CompiledModules<'db> {
             .collect()
     }
 
+    /// Each module's direct requires, riders included, by the ids the IR
+    /// knows them by; what `ModuleFunctionRegistry::replaced_by` takes.
+    pub fn module_requires(&self, db: &'db dyn salsa::Database) -> LookupMap<IrModuleId, Vec<IrModuleId>> {
+        let parsed_graph = self.shared.parsed_graph;
+        let ids = datalove_datafun_compiler::tracked_lower::ir_module_ids(db, parsed_graph);
+        let graph = parsed_graph.graph(db);
+        let riders = parsed_graph.resolved_riders(db);
+        let mut requires: LookupMap<IrModuleId, Vec<IrModuleId>> = LookupMap::new();
+        for (module, ir_id) in ids.iter_unordered() {
+            let modules = graph.dependencies(db).get(module).into_iter().flat_map(|deps| deps.iter_unordered());
+            let riders = riders.get(module).into_iter().flatten().map(|(_, rider)| &rider.module_id);
+            requires.insert(*ir_id, modules.chain(riders).map(|dependency| ids[dependency]).collect());
+        }
+        requires
+    }
+
     /// Each phase's diagnostics by module path, in phase order.
     fn phases(&self) -> impl Iterator<Item = &BTreeMap<String, Vec<StoredDiagnostic>>> {
         [&self.parse_diagnostics, &self.type_diagnostics, &self.ownership_diagnostics, &self.lowering_diagnostics]

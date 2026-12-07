@@ -77,7 +77,7 @@ pub use frame::{Frame, FrameStack, FrameStore, ScriptFrame};
 pub use env::{FunctionRegistry, ModuleFunctionRegistry, UnitFunctionRegistry, ScriptEnvironment, ExecutionContext};
 pub use dispatch::{
     CallDispatcher, CompiledEntry, DispatchCallContext, DispatchResult, FuncIdentity, SitePolicy,
-    MAX_ENTRY_WORDS,
+    MAX_ENTRY_WORDS, replaced_by_modules,
 };
 pub use ctfe::{InterpCtfeEvaluator, ir_type_of_tydesc};
 pub use native::{NativeFunctionTable, NativeFnImpl, NativeResolver, NativeTarget};
@@ -159,7 +159,7 @@ pub struct IrInterpreter {
     /// Frame layouts, kept so that calling a function does not recompute one.
     layout_cache: LayoutCache,
     /// Counts the times compiled bodies were forgotten; see
-    /// `forget_compiled_bodies`. A call-site cache made in another epoch is
+    /// `forget_bodies`. A call-site cache made in another epoch is
     /// not trusted.
     pub(crate) code_epoch: u64,
     /// Where function frames go, a call pushing one and its return popping it.

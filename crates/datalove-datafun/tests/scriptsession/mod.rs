@@ -335,7 +335,7 @@ impl Session {
             compiled.is_successful(),
             "the edited module should compile: {:?}", compiled.all_errors(),
         );
-        self.executor.set_module_registry(compiled.shared.module_registry.C());
+        self.executor.set_module_registry(compiled.shared.module_registry.C(), &compiled.module_requires(&self.db));
         let mut compiler = compiled
             .script_compiler_resumed(&self.db, self.script.take().expect("a session"))
             .expect("a script compiler");

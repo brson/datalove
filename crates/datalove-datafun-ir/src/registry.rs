@@ -5,10 +5,11 @@
 //! - `UnitFunctionRegistry`: per-script, grows as units execute
 //! - `FunctionRegistry`: combined view
 
+use bct::lookup::{LookupMap, LookupSet};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use crate::{IrCodeUnit, CodeUnitId, IrModuleId};
+use crate::{CodeRef, IrCodeUnit, CodeUnitId, IrModuleId};
 
 /// One module's code units, by id.
 ///
@@ -82,6 +83,129 @@ impl ModuleFunctionRegistry {
         self.modules.iter().flat_map(|(module_id, units)| {
             units.iter().map(move |(func_id, unit)| ((*module_id, *func_id), &**unit))
         })
+    }
+
+    /// The functions of this registry that `new`, a recompile of it, does not
+    /// run as this one does: those whose body changed or went, and every
+    /// function of `new` that calls one, directly or through others.
+    ///
+    /// What is compiled from a function depends on the bodies of what it
+    /// calls too, which it may inline, and whose compiled code it reaches
+    /// through cells kept by identity; so a function whose own body did not
+    /// change is replaced all the same when a callee's did. A module the
+    /// recompile left alone is the same `Arc` in both, and costs a comparison
+    /// of pointers; a function, the same.
+    ///
+    /// `requires` is each module of `new`'s direct requires, riders
+    /// included. A module calls only itself and what it requires, directly
+    /// or through others, so only the modules that reach a changed one are
+    /// read for its callers, and the rest of the world is not; debug builds
+    /// check that no call leaves what its module requires.
+    pub fn replaced_by(
+        &self,
+        new: &ModuleFunctionRegistry,
+        requires: &LookupMap<IrModuleId, Vec<IrModuleId>>,
+    ) -> LookupSet<(IrModuleId, CodeUnitId)> {
+        if cfg!(debug_assertions) {
+            new.check_calls_within(requires);
+        }
+        let mut replaced = LookupSet::new();
+        for (module, units) in &self.modules {
+            let now = new.modules.get(module);
+            if now.is_some_and(|now| Arc::ptr_eq(units, now)) {
+                continue;
+            }
+            for (id, unit) in units.iter() {
+                let same = now
+                    .and_then(|now| now.get(id))
+                    .is_some_and(|now| Arc::ptr_eq(unit, now) || **unit == **now);
+                if !same {
+                    replaced.insert((*module, *id));
+                }
+            }
+        }
+        if replaced.is_empty() {
+            return replaced;
+        }
+
+        let mut required_by: LookupMap<IrModuleId, Vec<IrModuleId>> = LookupMap::new();
+        for (module, required) in requires.iter_unordered() {
+            for dependency in required {
+                required_by.entry(*dependency).or_default().push(*module);
+            }
+        }
+        let mut reach: LookupSet<IrModuleId> = replaced.iter_unordered().map(|(module, _)| *module).collect();
+        let mut pending: Vec<IrModuleId> = reach.iter_unordered().copied().collect();
+        while let Some(module) = pending.pop() {
+            for dependent in required_by.get(&module).into_iter().flatten() {
+                if reach.insert(*dependent) {
+                    pending.push(*dependent);
+                }
+            }
+        }
+
+        let mut callers: LookupMap<(IrModuleId, CodeUnitId), Vec<(IrModuleId, CodeUnitId)>> = LookupMap::new();
+        for module in reach.iter_unordered() {
+            for (id, unit) in new.modules.get(module).into_iter().flat_map(|units| units.iter()) {
+                let caller = (*module, *id);
+                for_each_callee(unit, *module, &mut |callee| callers.entry(callee).or_default().push(caller));
+            }
+        }
+        let mut pending: Vec<_> = replaced.iter_unordered().copied().collect();
+        while let Some(callee) = pending.pop() {
+            for caller in callers.get(&callee).into_iter().flatten() {
+                if replaced.insert(*caller) {
+                    pending.push(*caller);
+                }
+            }
+        }
+        replaced
+    }
+
+    /// Check that every call stays within its module and what that requires,
+    /// directly or through others, panicking at one that does not.
+    ///
+    /// What `replaced_by` takes for granted, to read only the modules that
+    /// reach a changed one.
+    fn check_calls_within(&self, requires: &LookupMap<IrModuleId, Vec<IrModuleId>>) {
+        let mut reaches: LookupMap<IrModuleId, LookupSet<IrModuleId>> = LookupMap::new();
+        for (module, units) in &self.modules {
+            let within = reaches.entry(*module).or_insert_with(|| {
+                let mut within = LookupSet::new();
+                let mut pending = vec![*module];
+                while let Some(next) = pending.pop() {
+                    if within.insert(next) {
+                        pending.extend(requires.get(&next).into_iter().flatten().copied());
+                    }
+                }
+                within
+            });
+            for unit in units.values() {
+                for_each_callee(unit, *module, &mut |(callee, id)| assert!(
+                    within.contains(&callee),
+                    "{}, a function of module {module:?}, calls function {id:?} of module {callee:?}, \
+                     which the module does not require",
+                    unit.name,
+                ));
+            }
+        }
+    }
+}
+
+/// Each module function `unit`, a function of `module`, calls, its nested
+/// units' calls included; a `Local` reference names one of `module`'s.
+fn for_each_callee(unit: &IrCodeUnit, module: IrModuleId, f: &mut impl FnMut((IrModuleId, CodeUnitId))) {
+    for block in &unit.blocks {
+        for instr in &block.instructions {
+            match instr.call_target() {
+                Some(CodeRef::Module { module, id }) => f((*module, *id)),
+                Some(CodeRef::Local(id)) => f((module, *id)),
+                Some(CodeRef::External { .. }) | None => {}
+            }
+        }
+    }
+    for nested in &unit.nested_units {
+        for_each_callee(nested, module, f);
     }
 }
 
@@ -306,3 +430,130 @@ impl FunctionRegistry {
         ron::from_str(s)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use rmx::prelude::*;
+
+    use super::*;
+    use crate::{
+        BlockId, CodeUnitContext, FunctionContext, Instruction, IrBlock, IrType, SymbolTable,
+        Terminator, ValueId,
+    };
+
+    /// Function `id`, which calls each of `calls` and returns `tag`, a value
+    /// that only tells two versions of it apart.
+    fn function(id: u32, calls: &[CodeRef], tag: u32) -> Arc<IrCodeUnit> {
+        let instructions = calls.iter()
+            .map(|func| Instruction::Call { dest: ValueId(0), func: func.C(), args: Vec::new(), bindings: Vec::new() })
+            .collect();
+        Arc::new(IrCodeUnit {
+            id: CodeUnitId(id),
+            name: fmt!("f{id}"),
+            blocks: vec![IrBlock {
+                id: BlockId(tag),
+                params: Vec::new(),
+                instructions,
+                terminator: Terminator::Return { value: None },
+            }],
+            value_count: 1,
+            slot_count: 0,
+            value_types: vec![IrType::Unit],
+            slot_types: Vec::new(),
+            tracked_slots: Vec::new(),
+            const_values: Vec::new(),
+            symbols: SymbolTable::new(),
+            context: CodeUnitContext::Function(FunctionContext {
+                params: Vec::new(),
+                param_modes: Vec::new(),
+                param_types: Vec::new(),
+                return_type: IrType::Unit,
+                tracked_params: Vec::new(),
+                type_param_count: 0,
+                descriptor_table: Vec::new(),
+                inline: false,
+            }),
+            nested_units: Vec::new(),
+        })
+    }
+
+    /// What the modules of `registry` require: module 1 and module 2 each
+    /// require module 0, and module 3, which `a_call_outside_the_requires_is_caught`
+    /// adds, requires nothing.
+    fn requires() -> LookupMap<IrModuleId, Vec<IrModuleId>> {
+        [
+            (IrModuleId(0), Vec::new()),
+            (IrModuleId(1), vec![IrModuleId(0)]),
+            (IrModuleId(2), vec![IrModuleId(0)]),
+            (IrModuleId(3), Vec::new()),
+        ].into_iter().collect()
+    }
+
+    fn module_ref(module: u32, id: u32) -> CodeRef {
+        CodeRef::Module { module: IrModuleId(module), id: CodeUnitId(id) }
+    }
+
+    /// A registry of three modules: module 0's `f0` that changes with `tag`,
+    /// and `f1`, which calls nothing; module 1's `f0`, which calls module
+    /// 0's `f0`, and `f1`, which calls that by `Local`; and module 2, which
+    /// calls module 0's `f1`, and is the same `Arc` in every registry `base`
+    /// is given.
+    fn registry(tag: u32, base: &Arc<ModuleCodeUnits>) -> ModuleFunctionRegistry {
+        let mut registry = ModuleFunctionRegistry::new();
+        registry.set_module_code_units(IrModuleId(0), Arc::new(
+            [(CodeUnitId(0), function(0, &[], tag)), (CodeUnitId(1), function(1, &[], 0))].into_iter().collect(),
+        ));
+        registry.set_module_code_units(IrModuleId(1), Arc::new(
+            [
+                (CodeUnitId(0), function(0, &[module_ref(0, 0)], 0)),
+                (CodeUnitId(1), function(1, &[CodeRef::Local(CodeUnitId(0))], 0)),
+            ].into_iter().collect(),
+        ));
+        registry.set_module_code_units(IrModuleId(2), Arc::clone(base));
+        registry
+    }
+
+    /// A function whose body changed is replaced, with every function that
+    /// calls it, directly or through others, in its module or another; the
+    /// rest are not, whether they are the same `Arc` or only equal.
+    #[test]
+    fn a_change_replaces_its_callers_and_nothing_else() {
+        let base: Arc<ModuleCodeUnits> = Arc::new([(CodeUnitId(0), function(0, &[module_ref(0, 1)], 0))].into_iter().collect());
+        let old = registry(0, &base);
+
+        assert!(old.replaced_by(&registry(0, &base), &requires()).is_empty(), "an equal recompile replaces nothing");
+
+        let replaced = old.replaced_by(&registry(1, &base), &requires());
+        let mut replaced: Vec<_> = replaced.iter_unordered().map(|(m, f)| (m.0, f.0)).collect();
+        replaced.sort();
+        assert_eq!(replaced, vec![(0, 0), (1, 0), (1, 1)]);
+    }
+
+    /// A function the recompile dropped is replaced, and so is its caller.
+    #[test]
+    fn a_function_gone_is_replaced() {
+        let base: Arc<ModuleCodeUnits> = Arc::new([(CodeUnitId(0), function(0, &[module_ref(0, 1)], 0))].into_iter().collect());
+        let old = registry(0, &base);
+        let mut new = registry(0, &base);
+        new.set_module_code_units(IrModuleId(0), Arc::new([(CodeUnitId(0), function(0, &[], 0))].into_iter().collect()));
+
+        let replaced = old.replaced_by(&new, &requires());
+        let mut replaced: Vec<_> = replaced.iter_unordered().map(|(m, f)| (m.0, f.0)).collect();
+        replaced.sort();
+        assert_eq!(replaced, vec![(0, 1), (2, 0)]);
+    }
+
+    /// A call to a module its module does not require is a bug in the
+    /// compiler, which `replaced_by` would miss the caller of.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "which the module does not require")]
+    fn a_call_outside_the_requires_is_caught() {
+        let base: Arc<ModuleCodeUnits> = Arc::new([(CodeUnitId(0), function(0, &[module_ref(0, 1)], 0))].into_iter().collect());
+        let old = registry(0, &base);
+        let mut new = registry(0, &base);
+        new.set_module_code_units(IrModuleId(3), Arc::new([(CodeUnitId(0), function(0, &[module_ref(1, 0)], 0))].into_iter().collect()));
+        old.replaced_by(&new, &requires());
+    }
+}
+

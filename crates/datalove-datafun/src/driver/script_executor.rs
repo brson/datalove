@@ -29,7 +29,7 @@ use std::collections::BTreeSet;
 use bct::lookup::LookupMap;
 use std::sync::Arc;
 
-use datalove_datafun_ir::{ExportBinding, IrType, IrCodeUnit};
+use datalove_datafun_ir::{ExportBinding, IrType, IrCodeUnit, IrModuleId};
 use datalove_datafun_compiler::lower;
 use datalove_datafun_interp::{CallDispatcher, InterpError, ScriptEnvironment, UnitCompletion};
 use datalove_rt::rust::AlignedBuffer;
@@ -679,12 +679,20 @@ impl ScriptExecutor {
     /// this a re-executed unit calls the module as it was when the session
     /// started. The frames are untouched: a module edit moves nothing a script
     /// unit owns.
+    ///
+    /// What was compiled from a module function the compilation replaced, or
+    /// from a function that calls one, is forgotten, and so is every unit's;
+    /// the rest of the modules keep their compiled code. `requires` is what
+    /// each module requires (`CompiledModules::module_requires`), which says
+    /// where those callers can be.
     pub fn set_module_registry(
         &mut self,
         module_registry: Arc<datalove_datafun_interp::ModuleFunctionRegistry>,
+        requires: &LookupMap<IrModuleId, Vec<IrModuleId>>,
     ) {
+        let replaced = self.env.registry.module_registry().replaced_by(&module_registry, requires);
         self.env.set_module_registry(module_registry);
-        self.interp.forget_compiled_bodies();
+        self.interp.forget_bodies(&|f| datalove_datafun_interp::replaced_by_modules(&replaced, f));
     }
 
     /// The values unit `id` binds, in the order it binds them.

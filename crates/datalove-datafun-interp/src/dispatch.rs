@@ -5,6 +5,7 @@
 use std::any::Any;
 use std::sync::Arc;
 
+use bct::lookup::LookupSet;
 use datalove_datafun_ir::{CodeRef, CodeUnitId, IrCodeUnit, IrModuleId};
 use datalove_rt::c::LocalRtHandle;
 
@@ -34,6 +35,20 @@ pub enum FuncIdentity {
     /// descriptors of the binding, which means the same. It meets the
     /// identity only as a key for what is kept per function.
     Instance { id: u32 },
+}
+
+/// Whether function `f` is one a module recompile replaced, given what
+/// `ModuleFunctionRegistry::replaced_by` said it replaced.
+///
+/// A script unit's functions are, all of them, since any of them may call a
+/// replaced module function; an instance is not picked by its own identity
+/// (see `CallDispatcher::bodies_replaced`).
+pub fn replaced_by_modules(replaced: &LookupSet<(IrModuleId, CodeUnitId)>, f: &FuncIdentity) -> bool {
+    match f {
+        FuncIdentity::Unit { .. } => true,
+        FuncIdentity::Module { module, id } => replaced.contains(&(*module, *id)),
+        FuncIdentity::Instance { .. } => false,
+    }
 }
 
 impl FuncIdentity {
@@ -211,24 +226,17 @@ pub trait CallDispatcher {
         Ok(SitePolicy::Interpret)
     }
 
-    /// Every function body may have been replaced: forget everything kept
-    /// about functions by their identity.
+    /// The functions `which` picks are about to be other functions under the
+    /// same identities, or none: forget what is kept about them.
     ///
-    /// Bodies are replaced between units, with no frame running, so nothing
-    /// compiled from an old body can still be running. The default suits a
-    /// dispatcher that keeps nothing per function.
-    fn bodies_replaced(&mut self) {}
-
-    /// The functions of the script units `units` are about to be other
-    /// functions under the same identities, or none: forget what is kept
-    /// about them.
-    ///
-    /// Every function that can call them is among them, since a unit's
-    /// functions are called only by it and by later units; see
-    /// `IrInterpreter::forget_unit_bodies`. Module functions, which cannot,
-    /// are kept.
-    fn unit_bodies_replaced(&mut self, units: &[u32]) {
-        let _ = units;
+    /// Every function whose compiled code can reach them is among them; see
+    /// `IrInterpreter::forget_bodies`. An instance is not picked by its own
+    /// identity, and goes with its generic. Bodies are replaced between units,
+    /// with no frame running, so nothing compiled from an old body can still
+    /// be running. The default suits a dispatcher that keeps nothing per
+    /// function.
+    fn bodies_replaced(&mut self, which: &dyn Fn(&FuncIdentity) -> bool) {
+        let _ = which;
     }
 
     /// Natives that compiled code may call, by symbol and address, and a share

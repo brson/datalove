@@ -2,6 +2,7 @@
 
 use rmx::prelude::*;
 
+use datalove_datafun::driver::{ModuleDescriptor, PackageDescriptor, PackageLibrary, WorkspaceDescriptor};
 use datalove_datafun_cranelift_jit::JitEngine;
 use datalove_repl::script::Engine;
 use datalove_repl::{Command, Input, InputParse, JitCommand, Outcome, ReplCommand, Session, parse_input, run_source};
@@ -243,4 +244,59 @@ fn an_edited_generic_drops_its_instances() {
     let outcome = enter(&mut session, "/edit 1 fun g<T>(ref x: T): u32\n  ret (: u32 / 2)\nend fun");
     assert!(matches!(outcome, Outcome::Edited(_)), "{outcome:?}");
     assert_eq!(value_of(&mut session, "a"), "60000");
+}
+
+/// **A module edit forgets the compiled code of what it replaced, and of what
+/// calls that, and no other.**
+///
+/// Editing `f` replaces it, and `g`, which calls it, compiles to other code
+/// too; `k` in the same module and `string.len` in another keep the code
+/// they had. Of the four, the two are compiled again and the two are not.
+#[test]
+fn a_module_edit_keeps_the_code_it_does_not_replace() {
+    if !datalove_exampletest::engine_enabled("jit") {
+        return;
+    }
+    let module = |factor: u32| fmt!(
+        "fun f(x: u32): u32\n    ret x *% (: u32 / {factor})\nend fun\n\n\
+         fun g(x: u32): u32\n    ret f(x) +% (: u32 / 1)\nend fun\n\n\
+         fun k(x: u32): u32\n    ret x +% (: u32 / 7)\nend fun\n"
+    );
+    let sys = datalove_sys_packages::system_library();
+    let mut workspace = WorkspaceDescriptor::from_system_library(&sys);
+    workspace.user_libraries.push(PackageLibrary {
+        name: "local".S(),
+        packages: [("test".S(), PackageDescriptor {
+            name: "test".S(),
+            modules: [("m".S(), ModuleDescriptor { name: "m".S(), source: module(3).into(), origin: None })]
+                .into_iter().collect(),
+            data: Default::default(),
+            rider: None,
+        })].into_iter().collect(),
+    });
+    let mut engine = Engine::with_workspace(sys, workspace).X();
+    engine.use_dispatcher(|| Box::new(JitEngine::with_arena_size(1, ARENA).expect("the JIT starts"))).X();
+    let mut session = Session::new(engine);
+    let inputs = [
+        "require module local/test/m\nrequire module sys/std/string",
+        "let a = m.g(2)",
+        "let b = m.k(2)",
+        "let l = string.len(ref \"hello\")",
+    ];
+    for input in inputs {
+        let outcome = enter(&mut session, input);
+        assert!(matches!(outcome, Outcome::Unit(_)) && !outcome.reset_the_session(), "{input}: {outcome:?}");
+    }
+    assert_eq!(jit_stats(&mut session).compiled_count, 4, "f, g, k and string.len are compiled");
+
+    session.engine().edit_module("local", "test", "m", &module(5));
+    assert_eq!(value_of(&mut session, "a"), "11");
+    for input in ["let a2 = m.g(3)", "let b2 = m.k(3)", "let l2 = string.len(ref \"hi\")"] {
+        let outcome = enter(&mut session, input);
+        assert!(matches!(outcome, Outcome::Unit(_)) && !outcome.reset_the_session(), "{input}: {outcome:?}");
+    }
+    assert_eq!(value_of(&mut session, "a2"), "16");
+    assert_eq!(value_of(&mut session, "b2"), "10");
+    assert_eq!(value_of(&mut session, "l2"), "2");
+    assert_eq!(jit_stats(&mut session).compiled_count, 6, "f and g are compiled again, and only they");
 }

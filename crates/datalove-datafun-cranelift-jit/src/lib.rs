@@ -1206,8 +1206,8 @@ impl CallDispatcher for JitEngine {
     }
 
 
-    fn bodies_replaced(&mut self) {
-        self.forget(|_| true);
+    fn bodies_replaced(&mut self, which: &dyn Fn(&FuncIdentity) -> bool) {
+        self.forget(which);
     }
 
     fn natives_registered(&mut self, symbols: &[(String, *const u8)], owner: std::sync::Arc<dyn Any + Send + Sync>) {
@@ -1215,10 +1215,6 @@ impl CallDispatcher for JitEngine {
             self.register_native_symbol(symbol, *ptr);
         }
         self.hold_code_owner(owner);
-    }
-
-    fn unit_bodies_replaced(&mut self, units: &[u32]) {
-        self.forget(|f| matches!(f, FuncIdentity::Unit { unit, .. } if units.contains(unit)));
     }
 
     fn code_memory(&self) -> Option<std::rc::Rc<dyn std::any::Any>> {

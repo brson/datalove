@@ -422,8 +422,9 @@ impl IrLayout {
 /// remembers a compiled body under. The body a key maps to changes when the
 /// interpreter's bodies are all replaced, which empties the cache, and when a
 /// script unit's id is given other functions -- a unit run again or removed,
-/// or the unit 0 constant evaluation runs every const as -- which forgets
-/// those units' entries (`IrInterpreter::forget_unit_bodies`).
+/// or the unit 0 constant evaluation runs every const as -- or a module's
+/// function is recompiled differently, which forgets those entries and their
+/// callers' (`IrInterpreter::forget_bodies`).
 #[derive(Default)]
 pub struct LayoutCache {
     entries: LookupMap<FuncIdentity, CachedLayout>,
@@ -447,11 +448,10 @@ impl LayoutCache {
         self.entries.values_unordered().map(|entry| &entry.layout)
     }
 
-    /// Forget the layouts of the functions of the script units `units`,
-    /// returning them.
-    pub fn forget_units(&mut self, units: &[u32]) -> Vec<Rc<IrLayout>> {
+    /// Forget the layouts of the functions `which` picks, returning them.
+    pub fn forget(&mut self, which: &dyn Fn(&FuncIdentity) -> bool) -> Vec<Rc<IrLayout>> {
         self.entries
-            .extract_if_unordered(|key, _| matches!(key, FuncIdentity::Unit { unit, .. } if units.contains(unit)))
+            .extract_if_unordered(|key, _| which(key))
             .map(|(_, entry)| entry.layout)
             .collect()
     }

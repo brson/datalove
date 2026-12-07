@@ -140,6 +140,9 @@ impl CtfeEvaluator for InterpCtfeEvaluator {
     }
 
     fn set_module_registry(&mut self, registry: Arc<ModuleFunctionRegistry>) {
+        // Everything, rather than what the registry replaced: working that out
+        // costs more than the layouts kept, which are all there is to keep with
+        // no dispatcher, and the compiler swaps the registry often.
         self.registry.set_module_registry(registry);
         self.interp.forget_compiled_bodies();
     }

@@ -85,12 +85,12 @@ impl IrInterpreter {
     /// Forget everything worked out about the bodies run so far: their
     /// layouts, their bytecode, and every call site's idea of its callee.
     ///
-    /// For whoever replaces bodies of modules, which happens between units:
-    /// swapping in a new module compilation. Replacing a script unit's bodies
-    /// needs only `forget_unit_bodies`. A new body
-    /// is a new allocation, which can land where a replaced one was freed, and
-    /// all of that is kept by function identity or by body address, neither of
-    /// which tells the two apart. Kept, an edited function ran as it was.
+    /// For an error, which frees what the compiled bodies point into; bodies
+    /// that are replaced need only `forget_bodies`, for the ones they are. A
+    /// new body is a new allocation, which can land where a replaced one was
+    /// freed, and all of that is kept by function identity or by body
+    /// address, neither of which tells the two apart. Kept, an edited
+    /// function ran as it was.
     ///
     /// Only where no frame runs: the layouts and bodies let go here are freed,
     /// and a running frame may be borrowing them.
@@ -101,7 +101,7 @@ impl IrInterpreter {
         bytecode::release_layouts(layouts.layouts().map(|l| &**l), &self.retired_call_caches);
         self.retired_call_caches.clear();
         if let Some(d) = self.call_dispatcher.get_mut().as_mut() {
-            d.bodies_replaced();
+            d.bodies_replaced(&|_| true);
         }
     }
 
@@ -128,27 +128,38 @@ impl IrInterpreter {
         unsafe { datalove_rt::c::dtlv_rti_reset(self.runtime.handle()) };
     }
 
-    /// Forget what was worked out about the functions of the script units
-    /// `units`, whose ids are about to name other functions, or none.
+    /// Forget what was worked out about the functions `which` picks, whose
+    /// identities are about to name other functions, or none.
     ///
-    /// Their layouts go, and the bytecode kept with them, and every call
-    /// site's idea of its callee is checked again. A module's functions have
-    /// not changed, and keep theirs, compiled code included.
+    /// Their layouts go, and the bytecode kept with them, compiled code
+    /// included, and every call site's idea of its callee is checked again.
+    /// The functions not picked keep theirs.
     ///
-    /// `units` has to include every unit whose functions can call those
-    /// replaced, since their compiled code reaches the callees' old code; for
-    /// a session that is the unit replaced and every unit after it.
+    /// `which` has to pick every function whose compiled code can reach one
+    /// replaced -- by calling it, through its code or by inlining it -- since
+    /// that code reaches the old one: whatever calls it, directly or through
+    /// others.
     ///
     /// Only where no frame runs, as for `forget_compiled_bodies`.
-    pub fn forget_unit_bodies(&mut self, units: &[u32]) {
+    pub fn forget_bodies(&mut self, which: &dyn Fn(&FuncIdentity) -> bool) {
         assert!(self.frame_stack.is_empty(), "bodies replaced while frames run on them");
         self.code_epoch += 1;
-        let layouts = self.layout_cache.forget_units(units);
+        let layouts = self.layout_cache.forget(which);
         bytecode::release_layouts(layouts.iter().map(|l| &**l), &self.retired_call_caches);
         self.retired_call_caches.clear();
         if let Some(d) = self.call_dispatcher.get_mut().as_mut() {
-            d.unit_bodies_replaced(units);
+            d.bodies_replaced(which);
         }
+    }
+
+    /// Forget what was worked out about the functions of the script units
+    /// `units`, as `forget_bodies` does.
+    ///
+    /// A unit's functions are called only by it and by later units, and never
+    /// by a module's, so for a session `units` is the unit replaced and every
+    /// unit after it.
+    pub fn forget_unit_bodies(&mut self, units: &[u32]) {
+        self.forget_bodies(&|f| matches!(f, FuncIdentity::Unit { unit, .. } if units.contains(unit)));
     }
 
     /// Let go of the call-site caches the bytecode replaced, if no frame is
