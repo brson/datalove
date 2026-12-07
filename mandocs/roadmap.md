@@ -58,6 +58,7 @@ Focus on ergonomic scripting experience and the REPL.
 
 ## Punted
 
+- jit code reclamation
 - assert/abort semantics
 - cross-compilation - target and index size
 - split @ into clone/coerce?
