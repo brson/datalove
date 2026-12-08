@@ -1,4 +1,4 @@
-# Datalove Bot Docs
+# Datalove Botdocs
 
 Internal documentation maintained by AI assistants working on the Datalove compiler.
 The reference docs describe the language and the compiler as they are and are

@@ -1,3 +1,10 @@
+## 2026/12/07 temporal types etc don't roundtrip
+
+Temporal types and probably others don't roundtrip
+through the datalit pretty printer as written,
+but get a normalized value.
+
+
 ## 2026/12/01 collection ooms are runtime aborts
 
 making them checkable would add more syntax

@@ -378,6 +378,8 @@ th {
 .token.type-name { color: var(--syn-type-name); }
 .token.string { color: var(--syn-string); }
 .token.number { color: var(--syn-number); }
+.token.temporal { color: var(--syn-number); }
+.token.temporal-mark { color: var(--syn-type-name); }
 .token.boolean { color: var(--syn-boolean); }
 .token.variant { color: var(--syn-variant); }
 .token.comment { color: var(--syn-comment); font-style: italic; }

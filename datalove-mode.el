@@ -120,6 +120,11 @@ face in both positions.")
     (,(regexp-opt datalove-mode--builtins 'symbols) . font-lock-builtin-face)
     (,(regexp-opt datalove-mode--keywords 'symbols) . font-lock-keyword-face)
 
+    ;; Temporal literals: `#2024-06-19T14:30:00Z', `#14:30:00', `#-PT0.5S'.
+    ;; Inside one a `-' is always followed by a digit, which keeps a map's
+    ;; `->' out of it. Before the numbers, so its digits keep this face.
+    ("#[-+]?[0-9P]\\(?:[[:alnum:]_:.+]\\|-[0-9]\\)*" . font-lock-constant-face)
+
     ;; Numeric literals, hex and decimal. A float is written with a `.', which
     ;; lexes as its own sigil, so the two halves match separately.
     ("\\_<0x[0-9a-fA-F]+\\_>" . font-lock-constant-face)

@@ -1,4 +1,4 @@
-**[Bot Docs](README.md)**
+**[Botdocs](README.md)**
 
 ---
 

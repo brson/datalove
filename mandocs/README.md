@@ -1,6 +1,6 @@
 # The Datalove Language
 
-**<center>Well-loved data leads to well-loved results.</center>**
+*<center>Well-loved data leads to well-loved results.</center>*
 
 Datalove is an interactive scripting language
 for efficient data modeling and transformation.
@@ -122,6 +122,16 @@ and _tensors_ (multidimensional arrays).
 It includes a full complement of temporal types.
 
 ```datalove
+// One loan, from checkout to return.
+{
+  checked_out = #2026-11-02T10:15:00Z,       // timestamp
+  due = #2026-11-23,                         // date
+  renewal = #P2W,                            // span
+  grace = #PT36H,                            // duration
+  returned = #2026-12-08T16:40:00-05:00,     // timestamp, with offset
+  desk_opens = #09:00:00,                    // time
+  author_talk = #2026-12-12T19:00:00,        // datetime
+}
 ```
 
 
@@ -210,6 +220,15 @@ debuglog (fine_cents(3, 1599), fine_cents(400, 1599))
 - [Datalove Literals](datalit.md)
 - [Datalove Functions](datafun.md)
 - [Principles](principles.md)
+
+</div>
+
+---
+
+## Links
+
+<div class="toc toc-repeat-1">
+
 - [API and Source Browser](code/index.html)
 
 </div>

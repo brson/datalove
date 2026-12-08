@@ -418,6 +418,8 @@ th {
 .token.type-name { color: var(--syn-type-name); }
 .token.string { color: var(--syn-string); }
 .token.number { color: var(--syn-number); }
+.token.temporal { color: var(--syn-number); }
+.token.temporal-mark { color: var(--syn-type-name); }
 .token.boolean { color: var(--syn-boolean); }
 .token.variant { color: var(--syn-variant); }
 .token.comment { color: var(--syn-comment); font-style: italic; }
@@ -641,6 +643,10 @@ th {
     column-gap: 2rem;
 }
 
+.toc.toc-repeat-1 ul {
+    grid-template-rows: repeat(2, auto);
+    list-style-type: decimal;
+}
 .toc.toc-repeat-2 ul {
     grid-template-rows: repeat(2, auto);
     list-style-type: decimal;

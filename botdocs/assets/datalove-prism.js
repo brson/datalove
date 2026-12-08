@@ -6,6 +6,17 @@ Prism.languages.datalove = {
         /\/\*[\s\S]*?\*\//
     ],
     'string': /"(?:[^"\\]|\\.)*"/,
+    // `#2024-06-19T14:30:00Z`, `#14:30:00`, `#-PT0.5S`: a `#` and the run of
+    // glued words, `-`, `+`, `:` and `.` after it, as the reader takes them.
+    // A map's `->` is a token of its own, so it ends the literal.
+    'temporal': {
+        pattern: /#(?=[-+]?[0-9P])(?:[\w:.+]|-(?!>))+/,
+        inside: {
+            // The sigil and the letters that mark the fields: `P`, `T`, the
+            // duration units and `Z`.
+            'temporal-mark': /^#|[A-Za-z]/
+        }
+    },
     'number': /\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/,
     // The path in `require module lib/pkg/module`, so its slashes are not
     // read as division.
