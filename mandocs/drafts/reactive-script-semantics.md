@@ -528,7 +528,7 @@ Every rule is ultimately determined by two questions about an access:
 does it _observe_ what the binding held,
 and does it _change_ the binding for the units after it?
 
-| access    | observes old value  | changes binding     | set?        |
+| access    | observes old value  | changes binding     | establish?  |
 |-----------|---------------------|---------------------|-------------|
 | provide   | no, doesn't exist   | yes                 | yes         |
 | peek      | yes                 | no                  | no          |
@@ -538,8 +538,8 @@ and does it _change_ the binding for the units after it?
 | revive    | no                  | yes                 | yes         |
 | none      | no                  | no                  | no          |
 
-We call an access that does changes but does not observe a binding a _set_.
-The _setter_ of a binding, as a unit finds it,
+We call an access that does changes but does not observe a binding an _establish_.
+The _establisher_ of a binding, as a unit finds it,
 is the nearest unit before that one that sets it:
 its provider, or an overwrite or revive after that.
 
@@ -563,7 +563,7 @@ A unit reruns for one of two reasons.
    for some other unit that will observe it.
    We'll call that a _replay_.
    A replay runs the same code on the same inputs,
-   so the units that read what it sets don't need to rerun.
+   so the units that observe what it changes don't need to rerun.
 
 A unit that is both a recompute and a replay is a recompute.
 
@@ -631,7 +631,7 @@ just leave it implicit to the phased algorithm? -->
 **2. Replay, backward and forward until settled**
 
 For each scheduled rerun unit we schedule replays
-to reestablish the correct binding state.
+to recreate the correct binding state.
 
 Backward:
 a rerunning unit finds each binding as subsequent units left it,
@@ -641,9 +641,9 @@ The two differ when the unit itself or a later unit
 So when
 
 - a rerunning unit **accesses** a binding in either version,
-- and its new version doesn't **set** the binding,
+- and its new version doesn't **establish** the binding,
 - and it or a later unit **changed** the binding in the old version,
-- then the binding's previous setter replays.
+- then the binding's previous establisher replays.
 
 The old version is considered because its changes are still in the binding:
 if the old code updated a binding and the new code leaves it alone,
@@ -654,7 +654,7 @@ the binding has to be rebuilt without that update.
      both old and new? -->
 
 Forward:
-a rerunning unit that sets a binding
+a rerunning unit that changes a binding
 erases every change later units made to it.
 So every later unit that **changed** the binding replays,
 to make its change again.
