@@ -54,6 +54,7 @@ Focus on ergonomic scripting experience and the REPL.
 - update documentation for temporal types
 - update learn.dfs
 - learn.dfs for mandocs
+- figure out how to regain "<" and ">" while retaining brace matching
 
 
 ## Punted
