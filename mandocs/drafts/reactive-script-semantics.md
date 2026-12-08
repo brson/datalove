@@ -518,37 +518,34 @@ Units _access_ named bindings.
 Those accesses read and/or write the binding depending on their kind:
 
 - _provide_ defines the binding via `let` or `var`.
-- _read_ reads the binding without writing it.
+- _peek_ reads the binding without writing it.
 - _update_ reads the binding then writes it.
 - _overwrite_ writes the existing binding without reading.
 - _take_ moves out of a binding, leaving it empty.
 - _revive_ moves into a previously empty binding.
 
 Every rule is ultimately determined by two questions about an access:
-does it need what the binding held,
-and does it leave the binding different for the units after it?
+does it _observe_ what the binding held,
+and does it _change_ the binding for the units after it?
 
-| access    | needs the old value | leaves it different | set/consume | change |
-|-----------|---------------------|---------------------|-------------|--------|
-| provide   | no, doesn't exist   | yes                 | set         | yes    |
-| read      | yes                 | no                  | consume     | no     |
-| update    | yes                 | yes                 | consume     | yes    |
-| overwrite | no                  | yes                 | set         | yes    |
-| take      | yes                 | yes                 | consume     | yes    |
-| revive    | no                  | yes                 | set         | yes    |
+| access    | observes old value  | changes binding     | set?        |
+|-----------|---------------------|---------------------|-------------|
+| provide   | no, doesn't exist   | yes                 | yes         |
+| peek      | yes                 | no                  | no          |
+| update    | yes                 | yes                 | no          |
+| overwrite | no                  | yes                 | yes         |
+| take      | yes                 | yes                 | no          |
+| revive    | no                  | yes                 | yes         |
+| none      | no                  | no                  | no          |
 
-We say that
-
-- an access that needs the old value _consumes_ it,
-- an access that does not need the old value _sets_ it, and
-- an access that leaves it different _changes_ it.
-
-Every access type except read is a change.
-Every access type is either a consume or set, exclusively.
-Set is a subset of change. <!-- todo is this important to the algarithm? -->
+We call an access that does changes but does not observe a binding a _set_.
 The _setter_ of a binding, as a unit finds it,
 is the nearest unit before that one that sets it:
 its provider, or an overwrite or revive after that.
+
+_Observe_ and _change_ could be considered "read" and "write",
+but we introduce the terms to encapsulate the linear accesses
+of take and revive which don't strictly read and write their values.
 
 
 ### Two kinds of rerun
@@ -559,11 +556,11 @@ A unit reruns for one of two reasons.
 
 1. It may compute something new,
    because it was modified,
-   or because it consumes a value that was just computed anew.
+   or because it observes a value that was just computed anew.
    We'll call that a _recompute_.
 2. It may compute exactly what it computed last time,
    only to put a binding back the way it was
-   for some other unit that will consume it.
+   for some other unit that will observe it.
    We'll call that a _replay_.
    A replay runs the same code on the same inputs,
    so the units that read what it sets don't need to rerun.
@@ -594,12 +591,8 @@ Those that don't are considered empty.
 | delete       | true                 | false                |
 | break        | true                 | false, it won't run  |
 | edit         | true                 | true                 |
-| value change | true                 | true, the same code  |
 | reorder      | true, in the old place | true, in the new place |
 
-A value change accesses the same bindings as before,
-but the unit provides different values,
-so it recomputes like any other modification.
 A reorder is a delete and an add of the same unit,
 made in one step,
 so the session as it would stand between the two never runs.
@@ -623,12 +616,12 @@ and repeats until settled.
 
 The modified unit recomputes.
 Then, in order through the units after it,
-a unit recomputes if it **consumes** a binding
+a unit recomputes if it **observe** a binding
 and the last unit before it that **changed** that binding recomputes.
 One pass is enough,
-because everything a unit consumes comes from before it.
-A set ends the chain:
-it doesn't consume the binding,
+because everything a unit observes comes from before it.
+A set that is the same in both old and new versions ends the chain:
+it doesn't observe the binding,
 so a new value before it doesn't reach the units after it.
 
 <!-- todo can we drop the terminology distinction between recompute and replay,
@@ -647,7 +640,7 @@ The two differ when the unit itself or a later unit
 **changed** the binding in the old version.
 So when
 
-- a rerunning unit **consumes** a binding in either version,
+- a rerunning unit **accesses** a binding in either version,
 - and its new version doesn't **set** the binding,
 - and it or a later unit **changed** the binding in the old version,
 - then the binding's previous setter replays.
@@ -657,7 +650,7 @@ if the old code updated a binding and the new code leaves it alone,
 the binding has to be rebuilt without that update.
 
 <!-- todo do we need to mention old version / new version here
-     or can we just say once that the consume/set/change sets contain
+     or can we just say once that the observe/set/change sets contain
      both old and new? -->
 
 Forward:
