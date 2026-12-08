@@ -1,4 +1,6 @@
-# The Datalove Language Guide
+# The Datalove Language
+
+**<center>Well-loved data leads to well-loved results.</center>**
 
 Datalove is an interactive scripting language
 for efficient data modeling and transformation.
@@ -6,11 +8,11 @@ It is strongly and statically typed
 and has an efficient compiler pipeline.
 
 Datalove is built around one core idea:
-first let us define a simple but complete language
+first define a simple but complete language
 for writing, typing, serializing, and transforming a sufficient variety
 of modern data types.
 Do that really well.
-Then add I/O to it &mdash; carefully.
+Then add I/O &mdash; carefully.
 
 
 
@@ -43,17 +45,18 @@ Then add I/O to it &mdash; carefully.
     <p>Part <em>pure-functional language</em>
        that reads like an imperative language,
        with a simple but sophisticated <em>linear type system</em>,
-       and a focus on <em>numerical correctness.</em></p>
+       and an obsession with <em>numerical correctness.</em></p>
   </div>
   <div class="thing-box">
     <p>With an <em>interactive scripting environment</em>
        for rapid script iteration,
-       with <em>incremental recompilation</em> and <em>incremental reevaluation</em>.
+       <em>incremental recompilation</em> and
+       <em>deterministic incremental reevaluation</em>.
   </div>
   <div class="thing-box">
     <p>With a modern compilation and execution architecture with
        <em>fully memoized and parallelized</em> compilation,
-       a bytecode interpreter with per-function <em>JIT</em>,
+       a bytecode interpreter and <em>JIT</em>,
        optionally compiling to <em>statically-linked binaries</em>.</p>
   </div>
 </div>
@@ -95,7 +98,7 @@ strings, lists, maps and sets.
 }
 ```
 
-It includes first-class _tables_ (dataframes),
+It includes first-class _tables_ (dataframes)
 and _tensors_ (multidimensional arrays).
 
 ```datalove
@@ -114,6 +117,11 @@ and _tensors_ (multidimensional arrays).
    8   7  14  11,
   30  28  31  26
 |]
+```
+
+It includes a full complement of temporal types.
+
+```datalove
 ```
 
 
