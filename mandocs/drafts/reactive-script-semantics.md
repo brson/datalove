@@ -513,7 +513,7 @@ Looking only at the new code reruns unit 4 but not unit 1: `a == 101`, `c == 101
 
 ## Rerun rules for mutated and moved bindings
 
-A session is a list of units, run in order.
+A _session_ is a list of units, run in order.
 Units _access_ named bindings.
 Those accesses read and/or write the binding depending on their kind:
 
