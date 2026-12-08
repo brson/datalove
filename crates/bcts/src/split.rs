@@ -99,6 +99,16 @@ impl<'db> Iterator for Lines<'db> {
     }
 }
 
+/// Where each line of a source's top level begins, as byte offsets in order.
+///
+/// A line is a logical one, as [`Lines`] reads them: brackets join the lines
+/// inside them, so a bracket is part of the line it opens on however many it
+/// spans. A line's start is its first token, a stray close passed over
+/// included.
+pub fn line_starts<'db>(db: &'db dyn crate::Db, bracer: crate::bracer::Bracer<'db>) -> Vec<usize> {
+    Lines::new(bracer.iter(db)).map(|line| line.raw(line.position()).span().start).collect()
+}
+
 /// Whether the level hands out a `;` at `index`.
 pub fn is_semicolon(tokens: &Cursor<'_>, index: u32) -> bool {
     tokens.is_plain(index) && tokens.raw(index).kind == TokenKind::Sigil(Sigil::Semicolon)

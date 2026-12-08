@@ -2,7 +2,9 @@ use rmx::prelude::*;
 
 use rmx::core::ops::Range;
 
+use crate::diagnostic::DiagnosticBuilder;
 use crate::lexer::{Lexed, Token, TokenKind, Sigil};
+use crate::text::TextSpan;
 
 #[cfg(test)]
 use rmx::std::io::Write;
@@ -18,6 +20,16 @@ pub struct Bracer<'db> {
     pub layout: Vec<u32>,
     #[returns(ref)]
     pub errors: Vec<(Range<usize>, Sigil)>,
+}
+
+/// What is wrong with a bracket the bracer could not match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BracketError {
+    /// A close with no open waiting for it, which the bracer passed over.
+    Unmatched,
+    /// An open never closed, which runs to the end or to the close of a
+    /// bracket around it.
+    Unclosed,
 }
 
 /// A token its level passes over: the close of a bracket, or a close that
@@ -44,6 +56,34 @@ impl<'db> Bracer<'db> {
             HIDDEN | PLAIN => None,
             entry => Some(resume_of(entry) as usize),
         }
+    }
+
+    /// The brackets that could not be matched, each with an error saying so.
+    ///
+    /// The bracer has already recovered from them, so a parse goes on over its
+    /// tree either way; these are for the parser to report. The kind says
+    /// which, for a caller that gives the two different codes.
+    pub fn diagnostics(&self, db: &'db dyn crate::Db) -> Vec<(BracketError, DiagnosticBuilder<'db>)> {
+        let lexed = self.lexed(db);
+        let tokens = lexed.tokens(db);
+        let source = lexed.source(db);
+        self.errors(db).iter().map(|(range, sigil)| {
+            // A stray close is reported as its own one-token range, and an
+            // unclosed open as the run it took in, which begins with it.
+            let token = &tokens[range.start];
+            let ts = TextSpan::new(source, token.span());
+            let open = sigil.is_close_sigil().then(|| sigil.open_sigil());
+            let sigil = sigil.as_str();
+            if let Some(open) = open {
+                let builder = DiagnosticBuilder::error(db, &fmt!("unmatched '{sigil}'"))
+                    .primary_label(ts, &fmt!("this '{sigil}' has no matching '{}'", open.as_str()));
+                (BracketError::Unmatched, builder)
+            } else {
+                let builder = DiagnosticBuilder::error(db, &fmt!("unclosed '{sigil}'"))
+                    .primary_label(ts, &fmt!("this '{sigil}' is never closed"));
+                (BracketError::Unclosed, builder)
+            }
+        }).collect()
     }
 
     /// The source's tokens at the top level.
@@ -257,19 +297,16 @@ pub fn bracer<'db>(
 
     for (index, token) in tokens.iter().enumerate() {
         let TokenKind::Sigil(sigil) = token.kind else { continue };
+        if sigil.is_open_sigil() {
+            stack.push(Open { index, sigil, errors: vec![] });
+            continue;
+        }
         let open_sigil = match sigil {
-            Sigil::ParenOpen | Sigil::BraceOpen | Sigil::BracketOpen
-            | Sigil::ParenPipeOpen | Sigil::BracePipeOpen | Sigil::BracketPipeOpen
-            | Sigil::PercentBraceOpen | Sigil::HashBraceOpen => {
-                stack.push(Open { index, sigil, errors: vec![] });
-                continue;
-            }
             Sigil::BraceClose => stack.iter().rev()
                 .map(|open| open.sigil)
                 .find(|s| matches!(s, Sigil::BraceOpen | Sigil::PercentBraceOpen | Sigil::HashBraceOpen))
                 .unwrap_or(Sigil::BraceOpen),
-            Sigil::ParenClose | Sigil::BracketClose | Sigil::ParenPipeClose
-            | Sigil::BracePipeClose | Sigil::BracketPipeClose => sigil.open_sigil(),
+            _ if sigil.is_close_sigil() => sigil.open_sigil(),
             _ => continue,
         };
 
@@ -641,4 +678,21 @@ fn test_earmuff_braces() {
     // Nested with regular braces.
     assert_eq!(dbglex("%{{a}}"), "%{ { a } }");
     assert_eq!(dbglex("{%{a}}"), "{ %{ a } }");
+}
+
+#[test]
+fn test_diagnostics() {
+    let ref db = crate::Database::default();
+    let errors = |s: &str| -> Vec<(BracketError, String)> {
+        let source = crate::input::Source::new(db, S(s));
+        let bracer = bracer(db, crate::lexer::lex(db, source));
+        bracer.diagnostics(db).into_iter()
+            .map(|(kind, builder)| (kind, builder.build_stored().message))
+            .collect()
+    };
+    assert_eq!(errors("(a)"), vec![]);
+    assert_eq!(errors("a)"), vec![(BracketError::Unmatched, S("unmatched ')'"))]);
+    assert_eq!(errors("(a"), vec![(BracketError::Unclosed, S("unclosed '('"))]);
+    assert_eq!(errors("{(}"), vec![(BracketError::Unclosed, S("unclosed '('"))]);
+    assert_eq!(errors("%{a"), vec![(BracketError::Unclosed, S("unclosed '%{'"))]);
 }

@@ -57,9 +57,160 @@ pub trait TokenStream<'db> {
     }
 }
 
-/// Extension trait providing shared parsing methods.
+/// Where a parser reads its tokens: a cursor over a level, a line or the
+/// inside of a bracket, with the two tokens at it held for lookahead.
 ///
-/// Blanket implemented for all types implementing `TokenStream`.
+/// [`TokenStream`] lends out the tokens at the cursor, and a [`Cursor`] makes
+/// its tokens as it goes, so something has to hold them; this does, without
+/// copying the level out. A parser that keeps one answers `peek`,
+/// `peek_next`, `next`, `prev_end` and `origin` from it, and one with nothing
+/// else to keep can use a [`CursorStream`].
+#[derive(Clone)]
+pub struct TokenSource<'db> {
+    cursor: Cursor<'db>,
+    /// The token at the cursor, and the one after it.
+    buffer: [Option<TreeToken<'db>>; 2],
+    last_end: Option<usize>,
+    origin: usize,
+}
+
+impl<'db> TokenSource<'db> {
+    /// A source of the cursor's tokens.
+    ///
+    /// The tokens begin where the token before the cursor ends: a bracket's
+    /// open, where the cursor is the bracket's inside.
+    pub fn new(mut cursor: Cursor<'db>) -> Self {
+        let origin = match cursor.position() {
+            0 => 0,
+            at => cursor.raw(at - 1).span().end,
+        };
+        let first = cursor.next();
+        let second = cursor.next();
+        TokenSource { cursor, buffer: [first, second], last_end: None, origin }
+    }
+
+    /// See [`TokenStream::peek`].
+    pub fn peek(&self) -> Option<&TreeToken<'db>> {
+        self.buffer[0].as_ref()
+    }
+
+    /// See [`TokenStream::peek_next`].
+    pub fn peek_next(&self) -> Option<&TreeToken<'db>> {
+        self.buffer[1].as_ref()
+    }
+
+    /// See [`TokenStream::next`].
+    pub fn next(&mut self) -> Option<TreeToken<'db>> {
+        let result = self.buffer[0].take();
+        if let Some(token) = &result {
+            self.last_end = Some(token.span().end);
+        }
+        self.buffer[0] = self.buffer[1].take();
+        self.buffer[1] = self.cursor.next();
+        result
+    }
+
+    /// See [`TokenStream::prev_end`].
+    pub fn prev_end(&self) -> Option<usize> {
+        self.last_end
+    }
+
+    /// See [`TokenStream::origin`].
+    pub fn origin(&self) -> usize {
+        self.origin
+    }
+
+    /// The tokens not yet taken, from the one at the cursor, for looking
+    /// further ahead than two.
+    pub fn rest(&self) -> impl Iterator<Item = TreeToken<'db>> + '_ {
+        self.buffer.iter().flatten().cloned().chain(self.cursor)
+    }
+}
+
+/// A [`TokenStream`] over a cursor, for a parser that keeps the rest of its
+/// state apart from its tokens.
+///
+/// Over the bracer's tree a bracket is one token, and its inside is parsed
+/// by a stream of its own, which [`CursorStream::enter`] makes.
+#[derive(Clone)]
+pub struct CursorStream<'db> {
+    db: &'db dyn crate::Db,
+    source: Source,
+    text: &'db str,
+    tokens: TokenSource<'db>,
+}
+
+impl<'db> CursorStream<'db> {
+    /// A stream over a cursor into a source's tokens.
+    pub fn new(db: &'db dyn crate::Db, source: Source, cursor: Cursor<'db>) -> Self {
+        CursorStream { db, source, text: source.as_str(db), tokens: TokenSource::new(cursor) }
+    }
+
+    /// A stream over the top level of a source.
+    pub fn of_source(db: &'db dyn crate::Db, bracer: crate::bracer::Bracer<'db>) -> Self {
+        CursorStream::new(db, bracer.lexed(db).source(db), bracer.iter(db))
+    }
+
+    /// A stream over another cursor into the same source: a bracket's
+    /// inside, or a part of this stream's level.
+    pub fn sub(&self, cursor: Cursor<'db>) -> Self {
+        CursorStream { db: self.db, source: self.source, text: self.text, tokens: TokenSource::new(cursor) }
+    }
+
+    /// Take the bracket at the cursor if it is opened by `open`, and give a
+    /// stream over its inside.
+    pub fn enter(&mut self, open: Sigil) -> Option<CursorStream<'db>> {
+        let inner = self.eat_branch(open)?;
+        Some(self.sub(inner))
+    }
+
+    /// Whether every token has been taken.
+    ///
+    /// A parser that has read what a bracket should hold asks this, since
+    /// anything left was written where nothing was expected.
+    pub fn is_exhausted(&self) -> bool {
+        self.tokens.peek().is_none()
+    }
+
+    pub fn tokens(&self) -> &TokenSource<'db> {
+        &self.tokens
+    }
+}
+
+impl<'db> TokenStream<'db> for CursorStream<'db> {
+    fn db(&self) -> &'db dyn crate::Db {
+        self.db
+    }
+
+    fn peek(&self) -> Option<&TreeToken<'db>> {
+        self.tokens.peek()
+    }
+
+    fn peek_next(&self) -> Option<&TreeToken<'db>> {
+        self.tokens.peek_next()
+    }
+
+    fn next(&mut self) -> Option<TreeToken<'db>> {
+        self.tokens.next()
+    }
+
+    fn prev_end(&self) -> Option<usize> {
+        self.tokens.prev_end()
+    }
+
+    fn origin(&self) -> usize {
+        self.tokens.origin()
+    }
+
+    fn source_text(&self) -> Source {
+        self.source
+    }
+
+    fn text(&self) -> &'db str {
+        self.text
+    }
+}
+
 /// Whether a token is `sigil`, or a branch it opens.
 pub fn is_sigil(token: &TreeToken<'_>, sigil: Sigil) -> bool {
     match token {
@@ -68,6 +219,9 @@ pub fn is_sigil(token: &TreeToken<'_>, sigil: Sigil) -> bool {
     }
 }
 
+/// Extension trait providing shared parsing methods.
+///
+/// Blanket implemented for all types implementing `TokenStream`.
 pub trait TokenStreamExt<'db>: TokenStream<'db> {
     /// Check if the current token is a specific sigil.
     fn peek_sigil(&self, sigil: Sigil) -> bool {
@@ -744,66 +898,16 @@ mod tests {
     use crate::input::Source;
     use crate::lexer::lex;
 
-    /// A token stream over a whole source, for reading numbers off it.
-    struct TestStream<'db> {
-        db: &'db dyn crate::Db,
-        tokens: Vec<TreeToken<'db>>,
-        pos: usize,
-        source: Source,
-    }
-
-    impl<'db> TestStream<'db> {
-        fn new(db: &'db crate::Database, source_text: &str) -> Self {
-            let source = Source::new(db, source_text.S());
-            let tokens = bracer(db, lex(db, source))
-                .iter(db)
-                .collect();
-            TestStream { db, tokens, pos: 0, source }
-        }
-    }
-
-    impl<'db> TokenStream<'db> for TestStream<'db> {
-        fn db(&self) -> &'db dyn crate::Db {
-            self.db
-        }
-
-        fn peek(&self) -> Option<&TreeToken<'db>> {
-            self.tokens.get(self.pos)
-        }
-
-        fn peek_next(&self) -> Option<&TreeToken<'db>> {
-            self.tokens.get(self.pos.checked_add(1).X())
-        }
-
-        fn next(&mut self) -> Option<TreeToken<'db>> {
-            let token = self.tokens.get(self.pos).cloned();
-            if token.is_some() {
-                self.pos = self.pos.checked_add(1).X();
-            }
-            token
-        }
-
-        fn prev_end(&self) -> Option<usize> {
-            self.tokens.get(self.pos.checked_sub(1)?).map(|token| token.span().end)
-        }
-
-        fn origin(&self) -> usize {
-            0
-        }
-
-        fn source_text(&self) -> Source {
-            self.source
-        }
-
-        fn text(&self) -> &'db str {
-            self.source.as_str(self.db)
-        }
+    /// A token stream over the top level of a source.
+    fn stream<'db>(db: &'db crate::Database, text: &str) -> CursorStream<'db> {
+        let source = Source::new(db, text.S());
+        CursorStream::of_source(db, bracer(db, lex(db, source)))
     }
 
     /// A number read off the front of the text, as `text/error` or `-` for
     /// nothing that was a number at all.
     fn read(db: &crate::Database, source_text: &str) -> String {
-        let mut stream = TestStream::new(db, source_text);
+        let mut stream = stream(db, source_text);
         let Some(number) = eat_number(&mut stream) else {
             return S("-");
         };
@@ -866,10 +970,31 @@ mod tests {
     }
 
     #[test]
+    fn test_cursor_stream() {
+        let ref db = crate::Database::default();
+        let mut outer = stream(db, "f(a, b) c");
+        assert_eq!(outer.peek_word(), Some("f"));
+        outer.next();
+        assert!(outer.enter(Sigil::BracketOpen).is_none());
+        let mut inner = outer.enter(Sigil::ParenOpen).X();
+        // An inside's tokens begin at its open, which is where an error at
+        // an inside with nothing taken points.
+        assert_eq!(inner.origin(), 2);
+        assert_eq!(inner.tokens().rest().count(), 3);
+        assert!(inner.eat_word("a"));
+        assert!(inner.eat_sigil(Sigil::Comma));
+        assert!(inner.eat_word("b"));
+        assert!(inner.is_exhausted());
+        assert_eq!(inner.peek_text_span().span, 6..6);
+        assert_eq!(outer.peek_word(), Some("c"));
+        assert_eq!(outer.prev_end(), Some(7));
+    }
+
+    #[test]
     fn test_gluing() {
         let ref db = crate::Database::default();
         let glued = |text: &str| {
-            let mut stream = TestStream::new(db, text);
+            let mut stream = stream(db, text);
             stream.next();
             (stream.glued_left(), stream.glued_right(), stream.is_infix_spacing())
         };

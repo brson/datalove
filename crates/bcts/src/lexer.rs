@@ -725,10 +725,25 @@ impl Sigil {
         }
     }
 
-    fn is_close_sigil(&self) -> bool {
+    /// Whether the sigil closes a bracket, which [`Sigil::open_sigil`] then
+    /// takes back to the open it matches.
+    ///
+    /// A `}` is the one close of three opens, `{`, `%{` and `#{`; its
+    /// `open_sigil` is `{`.
+    pub fn is_close_sigil(&self) -> bool {
         matches!(self,
             Sigil::ParenClose | Sigil::BraceClose | Sigil::BracketClose |
             Sigil::ParenPipeClose | Sigil::BracePipeClose | Sigil::BracketPipeClose
+        )
+    }
+
+    /// Whether the sigil opens a bracket, which [`Sigil::close_sigil`] then
+    /// takes to the close that ends it.
+    pub fn is_open_sigil(&self) -> bool {
+        matches!(self,
+            Sigil::ParenOpen | Sigil::BraceOpen | Sigil::BracketOpen |
+            Sigil::ParenPipeOpen | Sigil::BracePipeOpen | Sigil::BracketPipeOpen |
+            Sigil::PercentBraceOpen | Sigil::HashBraceOpen
         )
     }
 }

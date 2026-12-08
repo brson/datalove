@@ -188,3 +188,21 @@ mod tests {
         ));
     }
 }
+
+/// What a string literal holds: the text between its quotes, escapes read.
+///
+/// `raw` is the literal as the lexer took it, quotes and all.
+pub fn string_literal_value(raw: &str) -> Result<String, EscapeError> {
+    let inner = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
+        .expect("the lexer gives a string token its quotes");
+    process_escape_sequences(inner)
+}
+
+/// What to say about an escape a string literal cannot hold: a message and a
+/// label.
+pub fn escape_complaint(error: &EscapeError) -> (String, String) {
+    (
+        "invalid escape in string literal".S(),
+        rmx::std::format!("{error}; the escapes are \\\" \\\\ \\n \\r \\t \\0 and \\u{{...}}"),
+    )
+}

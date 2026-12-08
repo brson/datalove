@@ -182,6 +182,38 @@ impl StoredDiagnostic {
     }
 }
 
+/// The first error of each line, and every diagnostic that is not an error,
+/// in the order given.
+///
+/// One mistake can leave a parser confused for the rest of its line, and the
+/// errors after the first are mostly that confusion. So a parse that reports
+/// at most one error a line keeps the first in the order of the source, the
+/// one nearest the fault. A diagnostic belongs to the line its primary label
+/// begins in, `starts` being where each line begins, as
+/// [`crate::split::line_starts`] finds them; with none, the source is one
+/// line. What comes before the first start belongs to the first line.
+pub fn first_error_per_line(starts: &[usize], diagnostics: Vec<StoredDiagnostic>) -> Vec<StoredDiagnostic> {
+    let at = |d: &StoredDiagnostic| {
+        d.labels.iter().find(|l| l.style == LabelStyle::Primary).or(d.labels.first()).map_or(0, |l| l.span.start)
+    };
+    let line = |pos: usize| starts.partition_point(|&s| s <= pos).saturating_sub(1);
+    let mut first: Vec<Option<(usize, usize)>> = vec![None; starts.len().max(1)];
+    for (k, d) in diagnostics.iter().enumerate() {
+        if d.severity != Severity::Error {
+            continue;
+        }
+        let pos = at(d);
+        let slot = &mut first[line(pos)];
+        if slot.is_none_or(|(best, _)| pos < best) {
+            *slot = Some((pos, k));
+        }
+    }
+    diagnostics.into_iter().enumerate()
+        .filter(|(k, d)| d.severity != Severity::Error || first[line(at(d))].is_some_and(|(_, best)| best == *k))
+        .map(|(_, d)| d)
+        .collect()
+}
+
 /// Builder for constructing diagnostics with a fluent API.
 pub struct DiagnosticBuilder<'db> {
     db: &'db dyn salsa::Database,
@@ -397,4 +429,34 @@ macro_rules! diagnostics {
             )*
         }
     };
+}
+
+#[test]
+fn test_first_error_per_line() {
+    let ref db = crate::Database::default();
+    let text = "a b\nc d\ne";
+    let source = Source::new(db, S(text));
+    let bracer = crate::bracer::bracer(db, crate::lexer::lex(db, source));
+    let starts = crate::split::line_starts(db, bracer);
+    assert_eq!(starts, vec![0, 4, 8]);
+    let at = |severity: Severity, at: usize, message: &str| {
+        let ts = TextSpan::new(source, at..at + 1);
+        let builder = match severity {
+            Severity::Error => DiagnosticBuilder::error(db, message),
+            _ => DiagnosticBuilder::warning(db, message),
+        };
+        builder.primary_label(ts, message).build_stored()
+    };
+    let kept = first_error_per_line(&starts, vec![
+        at(Severity::Error, 2, "second on the first line"),
+        at(Severity::Error, 0, "first on the first line"),
+        at(Severity::Warning, 2, "a warning"),
+        at(Severity::Error, 6, "only on the second line"),
+    ]);
+    let kept: Vec<&str> = kept.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(kept, vec!["first on the first line", "a warning", "only on the second line"]);
+    // With no starts the source is one line.
+    let kept = first_error_per_line(&[], vec![at(Severity::Error, 6, "later"), at(Severity::Error, 2, "earlier")]);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].message, "earlier");
 }
