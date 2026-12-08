@@ -12,7 +12,7 @@
 | 3     | `-` `-?` `-!` `not` `some` `ok` `er` `data` `error` | Unary prefix   |
 | 4     | `*` `/` `*!` `/!` `*?` `/?`                         | Multiplicative |
 | 5     | `+` `-` `+!` `-!` `+?` `-?`                         | Additive       |
-| 6     | `<` `>` `<=` `>=` `==` `!=`                       | Comparison     |
+| 6     | `<` `>` `<=` `>=` `==` `!=`                         | Comparison     |
 | 7     | `and`                                               | Logical AND    |
 | 8     | `or` `xor`                                          | Logical OR/XOR |
 
