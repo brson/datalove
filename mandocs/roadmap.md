@@ -50,11 +50,11 @@ Focus on ergonomic scripting experience and the REPL.
 
 ## On deck
 
+- more math / logical / calculator operators
 - recursive types post and docs
 - update documentation for temporal types
 - update learn.dfs
 - learn.dfs for mandocs
-- figure out how to regain "<" and ">" while retaining brace matching
 
 
 ## Punted
