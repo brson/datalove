@@ -12,45 +12,11 @@ use bct::{
 
 use datalove_datafun_ast::ast;
 use datalove_datalit as datalit;
-use datalove_datalit::parser_util::{TextSpan, TokenStream, TokenStreamExt};
+use datalove_datalit::parser_util::{TextSpan, TokenSource, TokenStream, TokenStreamExt};
 use bct::diagnostic::DiagnosticBuilder;
 use datalove_datalit::parser_util::{EmitTo, Sink};
 
 use super::Db;
-
-/// Where a parser reads its tokens: a cursor over a line or a bracket, with
-/// the two tokens at it held for lookahead.
-pub(super) struct TokenSource<'db> {
-    cursor: Cursor<'db>,
-    /// Lookahead buffer: [0] = current, [1] = next.
-    buffer: [Option<TreeToken<'db>>; 2],
-    /// The end of the last token consumed, for span tracking.
-    last_end: Option<usize>,
-    /// Where the cursor's tokens begin; see `TokenStream::origin`.
-    origin: usize,
-}
-
-impl<'db> TokenSource<'db> {
-    pub(super) fn new(mut cursor: Cursor<'db>) -> Self {
-        let origin = match cursor.position() {
-            0 => 0,
-            at => cursor.raw(at - 1).span().end,
-        };
-        let first = cursor.next();
-        let second = cursor.next();
-        TokenSource { cursor, buffer: [first, second], last_end: None, origin }
-    }
-
-    fn next(&mut self) -> Option<TreeToken<'db>> {
-        let result = self.buffer[0].take();
-        if let Some(token) = &result {
-            self.last_end = Some(token.span().end);
-        }
-        self.buffer[0] = self.buffer[1].take();
-        self.buffer[1] = self.cursor.next();
-        result
-    }
-}
 
 /// What entering a function replaced, which leaving it restores.
 pub(super) struct EnclosingScope<'db> {
@@ -228,8 +194,7 @@ impl<'db> Parser<'db> {
     pub(super) fn skip_broken_hint_type(&mut self) {
         use datalit::parser_util::is_sigil;
         let item_end = |token: &TreeToken<'_>| is_sigil(token, Sigil::Comma) || is_sigil(token, Sigil::Arrow);
-        let rest = self.source.cursor;
-        let slash = self.source.buffer.iter().flatten().cloned().chain(rest)
+        let slash = self.source.rest()
             .take_while(|token| !item_end(token))
             .any(|token| is_sigil(&token, Sigil::SlashForward));
         while let Some(token) = self.peek() {
@@ -525,7 +490,7 @@ impl<'db> Parser<'db> {
 
     /// Get the byte position at end of previous token (after consuming).
     pub(super) fn last_byte_end(&self) -> usize {
-        self.source.last_end.unwrap_or(self.source.origin)
+        self.source.prev_end().unwrap_or(self.source.origin())
     }
 
     /// Get span for error reporting.
@@ -867,19 +832,19 @@ impl<'db> TokenStream<'db> for Parser<'db> {
     }
 
     fn peek(&self) -> Option<&TreeToken<'db>> {
-        self.source.buffer[0].as_ref()
+        self.source.peek()
     }
 
     fn peek_next(&self) -> Option<&TreeToken<'db>> {
-        self.source.buffer[1].as_ref()
+        self.source.peek_next()
     }
 
     fn prev_end(&self) -> Option<usize> {
-        self.source.last_end
+        self.source.prev_end()
     }
 
     fn origin(&self) -> usize {
-        self.source.origin
+        self.source.origin()
     }
 
     fn next(&mut self) -> Option<TreeToken<'db>> {

@@ -5,8 +5,9 @@ use datalove_diagnostic_codes::DCode;
 pub use bct::parser_util::{
     eat_number, is_decimal_run, is_sigil, is_hex_word, is_identifier, is_numeric_literal, is_number_word,
     strip_separators,
-    Number, Radix, TokenStream, TokenStreamExt,
+    Number, Radix, TokenSource, TokenStream, TokenStreamExt,
 };
+pub use bct::escapes::{escape_complaint, string_literal_value};
 
 // Re-export TextSpan from bct for convenience.
 pub use bct::text::TextSpan;
@@ -75,24 +76,6 @@ pub fn suffix_complaint(suffix: &str) -> (String, String) {
     (
         rmx::std::format!("numeric suffixes are not supported"),
         rmx::std::format!("`{suffix}` is not part of the number; write a type hint, as in `: u8 / 1`"),
-    )
-}
-
-/// What a string literal holds: the text between its quotes, escapes read.
-///
-/// Both parsers call this on every string they read and report what it
-/// refuses, so that a value built later can take the literal as read.
-pub fn string_literal_value(raw: &str) -> Result<String, bct::escapes::EscapeError> {
-    let inner = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
-        .expect("the lexer gives a string token its quotes");
-    bct::escapes::process_escape_sequences(inner)
-}
-
-/// What to say about an escape a string literal cannot hold.
-pub fn escape_complaint(error: &bct::escapes::EscapeError) -> (String, String) {
-    (
-        "invalid escape in string literal".S(),
-        rmx::std::format!("{error}; the escapes are \\\" \\\\ \\n \\r \\t \\0 and \\u{{...}}"),
     )
 }
 
@@ -390,26 +373,15 @@ pub fn prepass_errors<'db>(
     bracer: bct::bracer::Bracer<'db>,
     source: bct::input::Source,
 ) -> Vec<bct::diagnostic::StoredDiagnostic> {
-    use bct::diagnostic::DiagnosticBuilder;
+    use bct::bracer::BracketError;
     let tokens = bracer.lexed(db).tokens(db);
     let mut out = vec![];
-    for (token_range, sigil) in bracer.errors(db) {
-        // A stray close is reported as its own one-token range. An unclosed
-        // open runs to wherever it ended, which is one token too where the
-        // open is the last token of the source, so the token says which.
-        let Some(token) = tokens.get(token_range.start) else { continue };
-        let ts = TextSpan::new(source, token.span());
-        let builder = if token.is_close_sigil() {
-            DiagnosticBuilder::error(db, &rmx::std::format!("unmatched '{}'", sigil.as_str()))
-                .code(DCode::UnmatchedClose.as_str())
-                .primary_label(ts, &rmx::std::format!("this '{}' has no matching '{}'",
-                    sigil.as_str(), sigil.open_sigil().as_str()))
-        } else {
-            DiagnosticBuilder::error(db, &rmx::std::format!("unclosed '{}'", sigil.as_str()))
-                .code(DCode::UnclosedOpen.as_str())
-                .primary_label(ts, &rmx::std::format!("this '{}' is never closed", sigil.as_str()))
+    for (kind, builder) in bracer.diagnostics(db) {
+        let code = match kind {
+            BracketError::Unmatched => DCode::UnmatchedClose,
+            BracketError::Unclosed => DCode::UnclosedOpen,
         };
-        out.push(builder.build_stored());
+        out.push(builder.code(code.as_str()).build_stored());
     }
     for span in bct::parser_util::non_ascii_names(tokens, source.as_str(db)) {
         out.push(bct::parser_util::non_ascii_name_error(db, source, span)
@@ -426,8 +398,7 @@ pub fn prepass_errors<'db>(
 /// bracer matched them. A datalit literal is one statement however many lines
 /// it spans; its parse files with no statement starts at all.
 pub fn statement_starts<'db>(db: &'db dyn salsa::Database, bracer: bct::bracer::Bracer<'db>) -> Vec<usize> {
-    // A line's start is its first token, a stray close passed over included.
-    bct::split::Lines::new(bracer.iter(db)).map(|line| line.raw(line.position()).span().start).collect()
+    bct::split::line_starts(db, bracer)
 }
 
 /// File the first error of each statement, and every diagnostic that is not
@@ -442,28 +413,7 @@ pub fn file_first_error_per_statement(
     starts: &[usize],
     diagnostics: Vec<bct::diagnostic::StoredDiagnostic>,
 ) {
-    use bct::diagnostic::{LabelStyle, Severity};
-    let at = |d: &bct::diagnostic::StoredDiagnostic| {
-        d.labels.iter().find(|l| l.style == LabelStyle::Primary).or(d.labels.first()).map_or(0, |l| l.span.start)
-    };
-    // What comes before the first statement, a close passed over or a
-    // comment, is part of it.
-    let statement = |pos: usize| starts.partition_point(|&s| s <= pos).saturating_sub(1);
-    let mut first: Vec<Option<(usize, usize)>> = vec![None; starts.len().max(1)];
-    for (k, d) in diagnostics.iter().enumerate() {
-        if d.severity != Severity::Error {
-            continue;
-        }
-        let pos = at(d);
-        let slot = &mut first[statement(pos)];
-        if slot.is_none_or(|(best, _)| pos < best) {
-            *slot = Some((pos, k));
-        }
-    }
-    for (k, d) in diagnostics.into_iter().enumerate() {
-        let keep = d.severity != Severity::Error || first[statement(at(&d))].is_some_and(|(_, best)| best == k);
-        if keep {
-            datalove_diagnostic::ParseDiagnostic::emit_stored(db, d);
-        }
+    for d in bct::diagnostic::first_error_per_line(starts, diagnostics) {
+        datalove_diagnostic::ParseDiagnostic::emit_stored(db, d);
     }
 }
