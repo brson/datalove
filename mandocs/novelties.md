@@ -16,8 +16,9 @@ Pascal, Python, and Rust-influenced syntax.
 
 Rust has token trees, but not for `< >`.
 
-Datalove consequentially has to sacrifice comparison ops,
-using `.<` and `.>` for less-than and greater-than.
+Datalove does not treat `< >` as brackets either:
+`<` and `>` are the comparison operators,
+and type parameters are written in `[ ]`.
 
 
 

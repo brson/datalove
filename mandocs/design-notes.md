@@ -133,7 +133,7 @@ Allowed and optional in all sequence forms of course.
 Functions can have type parameters:
 
 ```datalove
-fun unwrap_or<T>(self: ?T, default: T): T where {
+fun unwrap_or[T](self: ?T, default: T): T where {
   T is move,
 }
   if self |value|

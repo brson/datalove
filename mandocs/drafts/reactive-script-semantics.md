@@ -177,7 +177,7 @@ end for
 // unit 7
 var over: [string] = []
 for c, amount in ref spent
-  if amount .> budget[c]!
+  if amount > budget[c]!
     call list.push(mut over, c@)
   end if
 end for
@@ -199,8 +199,6 @@ impose I/O on a script.
 > The `%{string -> int}` type is a map from `string` to `int`.
 > The `!` sigil indicates sites of potential early-return errors,
 > here a missing key in the `budget` map, `budget[c]!`.
-> "Greater than" is spelled `.>` because Datalove
-> [treats `<` and `>` as matched brackets in the lexer](../datafun.md#comparison-and-equality).
 > The remaining Datalove syntax in this example is similar to other common languages.
 
 Run in order, the script units produce `output`:

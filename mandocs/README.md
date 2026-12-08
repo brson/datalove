@@ -160,7 +160,7 @@ type Book = {
 // Lend a book out, or say why it can't be.
 fun lend(mut shelf: [Book], ref title: string): !()
   var i: index = 0
-  loop while i .< list.len(ref shelf)
+  loop while i < list.len(ref shelf)
     if shelf[i]!.title == title
       if shelf[i]!.on_loan
         ret er error "already on loan"

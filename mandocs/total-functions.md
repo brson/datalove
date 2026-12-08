@@ -92,7 +92,7 @@ Proving this shape of problem would unlock a lot:
 ```datalove
 total fun foo(max: int): int
   total loop carry (index = 0, sum = 0)
-    if index .< max
+    if index < max
       continue (index + 1, sum + index)
     else
       ret sum

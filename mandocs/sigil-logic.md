@@ -60,4 +60,3 @@ of what the bracket holds:
 | `[\|` … `\|]` | tensor: a list along several axes       |
 | `{\|` … `\|}` | table: rows of a struct, kept by column |
 | `(\|` … `\|)` | reserved                                |
-| `<\|` … `\|>` | reserved                                |

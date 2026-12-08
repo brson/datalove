@@ -899,7 +899,7 @@ debuglog set.contains(ref primes, ref 3)
 
 There is no `for` loop.
 A list is walked with `loop while` and an index.
-Here `.<` is less-than, described in [Comparison and equality](#comparison-and-equality),
+Here `<` is less-than, described in [Comparison and equality](#comparison-and-equality),
 and `+!` is checked addition, described in [Numerics](#numerics).
 
 ```datalove
@@ -909,7 +909,7 @@ let xs = [3, 1, 4, 1, 5]
 var total = 0
 var i: index = 0
 
-loop while i .< list.len(ref xs)
+loop while i < list.len(ref xs)
   set total = total + xs[i]!
   set i = i +! 1
 end loop
@@ -1085,14 +1085,10 @@ all of which produce a `bool`.
 |----------|--------------------------|
 | `==`     | equal                    |
 | `!=`     | not equal                |
-| `.<`     | less than                |
-| `.>`     | greater than             |
+| `<`      | less than                |
+| `>`      | greater than             |
 | `<=`     | less than or equal       |
 | `>=`     | greater than or equal    |
-
-Less-than and greater-than are spelled `.<` and `.>`
-because `<` and `>` are brackets in Datalove,
-as in the type parameters of a generic function.
 
 ```datalove
 let a = 3
@@ -1101,8 +1097,8 @@ let b = 4
 debuglog (
   a == b,
   a != b,
-  a .< b,
-  a .> b,
+  a < b,
+  a > b,
   a <= b,
   a >= b
 )
@@ -1135,7 +1131,7 @@ Comparisons do not chain:
 Parenthesize the comparison being compared,
 or join two comparisons with `and`.
 
-The ordering operators, `.<`, `.>`, `<=` and `>=`,
+The ordering operators, `<`, `>`, `<=` and `>=`,
 work only on numbers.
 Other types are ordered with library functions,
 described below.
@@ -1239,7 +1235,7 @@ Generics are described in [Generics](#generics).
 ```datalove
 require module sys/std/ord
 
-fun largest<T>(ref items: [T]): ?T where { T is ord }
+fun largest[T](ref items: [T]): ?T where { T is ord }
   ret ord.greatest(ref items)
 end fun
 
@@ -1344,7 +1340,7 @@ const LIMIT: u32 = 10
 const NAME: string = "limit"
 
 fun clamp_to_limit(x: u32): u32
-  if x .> LIMIT
+  if x > LIMIT
     ret LIMIT
   else
     ret x
@@ -1369,7 +1365,7 @@ require module sys/std/list
 fun squares(n: int): [int]
   var out: [int] = []
   var x = 0
-  loop while x .< n
+  loop while x < n
     call list.push(mut out, x * x)
     set x = x + 1
   end loop
@@ -1445,7 +1441,7 @@ require module sys/std/string
 fun repeat(const n: int, ref s: string): string
   var out = ""
   var i = 0
-  loop while i .< n
+  loop while i < n
     call string.push_str(mut out, ref s)
     set i = i + 1
   end loop
@@ -1476,11 +1472,11 @@ but not a type parameter of a generic function.
 ## Generics
 
 Functions may take type parameters,
-written in angle brackets after the function's name,
+written in square brackets after the function's name,
 and can be generic over their arguments and return values.
 
 ```datalove
-fun unwrap_or<T>(opt: ?T, default: T): T
+fun unwrap_or[T](opt: ?T, default: T): T
   if opt |value|
     ret value
   else
@@ -1505,11 +1501,11 @@ require module sys/std/index
 require module sys/std/list
 require module sys/std/option
 
-fun zip<A, B>(ref xs: [A], ref ys: [B]): [(A, B)]
+fun zip[A, B](ref xs: [A], ref ys: [B]): [(A, B)]
   var built: [(A, B)] = []
   let n = list.len(ref xs)
   var i: index = : index / 0
-  loop while i .< n
+  loop while i < n
     if option.zip_option(
       list.get(ref xs, i),
       list.get(ref ys, i)
@@ -1539,7 +1535,7 @@ There is no syntax for the caller to name them.
 Two arguments that decide it differently are a mismatch.
 
 ```datalove
-fun unwrap_or<T>(opt: ?T, default: T): T
+fun unwrap_or[T](opt: ?T, default: T): T
   if opt |value|
     ret value
   else
@@ -1562,7 +1558,7 @@ bind it to a name with a type annotation,
 or pass it where a type is expected.
 
 ```datalove
-fun empty<T>(): [T]
+fun empty[T](): [T]
   var out: [T] = []
   ret out
 end fun
@@ -1592,7 +1588,7 @@ So using a value of a type parameter twice requires a clone.
 ```datalove
 require module sys/std/list
 
-fun twice<T>(x: T): [T]
+fun twice[T](x: T): [T]
   var out: [T] = []
   call list.push(mut out, x@)
   call list.push(mut out, x)
@@ -1624,7 +1620,7 @@ require module sys/std/fixedint
 
 import fixedint.zero
 
-fun unwrap_or_zero<T>(opt: ?T): T where { T is fixedint }
+fun unwrap_or_zero[T](opt: ?T): T where { T is fixedint }
   if opt |value|
     ret value
   else
@@ -1673,7 +1669,7 @@ In `unwrap_or_zero` the return type provides it.
 ```datalove
 require module sys/std/float
 
-fun mean<T>(a: T, b: T): T where { T is float }
+fun mean[T](a: T, b: T): T where { T is float }
   let one: T = float.one()
   let two = one@ + one
   ret (a + b) / two
