@@ -524,7 +524,7 @@ Those accesses read and/or write the binding depending on their kind:
 - _take_ moves out of a binding, leaving it empty.
 - _revive_ moves into a previously empty binding.
 
-Every rule asks two questions about an access:
+Every rule is ultimately determined by two questions about an access:
 does it need what the binding held,
 and does it leave the binding different for the units after it?
 
@@ -545,7 +545,7 @@ We say that
 
 Every access type except read is a change.
 Every access type is either a consume or set, exclusively.
-Set is a subset of change.
+Set is a subset of change. <!-- todo is this important to the algarithm? -->
 The _setter_ of a binding, as a unit finds it,
 is the nearest unit before that one that sets it:
 its provider, or an overwrite or revive after that.
@@ -553,21 +553,20 @@ its provider, or an overwrite or revive after that.
 
 ### Two kinds of rerun
 
-When a single unit is _modified_
+When a single unit is modified
 we must decide the set of units to _rerun_.
 A unit reruns for one of two reasons.
 
-It may compute something new,
-because it was modified,
-or because it consumes a value that was just computed anew.
-We'll call that a _recompute_.
-
-Or it may compute exactly what it computed last time,
-only to put a binding back the way it was
-for some other unit that will consume it.
-We'll call that a _replay_.
-A replay runs the same code on the same inputs,
-so the units that read what it sets don't need to rerun.
+1. It may compute something new,
+   because it was modified,
+   or because it consumes a value that was just computed anew.
+   We'll call that a _recompute_.
+2. It may compute exactly what it computed last time,
+   only to put a binding back the way it was
+   for some other unit that will consume it.
+   We'll call that a _replay_.
+   A replay runs the same code on the same inputs,
+   so the units that read what it sets don't need to rerun.
 
 A unit that is both a recompute and a replay is a recompute.
 
@@ -575,7 +574,7 @@ A unit that is both a recompute and a replay is a recompute.
 ### Old code and new code
 
 A modification gives a unit an old version and a new one.
-The rules use both at once.
+The rules consider both at once.
 The old version is part of what the session went through,
 so it says what the bindings hold now.
 The new version is what is about to run,
@@ -604,6 +603,8 @@ so it recomputes like any other modification.
 A reorder is a delete and an add of the same unit,
 made in one step,
 so the session as it would stand between the two never runs.
+_A reorder is analyzed twice, in each place_.
+<!-- todo is that enough nuance to explain how the reorder analysis works? -->
 
 
 ### The rules
@@ -611,11 +612,10 @@ so the session as it would stand between the two never runs.
 We perform a fixed point analysis over all units
 to schedule which need to be rerun.
 Once no more units are scheduled they are rerun in order.
-
 The analysis proceeds in two passes,
 scheduling recomputes then replays.
 The recompute pass is a single forward-only pass.
-The replay pass is bacwards then forwards,
+The replay pass is backwards then forwards,
 and repeats until settled.
 
 
@@ -623,8 +623,8 @@ and repeats until settled.
 
 The modified unit recomputes.
 Then, in order through the units after it,
-a unit recomputes if it consumes a binding
-and the last unit before it that changed that binding recomputes.
+a unit recomputes if it **consumes** a binding
+and the last unit before it that **changed** that binding recomputes.
 One pass is enough,
 because everything a unit consumes comes from before it.
 A set ends the chain:
@@ -644,22 +644,26 @@ Backward:
 a rerunning unit finds each binding as subsequent units left it,
 not as it stood at the unit's own place.
 The two differ when the unit itself or a later unit
-changed the binding in the old version.
+**changed** the binding in the old version.
 So when
 
-- a rerunning unit consumes a binding in either version,
-- and its new version doesn't set the binding,
-- and it or a later unit changed the binding in the old version,
+- a rerunning unit **consumes** a binding in either version,
+- and its new version doesn't **set** the binding,
+- and it or a later unit **changed** the binding in the old version,
 - then the binding's previous setter replays.
 
-The old version counts because its changes are still in the binding:
+The old version is considered because its changes are still in the binding:
 if the old code updated a binding and the new code leaves it alone,
 the binding has to be rebuilt without that update.
+
+<!-- todo do we need to mention old version / new version here
+     or can we just say once that the consume/set/change sets contain
+     both old and new? -->
 
 Forward:
 a rerunning unit that sets a binding
 erases every change later units made to it.
-So every later unit that changed the binding replays,
+So every later unit that **changed** the binding replays,
 to make its change again.
 
 The replay rules repeat until they schedule nothing new.
