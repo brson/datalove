@@ -4,7 +4,7 @@ module local/test/main
 
 // What generics do not do yet.
 
-fun pick_first<T>(a: T, b: T): T
+fun pick_first[T](a: T, b: T): T
   ret a
 end fun
 
@@ -29,23 +29,23 @@ end fun
 // over. So a type parameter may sit at any depth in a signature -- in a list,
 // a map, a tuple, a container inside a tuple, a term -- and nothing below is
 // refused for its signature.
-fun in_list<T>(x: [T]): [T]
+fun in_list[T](x: [T]): [T]
   ret x
 end fun
 
-fun in_map<K, V>(m: %{K -> V}): %{K -> V} where { K is ord, }
+fun in_map[K, V](m: %{K -> V}): %{K -> V} where { K is ord, }
   ret m
 end fun
 
-fun in_tuple<T>(x: (T, u32)): (T, u32)
+fun in_tuple[T](x: (T, u32)): (T, u32)
   ret x
 end fun
 
-fun container_in_tuple<T>(x: ([T], u32)): u32
+fun container_in_tuple[T](x: ([T], u32)): u32
   ret x.1
 end fun
 
-fun in_term<T>(x: term Wrapped T): bool
+fun in_term[T](x: term Wrapped T): bool
   ret true
 end fun
 
@@ -55,7 +55,7 @@ end fun
 
 // Indexing reads the stride from the list's descriptor rather than from the
 // static element type, so this works too.
-fun first<T>(ref xs: [T]): ?T
+fun first[T](ref xs: [T]): ?T
   ret some (xs[: index / 0]?@)
 end fun
 
@@ -67,17 +67,17 @@ end fun
 //
 // A type parameter appearing solely in the return type is bound by what the
 // call site expects, so these are callable as well as compilable.
-fun build_a_list<T>(): [T]
+fun build_a_list[T](): [T]
   var out: [T] = []
   ret out
 end fun
 
-fun build_a_map<K, V>(): %{K -> V} where { K is ord, }
+fun build_a_map[K, V](): %{K -> V} where { K is ord, }
   var out: %{K -> V} = %{}
   ret out
 end fun
 
-fun build_a_set<T>(): #{T} where { T is ord, }
+fun build_a_set[T](): #{T} where { T is ord, }
   var out: #{T} = #{}
   ret out
 end fun

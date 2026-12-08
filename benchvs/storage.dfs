@@ -45,7 +45,7 @@ fun build(depth: u32, mut seed: u32, mut count: u32): !Tree
   var node: Tree = []
   call list.reserve(mut node, 4)
   var i: u32 = 0
-  loop while i .< 4
+  loop while i < 4
     call list.push(mut node, some build(depth -% 1, mut seed, mut count)!)
     set i +%= 1
   end loop
@@ -62,7 +62,7 @@ end fun
 fun run(): !u32
   var total: u32 = 0
   var n: u32 = 0
-  loop while n .< ITERATIONS
+  loop while n < ITERATIONS
     set total +%= benchmark()!
     set n +%= 1
   end loop

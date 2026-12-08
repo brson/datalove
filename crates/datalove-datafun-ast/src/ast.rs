@@ -529,7 +529,7 @@ pub struct FunSignature<'db> {
     /// Type parameters, in declaration order.
     ///
     /// A parameter or return type may name one, and it stands for whatever type
-    /// the call site supplies. Empty for a function written without `<...>`.
+    /// the call site supplies. Empty for a function written without `[...]`.
     pub type_params: Vec<InternedText<'db>>,
     /// The bound each type parameter was written with, by the same index.
     ///
@@ -1085,8 +1085,8 @@ pub enum BinOp {
     MulSaturating,  // *|
 
     // Comparison operators
-    Lt,  // .<
-    Gt,  // .>
+    Lt,  // <
+    Gt,  // >
     Le,  // <=
     Ge,  // >=
     Eq,  // ==

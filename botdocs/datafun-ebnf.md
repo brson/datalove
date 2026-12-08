@@ -65,8 +65,8 @@ alone cannot:
   its left operand, so `a - b - c` is `(a - b) - c` and `x.f[0]?` is
   `((x.f)[0])?`. A `paren` of one element and no comma is its element.
 
-Brackets, `( [ { {| [| %{ #{ < (| <|` and their partners, are matched before
-parsing (D054, D055). `<` and `>` are always brackets, never operators.
+Brackets, `( [ { {| [| %{ #{ (|` and their partners, are matched before
+parsing (D054, D055). `<` and `>` are never brackets, only operators.
 
 The parser's sources are cited by file and function: `statement.rs`,
 `expr.rs`, `literal.rs`, `state.rs` and `lib.rs` are in
@@ -126,7 +126,7 @@ native_fun    = [ "intrinsic" ], "native", "fun", value_name, [ type_params ], p
                 [ ":", type ], [ where_clause ] ;
                 (* no "fun": P028; no value_name: P029; no param_list: P030;
                    an intrinsic the compiler does not know: P085 *)
-type_params   = "<", [ type_name, { ",", type_name }, [ "," ] ], ">" ;  (* no type_name: P092 *)
+type_params   = "[", [ type_name, { ",", type_name }, [ "," ] ], "]" ;  (* no type_name: P092 *)
 param_list    = "(", [ param, { ",", param }, [ "," ] ], ")" ;
 param         = [ "const" | "ref" | "mut" | "out" ], param_name, ":", type ;
                 (* const with a mode: P082; no param_name: P011; no ":": P012 *)
@@ -170,7 +170,7 @@ and_expr      = cmp_expr, { "and", cmp_expr } ;
 cmp_expr      = add_expr, [ cmp_op, add_expr ] ;    (* a second cmp_op: P067 *)
 add_expr      = mul_expr, { add_op, mul_expr } ;
 mul_expr      = unary, { mul_op, unary } ;
-cmp_op        = "==" | "!=" | ".<" | ".>" | "<=" | ">=" ;
+cmp_op        = "==" | "!=" | "<" | ">" | "<=" | ">=" ;
 add_op        = "+" | "-" | "+!" | "-!" | "+?" | "-?" | "+%" | "-%" | "+|" | "-|" ;
 mul_op        = "*" | "/" | "*!" | "/!" | "*?" | "/?" | "*%" | "*|" ;
 
@@ -320,7 +320,7 @@ P077       let x = 1
 
 ```examples interface
 ok         native fun f(x: u8): u8
-ok         native fun max<T>(a: T, b: T): T where { T is ord }
+ok         native fun max[T](a: T, b: T): T where { T is ord }
 P084       const x = 1
 ```
 
@@ -425,7 +425,7 @@ P048       match x
              let y = 1
              case default
            end match
-P001       fun f<T>(x: T)
+P001       fun f[T](x: T)
            where {T is ord}
            end fun
 ```

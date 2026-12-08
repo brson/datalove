@@ -1,7 +1,7 @@
 ----------
 module local/gen/m
 ----------
-fun id<T>(x: T): T
+fun id[T](x: T): T
   ret x
 end fun
 

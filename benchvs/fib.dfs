@@ -2,7 +2,7 @@
 // Uses checked u32 arithmetic, so each call returns a result.
 
 fun fib(n: u32): !u32
-  if n .< 2
+  if n < 2
     ret ok n
   end if
   ret ok (fib(n -! 1)! +! fib(n -! 2)!)

@@ -31,12 +31,12 @@ end fun
 // Comparisons take the type from the other operand, since bool tells them
 // nothing. A literal can inform @, having a type of its own.
 fun cmp_lit(a: int): bool
-  let r: bool = a@ .< 0
+  let r: bool = a@ < 0
   ret r
 end fun
 
 fun cmp_widen(a: u32, b: int): bool
-  let r: bool = a@ .< b
+  let r: bool = a@ < b
   ret r
 end fun
 

@@ -20,11 +20,11 @@ import list.len
 import list.push
 import list.pop
 
-fun size<T>(items: [T]): index
+fun size[T](items: [T]): index
   ret len(ref items)
 end fun
 
-fun last_of<T>(items: [T]): ?T
+fun last_of[T](items: [T]): ?T
   var owned: [T] = items
   ret pop(mut owned)
 end fun
@@ -52,7 +52,7 @@ debuglog concrete_size(third)
 
 // A copy-typed var handed to a generic twice over: passing it does not take it
 // away, so it is still there for the second call and for this read.
-fun identity<T>(x: T): T
+fun identity[T](x: T): T
   ret x
 end fun
 

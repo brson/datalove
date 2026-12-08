@@ -42,7 +42,7 @@ end fun
 fun build_product_slots(): !%{u32 -> index}
     var slots: %{u32 -> index} = %{}
     var i: index = 0
-    loop while i .< list.len(ref products)
+    loop while i < list.len(ref products)
         call map.insert(mut slots, products[i]!.id, i)
         set i = next(i)
     end loop
@@ -60,7 +60,7 @@ end fun
 fun build_customer_slots(): !%{u32 -> index}
     var slots: %{u32 -> index} = %{}
     var i: index = 0
-    loop while i .< list.len(ref customers)
+    loop while i < list.len(ref customers)
         call map.insert(mut slots, customers[i]!.id, i)
         set i = next(i)
     end loop

@@ -19,25 +19,25 @@ import map.get
 // A set or a map over a type parameter asks that parameter for an ordering, so
 // the two that build one say `is ord`. A list does not.
 
-fun one_of<T>(x: T): [T]
+fun one_of[T](x: T): [T]
   ret [x]
 end fun
 
-fun two_of<T>(x: T, y: T): [T]
+fun two_of[T](x: T, y: T): [T]
   ret [x, y]
 end fun
 
-fun set_of<T>(x: T, y: T): #{T} where { T is ord, }
+fun set_of[T](x: T, y: T): #{T} where { T is ord, }
   ret #{x, y}
 end fun
 
-fun map_of<K, V>(k: K, v: V): %{K -> V} where { K is ord, }
+fun map_of[K, V](k: K, v: V): %{K -> V} where { K is ord, }
   ret %{k -> v}
 end fun
 
 // Built inside a generic, then read back through the module functions, which
 // take the descriptor the other way.
-fun round_trip<T>(x: T): index
+fun round_trip[T](x: T): index
   let built = one_of(x)
   ret len(ref built)
 end fun

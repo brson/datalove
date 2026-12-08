@@ -12,7 +12,7 @@ end fun
 
 fun first_over(ref xs: [u64], limit: u64): ?u64
   for x in ref xs
-    if x .> limit
+    if x > limit
       ret some x
     end if
   end for

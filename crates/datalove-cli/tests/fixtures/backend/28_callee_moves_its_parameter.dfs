@@ -16,7 +16,7 @@ fun last_of(items: [string]): ?string
   ret pop(mut owned)
 end fun
 
-fun last_of_any<T>(items: [T]): ?T
+fun last_of_any[T](items: [T]): ?T
   var owned: [T] = items
   ret pop(mut owned)
 end fun
@@ -31,7 +31,7 @@ call push(mut more, "c")
 debuglog last_of_any(more)
 
 // A copy value is copied, not given up, so it is still there to read.
-fun keep<T>(x: T): T
+fun keep[T](x: T): T
   var held: T = x
   ret held
 end fun

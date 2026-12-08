@@ -11,7 +11,7 @@ module local/test/main
 // keeps it, which is what makes this reach a parameter below the top.
 
 // The one that the standard library wanted first.
-fun unwrap_or<T>(x: ?T, default: T): T
+fun unwrap_or[T](x: ?T, default: T): T
   if x |v|
     ret v
   else
@@ -20,7 +20,7 @@ fun unwrap_or<T>(x: ?T, default: T): T
 end fun
 
 // A type parameter under a result, on the ok side.
-fun ok_or<T>(x: !T, default: T): T
+fun ok_or[T](x: !T, default: T): T
   if x |v|
     ret v
   else |e|
@@ -30,13 +30,13 @@ end fun
 
 // An option of an option: the parameter is two levels down, and the inner
 // option is itself what the inner call binds its own parameter to.
-fun flatten_or<T>(x: ??T, default: T): T
+fun flatten_or[T](x: ??T, default: T): T
   ret unwrap_or(unwrap_or(x, none), default)
 end fun
 
 // A generic function passing a container through another generic function,
 // where neither one ever sees the concrete type.
-fun pass_through<T>(x: ?T, default: T): T
+fun pass_through[T](x: ?T, default: T): T
   ret unwrap_or(x, default)
 end fun
 

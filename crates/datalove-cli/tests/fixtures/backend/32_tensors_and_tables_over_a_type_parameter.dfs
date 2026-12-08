@@ -18,27 +18,27 @@ fun tab_of_strings(a: string, b: string): {| x: string, n: u32 |}
   ret {| x, n; a, 1; b, 2 |}
 end fun
 
-fun row<T>(a: T, b: T): [|T, 1|]
+fun row[T](a: T, b: T): [|T, 1|]
   ret [| a b |]
 end fun
 
-fun grid<T>(a: T, b: T): [|T, 2|]
+fun grid[T](a: T, b: T): [|T, 2|]
   ret [| a@ b@, b a |]
 end fun
 
-fun empty<T>(x: T): [|T, 1|]
+fun empty[T](x: T): [|T, 1|]
   ret [| |]
 end fun
 
-fun at2<T>(ref t: [|T, 2|], i: index, j: index): ?T
+fun at2[T](ref t: [|T, 2|], i: index, j: index): ?T
   ret some t[i]?[j]?@
 end fun
 
-fun tab<T>(a: T, b: T): {| x: T, n: u32 |}
+fun tab[T](a: T, b: T): {| x: T, n: u32 |}
   ret {| x, n; a, 1; b, 2 |}
 end fun
 
-fun copy_tab<T>(ref t: {| x: T, n: u32 |}): {| x: T, n: u32 |}
+fun copy_tab[T](ref t: {| x: T, n: u32 |}): {| x: T, n: u32 |}
   ret t@
 end fun
 

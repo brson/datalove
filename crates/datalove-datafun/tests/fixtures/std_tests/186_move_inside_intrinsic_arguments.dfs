@@ -21,7 +21,7 @@ end fun
 
 // Moved in a loop body, once per iteration.
 var tot: u32 = 0
-loop while tot .< 3
+loop while tot < 3
   let ea: enum { term A string, atom C } = term A "x"
   set tot +%= icall bitor_u32(tag(ea), : u32 / 0)
 end loop

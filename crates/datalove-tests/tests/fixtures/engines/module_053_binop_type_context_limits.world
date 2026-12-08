@@ -27,13 +27,13 @@ end fun
 // Nothing to draw a type from when neither operand has one, so each clones
 // and the two are compared at the type they already had.
 fun both_untyped(a: int, b: int): bool
-  let r: bool = a@ .< b@
+  let r: bool = a@ < b@
   ret r
 end fun
 
 // Cloning does not make them agree, though.
 fun both_untyped_mismatched(a: u32, b: u64): bool
-  let r: bool = a@ .< b@
+  let r: bool = a@ < b@
   ret r
 end fun
 

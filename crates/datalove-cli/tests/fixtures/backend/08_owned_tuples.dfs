@@ -9,31 +9,31 @@ require module sys/std/list
 import list.len
 import list.get
 
-fun through<T>(x: (T, u32)): (T, u32)
+fun through[T](x: (T, u32)): (T, u32)
   ret x
 end fun
 
-fun through_struct<T>(x: { a: T, n: u32 }): { a: T, n: u32 }
+fun through_struct[T](x: { a: T, n: u32 }): { a: T, n: u32 }
   ret x
 end fun
 
 // Nested, so the walk has to recurse rather than handle one level.
-fun through_nested<T>(x: (T, (T, u32))): (T, (T, u32))
+fun through_nested[T](x: (T, (T, u32))): (T, (T, u32))
   ret x
 end fun
 
 // Under an option, whose payload offset comes from the descriptor.
-fun through_optional<T>(x: ?(T, u32)): ?(T, u32)
+fun through_optional[T](x: ?(T, u32)): ?(T, u32)
   ret x
 end fun
 
 // A container as a field, whose element stride comes from the descriptor too.
-fun with_container<T>(x: ([T], u32)): ([T], u32)
+fun with_container[T](x: ([T], u32)): ([T], u32)
   ret x
 end fun
 
 // Two levels down, and beside a container the generic does not name.
-fun deeper<T>(x: (u32, ([T], #{u32}))): (u32, ([T], #{u32}))
+fun deeper[T](x: (u32, ([T], #{u32}))): (u32, ([T], #{u32}))
   ret x
 end fun
 

@@ -8,24 +8,24 @@ import list.len
 import list.push
 
 // Taken and dropped.
-fun take<T>(xs: [T]): bool
+fun take[T](xs: [T]): bool
   ret true
 end fun
 
 // Returned, which needs the return shaped by the same rule as the parameter.
-fun give_back<T>(xs: [T]): [T]
+fun give_back[T](xs: [T]): [T]
   ret xs
 end fun
 
 // Moved out of the parameter into a local first. This is the one that faulted
 // in every backend while the descriptor was keyed to the parameter.
-fun relay<T>(xs: [T]): [T]
+fun relay[T](xs: [T]): [T]
   var ys = xs
   ret ys
 end fun
 
 // Forwarded to another generic, which hands its own descriptor along.
-fun relay_twice<T>(xs: [T]): [T]
+fun relay_twice[T](xs: [T]): [T]
   ret relay(xs)
 end fun
 
@@ -43,7 +43,7 @@ debuglog len(ref relay_twice(d))
 
 // Used, not just moved. A borrowed parameter wants the container itself with
 // a descriptor beside it.
-fun count<T>(xs: [T]): index
+fun count[T](xs: [T]): index
   ret len(ref xs)
 end fun
 
@@ -51,7 +51,7 @@ let e: [string] = ["i", "j", "k", "l"]
 debuglog count(e)
 
 // Mutated in a local, so what push writes lands in the moved list.
-fun grow<T>(xs: [T], v: T): index
+fun grow[T](xs: [T], v: T): index
   var ys = xs
   call push(mut ys, v)
   ret len(ref ys)
@@ -61,7 +61,7 @@ let f: [string] = ["m"]
 debuglog grow(f, "n")
 
 // A map, to show this is about containers rather than about lists.
-fun take_map<K, V>(m: %{K -> V}): bool where { K is ord, }
+fun take_map[K, V](m: %{K -> V}): bool where { K is ord, }
   ret true
 end fun
 

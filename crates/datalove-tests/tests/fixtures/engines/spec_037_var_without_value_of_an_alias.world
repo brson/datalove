@@ -14,7 +14,7 @@ fun make(): Point
     ret p
 end fun
 
-fun pick<T>(ref a: T, ref b: T, first: bool): T
+fun pick[T](ref a: T, ref b: T, first: bool): T
     var out: T
     if first
         set out = a@

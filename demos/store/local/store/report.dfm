@@ -35,11 +35,11 @@ end fun
 fun text_row(ref cells: [string], ref widths: [index], texts: index): !string
     var out = ""
     var i: index = 0
-    loop while i .< list.len(ref cells)
-        if i .> 0
+    loop while i < list.len(ref cells)
+        if i > 0
             call string.push_str(mut out, ref "  ")
         end if
-        if i .< texts
+        if i < texts
             call string.push_str(mut out, ref fmt.left(ref cells[i]!, widths[i]!)!)
         else
             call string.push_str(mut out, ref fmt.right(ref cells[i]!, widths[i]!)!)
@@ -74,14 +74,14 @@ fun categories(): ![string]
     call list.push(mut out, row(ref ["category", "revenue", "share", "margin", "returns"], ref widths)!)
     let total = sales.overview()!.4
     var i: index = 0
-    loop while i .< list.len(ref rows)
+    loop while i < list.len(ref rows)
         let revenue = rows[i]!.0
         let category = rows[i]!.1@
         let margin = revenue -! rows[i]!.2
         var returned: u64 = 0
         var shipped: u64 = 0
         var j: index = 0
-        loop while j .< list.len(ref returns)
+        loop while j < list.len(ref returns)
             if string.eq(ref returns[j]!.0, ref category)
                 set returned = returns[j]!.1
                 set shipped = returns[j]!.2
@@ -108,7 +108,7 @@ fun months(): ![string]
     call list.push(mut out, row(ref ["month", "revenue", "sales", "change"], ref widths)!)
     var previous: u64 = 0
     var i: index = 0
-    loop while i .< list.len(ref rows)
+    loop while i < list.len(ref rows)
         let month: u64 = rows[i]!.0@
         let revenue = rows[i]!.1
         var label = "m"
@@ -146,7 +146,7 @@ fun products(): ![string]
     let widths: [index] = [30, 10, 8, 14]
     call list.push(mut out, text_row(ref ["product", "category", "units", "revenue"], ref widths, 2)!)
     var i: index = 0
-    loop while i .< list.len(ref rows)
+    loop while i < list.len(ref rows)
         let product = rows[i]!.1
         call list.push(mut out, text_row(ref [
             db.product_name(product)!,
@@ -166,7 +166,7 @@ fun customers(): ![string]
     let widths: [index] = [20, 12, 7, 14]
     call list.push(mut out, text_row(ref ["customer", "city", "orders", "spent"], ref widths, 2)!)
     var i: index = 0
-    loop while i .< list.len(ref rows)
+    loop while i < list.len(ref rows)
         let customer = rows[i]!.1
         call list.push(mut out, text_row(ref [
             db.customer_name(customer)!,
@@ -190,7 +190,7 @@ fun countries(): ![string]
     let widths: [index] = [8, 16, 8, 14]
     call list.push(mut out, row(ref ["country", "revenue", "buyers", "per buyer"], ref widths)!)
     var i: index = 0
-    loop while i .< list.len(ref rows)
+    loop while i < list.len(ref rows)
         call list.push(mut out, row(ref [
             rows[i]!.1@,
             fmt.money(rows[i]!.0)!,
@@ -208,7 +208,7 @@ fun tiers(): ![string]
     let widths: [index] = [8, 10, 10, 16, 14]
     call list.push(mut out, row(ref ["tier", "members", "bought", "spent", "per buyer"], ref widths)!)
     var i: index = 0
-    loop while i .< list.len(ref rows)
+    loop while i < list.len(ref rows)
         call list.push(mut out, row(ref [
             rows[i]!.0@,
             fmt.count(rows[i]!.1)!,
@@ -228,7 +228,7 @@ fun baskets(): ![string]
     let widths: [index] = [30, 30, 6]
     call list.push(mut out, text_row(ref ["product", "with", "times"], ref widths, 2)!)
     var i: index = 0
-    loop while i .< list.len(ref pairs)
+    loop while i < list.len(ref pairs)
         call list.push(mut out, text_row(ref [
             db.product_name(pairs[i]!.1)!,
             db.product_name(pairs[i]!.2)!,

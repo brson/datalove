@@ -10,7 +10,7 @@ scriptunit-fragment
 // Without proper handling, this causes memory corruption/double-free.
 
 fun fib(n: u32): !int
-    if n .< 2
+    if n < 2
         ret ok n@
     end if
     var a: int = 0

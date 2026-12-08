@@ -12,7 +12,7 @@ scriptunit-fragment
 // would catch.
 
 fun fib(n: int): int
-    if n .< 2
+    if n < 2
         ret n
     else
         ret fib(n - 1) + fib(n - 2)

@@ -25,23 +25,23 @@ fun scale(const factor: int, x: int): int
 end fun
 
 // A bare `T`, whose descriptor is the one handed over.
-fun pick<T>(const which: int, a: T, b: T): T
+fun pick[T](const which: int, a: T, b: T): T
   ret a
 end fun
 
 // A borrowed collection, whose descriptor is built from `T`'s.
-fun size<T>(const label: int, ref xs: [T]): index
+fun size[T](const label: int, ref xs: [T]): index
   debuglog label
   ret len(ref xs)
 end fun
 
 // One the callee builds and returns.
-fun rev<T>(const n: int, ref xs: [T]): [T]
+fun rev[T](const n: int, ref xs: [T]): [T]
   ret reversed(ref xs)
 end fun
 
 // And one built in the body rather than borrowed from a callee.
-fun twice<T>(const n: int, a: T, b: T): [T]
+fun twice[T](const n: int, a: T, b: T): [T]
   var out: [T] = []
   call push(mut out, a)
   call push(mut out, b)
@@ -50,24 +50,24 @@ end fun
 
 // A generic calling a generic, both comptime, so the descriptor is forwarded
 // through a copy rather than named at the outermost call site.
-fun rev_via<T>(const n: int, ref xs: [T]): [T]
+fun rev_via[T](const n: int, ref xs: [T]): [T]
   ret rev(n, ref xs)
 end fun
 
 // The const parameter after the one that needs a descriptor, so the parameter
 // renumbering the copy does is not the identity.
-fun rev_last<T>(ref xs: [T], const n: int): [T]
+fun rev_last[T](ref xs: [T], const n: int): [T]
   ret reversed(ref xs)
 end fun
 
 // A void one, and one writing through a generic `out`. Both were dropped
 // outright until DCE learned that a comptime call is a call: its `dest` is
 // unused in a void function, and nothing else said the instruction mattered.
-fun announce<T>(const n: int, x: T)
+fun announce[T](const n: int, x: T)
   debuglog x
 end fun
 
-fun first_out<T>(const n: int, a: T, out slot: T)
+fun first_out[T](const n: int, a: T, out slot: T)
   set slot = a
 end fun
 

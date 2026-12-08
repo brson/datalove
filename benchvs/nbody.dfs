@@ -46,7 +46,7 @@ fun create_bodies(): ![Body]
   var py = 0.0
   var pz = 0.0
   var i: index = 0
-  loop while i .< list.len(ref bodies)
+  loop while i < list.len(ref bodies)
     set px = px + bodies[i]!.vx * bodies[i]!.mass
     set py = py + bodies[i]!.vy * bodies[i]!.mass
     set pz = pz + bodies[i]!.vz * bodies[i]!.mass
@@ -61,9 +61,9 @@ end fun
 fun advance(mut bodies: [Body], dt: f64): !()
   let n = list.len(ref bodies)
   var i: index = 0
-  loop while i .< n
+  loop while i < n
     var j = i +% 1
-    loop while j .< n
+    loop while j < n
       let dx = bodies[i]!.x - bodies[j]!.x
       let dy = bodies[i]!.y - bodies[j]!.y
       let dz = bodies[i]!.z - bodies[j]!.z
@@ -83,7 +83,7 @@ fun advance(mut bodies: [Body], dt: f64): !()
     set i +%= 1
   end loop
   set i = 0
-  loop while i .< n
+  loop while i < n
     set bodies[i]!.x = bodies[i]!.x + dt * bodies[i]!.vx
     set bodies[i]!.y = bodies[i]!.y + dt * bodies[i]!.vy
     set bodies[i]!.z = bodies[i]!.z + dt * bodies[i]!.vz
@@ -96,11 +96,11 @@ fun energy(ref bodies: [Body]): !f64
   let n = list.len(ref bodies)
   var e = 0.0
   var i: index = 0
-  loop while i .< n
+  loop while i < n
     let ib = bodies[i]!
     set e = e + 0.5 * ib.mass * (ib.vx * ib.vx + ib.vy * ib.vy + ib.vz * ib.vz)
     var j = i +% 1
-    loop while j .< n
+    loop while j < n
       let jb = bodies[j]!
       let dx = ib.x - jb.x
       let dy = ib.y - jb.y
@@ -117,10 +117,10 @@ end fun
 fun run(): !f64
   var total = 0.0
   var n: u32 = 0
-  loop while n .< ITERATIONS
+  loop while n < ITERATIONS
     var bodies = create_bodies()!
     var step: u32 = 0
-    loop while step .< STEPS
+    loop while step < STEPS
       call advance(mut bodies, 0.01)!
       set step +%= 1
     end loop

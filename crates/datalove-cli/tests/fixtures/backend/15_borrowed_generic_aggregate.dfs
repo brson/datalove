@@ -11,23 +11,23 @@
 // put the value past the end of what the caller owns, which corrupted the heap
 // under the jit and smashed the stack under the C backend.
 
-fun second<T>(ref p: {a: T, b: u32}): u32
+fun second[T](ref p: {a: T, b: u32}): u32
   ret p.b
 end fun
 
-fun tuple_second<T>(ref p: (T, u32)): u32
+fun tuple_second[T](ref p: (T, u32)): u32
   ret p.1
 end fun
 
 // The generic field itself, copied out at the width its descriptor says: what
 // is really there is a `u8`, a `u16` or a string.
-fun generic_field<T>(ref p: {a: T, b: u32}): T
+fun generic_field[T](ref p: {a: T, b: u32}): T
   ret p.a@
 end fun
 
 // A chain. The intermediate is never copied out: both steps are borrows and
 // only the last field is read.
-fun nested<T>(ref p: {q: {a: T, b: u32}, c: u32}): u32
+fun nested[T](ref p: {q: {a: T, b: u32}, c: u32}): u32
   ret p.q.b
 end fun
 
@@ -37,23 +37,23 @@ fun through(ref n: u32): u32
   ret n@
 end fun
 
-fun onward<T>(ref p: {a: T, b: u32}): u32
+fun onward[T](ref p: {a: T, b: u32}): u32
   ret through(ref p.b)
 end fun
 
 // Writing. The severe half: a wrong offset here is a write past the value.
-fun bump<T>(mut p: {a: T, b: u32})
+fun bump[T](mut p: {a: T, b: u32})
   set p.b = 99
 end fun
 
 // A field before the generic one is at the same offset whatever `T` is, and a
 // `[T]` field is the same width whatever its element. Both are here to stay
 // right.
-fun generic_last<T>(ref p: {b: u32, a: T}): u32
+fun generic_last[T](ref p: {b: u32, a: T}): u32
   ret p.b
 end fun
 
-fun container_field<T>(ref p: {a: [T], b: u32}): u32
+fun container_field[T](ref p: {a: [T], b: u32}): u32
   ret p.b
 end fun
 

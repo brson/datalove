@@ -6,11 +6,11 @@ scriptunit-fragment
 // parameter, large enough that the exact product does not fit a signed
 // 128-bit integer, which the runtime once did it in and overflowed.
 
-fun products<T>(a: T, b: T): (T, T) where { T is fixedint, }
+fun products[T](a: T, b: T): (T, T) where { T is fixedint, }
     ret (a *% b, a *| b)
 end fun
 
-fun compound<T>(a: T, b: T): (T, T) where { T is fixedint, }
+fun compound[T](a: T, b: T): (T, T) where { T is fixedint, }
     var w = a@
     set w *%= b@
     var s = a

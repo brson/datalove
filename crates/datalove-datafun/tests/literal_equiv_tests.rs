@@ -229,9 +229,9 @@ fn compare(db: &Db, written: &Written) -> Option<Difference> {
     // Every datalit expression is a datafun one, so what datalit parses
     // datafun must. Datafun's grammar is wider -- names, operators, calls --
     // so what datalit does not parse datafun may, and must then refuse as it
-    // checks: datalit refuses `er e` and `: f32 / 0.>5` as it parses them,
+    // checks: datalit refuses `er e` and `: f32 / 0>5` as it parses them,
     // where datafun reads a name `e` that is no binding (F001), and a
-    // comparison `.>` of `: f32 / 0`, an integer where a float is wanted.
+    // comparison `>` of `: f32 / 0`, an integer where a float is wanted.
     let refused_wider = datalit.parse_failed && !datafun.parse_failed && !datafun.codes.is_empty();
     if datalit.parse_failed != datafun.parse_failed && !refused_wider {
         return differs(Differs::Parse, fmt!(

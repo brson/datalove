@@ -22,6 +22,6 @@ let a: i32 = 1
 let b = scale(a)
 
 // F077 a const parameter whose type is a type parameter.
-fun pick<T>(const n: T): i32
+fun pick[T](const n: T): i32
   ret 1
 end fun

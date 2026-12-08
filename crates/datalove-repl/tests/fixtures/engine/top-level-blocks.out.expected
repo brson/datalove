@@ -209,11 +209,11 @@
     ]
   },
   {
-    "input": "loop while i .< 3\n  set i = i + 1\nend loop",
+    "input": "loop while i < 3\n  set i = i + 1\nend loop",
     "parse": {
       "Command": {
         "Unit": {
-          "Fragment": "loop while i .< 3\n  set i = i + 1\nend loop"
+          "Fragment": "loop while i < 3\n  set i = i + 1\nend loop"
         }
       }
     },

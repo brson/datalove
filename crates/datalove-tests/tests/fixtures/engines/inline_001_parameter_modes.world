@@ -29,7 +29,7 @@ fun reset(mut s: string)
 end fun
 
 // Generic, and called from a generic, so the arguments are dynamic.
-fun choose<T>(flag: bool, ref a: T, ref b: T): T
+fun choose[T](flag: bool, ref a: T, ref b: T): T
   inline
   if flag
     ret a@
@@ -37,7 +37,7 @@ fun choose<T>(flag: bool, ref a: T, ref b: T): T
   ret b@
 end fun
 
-fun keep<T>(x: T, out o: T)
+fun keep[T](x: T, out o: T)
   inline
   set o = x
 end fun
@@ -67,7 +67,7 @@ end fun
 fun modes(): u32
   var total: u32 = 0
   var i: u32 = 0
-  loop while i .< 10
+  loop while i < 10
     set total = add(total, i)
     call bump(mut i)
   end loop
@@ -82,7 +82,7 @@ fun modes(): u32
   ret total
 end fun
 
-fun generic_caller<T>(ref a: T, ref d: T, x: T): [T]
+fun generic_caller[T](ref a: T, ref d: T, x: T): [T]
   var o: T = d@
   call keep(x, out o)
   ret [choose(true, ref a, ref d), choose(false, ref a, ref d), o]
@@ -91,7 +91,7 @@ end fun
 fun sum(n: u32): !u32
   var total: u32 = 0
   var i: u32 = 1
-  loop while i .< n
+  loop while i < n
     set total = checked(total, i)!
     set i +!= 1
   end loop
@@ -102,7 +102,7 @@ end fun
 fun moves(n: u32): u32
   var count: u32 = 0
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     var s = "s"
     let r = maybe_move(icall rem_u32(i, : u32 / 2) == 0, s)
     if r == "s"

@@ -30,7 +30,7 @@ fn module_source(index: usize) -> String {
          fun f{index}(x: int, y: int): int\n\
          \x20 const K: int = 3 + 4\n\
          \x20 let s = twice{index}(x) + y * K\n\
-         \x20 if s .> 100\n    ret s - 50\n  end if\n\
+         \x20 if s > 100\n    ret s - 50\n  end if\n\
          \x20 ret s + BASE{index}\n\
          end fun\n"
     )

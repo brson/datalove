@@ -13,11 +13,11 @@
 // the place, or the drop at the end of the scope skips what it put there. Both
 // need a move type and a `var` with no initializer to say anything.
 
-fun take_out<T>(out x: T, src: T)
+fun take_out[T](out x: T, src: T)
   set x = src
 end fun
 
-fun forward_out<T>(out x: T, src: T)
+fun forward_out[T](out x: T, src: T)
   call take_out(out x, src)
 end fun
 

@@ -16,18 +16,18 @@ fun arith32(a: f32, b: f32): (f32, f32, f32, f32, f32)
 end fun
 
 fun cmp64(a: f64, b: f64): (bool, bool, bool, bool, bool, bool)
-  ret (a == b, a != b, a .< b, a <= b, a .> b, a >= b)
+  ret (a == b, a != b, a < b, a <= b, a > b, a >= b)
 end fun
 
 fun cmp32(a: f32, b: f32): (bool, bool, bool, bool, bool, bool)
-  ret (a == b, a != b, a .< b, a <= b, a .> b, a >= b)
+  ret (a == b, a != b, a < b, a <= b, a > b, a >= b)
 end fun
 
 // A float compare that only the loop's branch reads.
 fun halvings(x: f64): u32
   var v = x
   var n: u32 = 0
-  loop while v .> 1.0
+  loop while v > 1.0
     set v = v / 2.0
     set n +%= 1
   end loop

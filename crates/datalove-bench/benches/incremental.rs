@@ -35,7 +35,7 @@ fn module_source(module_idx: usize, salt: usize) -> String {
         ));
         source.push_str("  var result: int = a\n");
         source.push_str(&format!("  set result = result + b + {}\n", salt));
-        source.push_str("  if result .> 100\n");
+        source.push_str("  if result > 100\n");
         source.push_str("    set result = result * 2\n");
         source.push_str("  end if\n");
         source.push_str("  ret ok result\n");
@@ -122,7 +122,7 @@ const SPIN_SOURCE: &str = "\
 fun spin(n: int): int
   var acc: int = 0
   var i: int = 0
-  loop while i .< n
+  loop while i < n
     set acc = acc + i@
     set i = i + 1
   end loop

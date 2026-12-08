@@ -889,7 +889,7 @@ mentions the caller's parameters. A native call hands over only the bindings
 at its `undetermined_type_params`.
 
 Nothing about a callee's descriptors comes from its body, so a call at a
-growing type -- `f<T>` calling `f<[T]>` -- needs nothing ahead of time; it
+growing type -- `f[T]` calling `f[[T]]` -- needs nothing ahead of time; it
 builds one more descriptor per level at run time.
 
 ### Block arguments

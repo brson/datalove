@@ -46,13 +46,13 @@ const CORPUS: &[&str] = &[
     // literal meeting `T` in a collection, beside it as an operand and as a
     // generic call's argument; a part read off a `T`; a value adapted from
     // `T` meeting a literal or a type; `T` meeting a type with parts.
-    "fun g<U>(a: U, b: U): U\n  ret a\nend fun\nfun f<T>(x: T): T where { T is fixedint, }\n  let a = [x, 1]\n  let b = x == 1\n  let c = g(x, 1)\n  let d = [x.0]\n  let e = [x[0]?]\n  let h = [x@, 1]\n  let i = [x@, : u8 / 1]\n  let j = [x, [1]]\n  ret x\nend fun\n",
+    "fun g[U](a: U, b: U): U\n  ret a\nend fun\nfun f[T](x: T): T where { T is fixedint, }\n  let a = [x, 1]\n  let b = x == 1\n  let c = g(x, 1)\n  let d = [x.0]\n  let e = [x[0]?]\n  let h = [x@, 1]\n  let i = [x@, : u8 / 1]\n  let j = [x, [1]]\n  ret x\nend fun\n",
     // A hint with a type parameter inside a recursive type would be no error
     // under an instance: in a list it is F110, where inference reads it, and
     // alone T066, where checking does.
-    "fun f<T>(x: T): T\n  let a = [: rec L (T, [L]) / (x, [])]\n  let b = : rec L (T, [L]) / (x, [])\n  ret x\nend fun\n",
+    "fun f[T](x: T): T\n  let a = [: rec L (T, [L]) / (x, [])]\n  let b = : rec L (T, [L]) / (x, [])\n  ret x\nend fun\n",
     // A type parameter meeting itself decides nothing by what it stands for.
-    "fun g<U>(a: U, b: U): U\n  ret a\nend fun\nfun f<T>(x: T, y: [T]): ?[T] where { T is fixedint, }\n  let a: [T] = [x, x]\n  let b = x == x\n  let c = g(x, x)\n  let d = [x@]\n  let e = [y@, [x]]\n  let h = [y[0]?@]\n  ret some a\nend fun\n",
+    "fun g[U](a: U, b: U): U\n  ret a\nend fun\nfun f[T](x: T, y: [T]): ?[T] where { T is fixedint, }\n  let a: [T] = [x, x]\n  let b = x == x\n  let c = g(x, x)\n  let d = [x@]\n  let e = [y@, [x]]\n  let h = [y[0]?@]\n  ret some a\nend fun\n",
     "let a: i8 = -5\n",
     "let a: u8 = true\nlet b: u8 = none\nlet c: ?u8 = 1\n",
     "let a = not 1\nlet b = true + 1\nlet c = 1 and 2\n",
@@ -60,7 +60,7 @@ const CORPUS: &[&str] = &[
     "fun f(a: u8, b: u8): u8\n  ret a\nend fun\nlet x = f(ref 1, \"s\")\n",
     "fun f(): u8\n  let x = 1\nend fun\n",
     "fun f(a: u8): u8\n  let x: u16 = a\n  let y = x\n  ret y\nend fun\nlet z = 1 + \"s\"\nlet w = z\n",
-    "var x: u32 = : u32 / 1\nloop while x .< 3\n  break\nend loop\n",
+    "var x: u32 = : u32 / 1\nloop while x < 3\n  break\nend loop\n",
     "fun f(a: u32, b: u32): !u32\n  ret ok (a +! b)\nend fun\nfun g(a: u32): ?u32\n  let b = a +! a\n  ret some b\nend fun\n",
     "fun f(o: ?u8): u8\n  if o |v|\n    ret v\n  else |e|\n    ret 0\n  end if\nend fun\n",
     "fun f(r: !u8): u8\n  if r |v|\n    ret v\n  end if\n  ret 0\nend fun\n",
@@ -149,32 +149,32 @@ const CORPUS: &[&str] = &[
     "fun f(s: {l: [u8], ls: [[u8]]}): ?()\n  for x in ref s.l\n    let a: u8 = x\n  end for\n  for x in ref s.ls[0]?\n    let a: string = x\n  end for\n  for x in ref s.zz\n    call nope()\n  end for\n  ret some ()\nend fun\n",
     // Signatures: a type parameter in a set's element or a map's key has to be
     // ordered (F061), at any depth but a map's value.
-    "fun a<T>(s: #{T})\nend fun\nfun b<T>(x: T): %{T -> u8}\n  ret %{}\nend fun\nfun c<T>(m: %{u8 -> #{?T}}) where { T is ord, }\nend fun\nfun d<T>(l: [%{(T,) -> u8}])\nend fun\nfun e<T>(m: %{u8 -> T})\nend fun\ncall a(#{})\n",
+    "fun a[T](s: #{T})\nend fun\nfun b[T](x: T): %{T -> u8}\n  ret %{}\nend fun\nfun c[T](m: %{u8 -> #{?T}}) where { T is ord, }\nend fun\nfun d[T](l: [%{(T,) -> u8}])\nend fun\nfun e[T](m: %{u8 -> T})\nend fun\ncall a(#{})\n",
     // Bindings in a body are held to F061 too, where their type is written.
-    "fun f<T, U>(x: T, y: U): u8 where { T is ord, }\n  var s: #{T}\n  var t: #{U}\n  let u: %{U -> T} = %{}\n  let v: [#{U}] = []\n  let w: #{T} = #{x}\n  let z = #{y}\n  ret 0\nend fun\n",
+    "fun f[T, U](x: T, y: U): u8 where { T is ord, }\n  var s: #{T}\n  var t: #{U}\n  let u: %{U -> T} = %{}\n  let v: [#{U}] = []\n  let w: #{T} = #{x}\n  let z = #{y}\n  ret 0\nend fun\n",
     // A bounded type parameter has the operators every type of its bound has.
-    "fun f<F, I, O, A>(a: F, b: F, i: I, j: I, o: O, p: O, x: A): ?bool where { F is float, I is fixedint, O is ord, }\n  let s = a + b\n  let d = a / b\n  let n = -a\n  let c = a .< b\n  let e = a == b\n  let k = i +? j\n  let m = i + j\n  let q = -?i\n  let r = -i\n  let t = i <= j\n  let u = o == p\n  let v = o .< p\n  let w = x == x\n  let y = (a, a) == (b, b)\n  let z = -!i\n  let g = not a\n  ret some true\nend fun\nfun h<F, I>(mut a: F, mut i: I): ?() where { F is float, I is fixedint, }\n  set a += a\n  set i +?= i\n  set i += i\n  set a +?= a\n  ret some ()\nend fun\n",
+    "fun f[F, I, O, A](a: F, b: F, i: I, j: I, o: O, p: O, x: A): ?bool where { F is float, I is fixedint, O is ord, }\n  let s = a + b\n  let d = a / b\n  let n = -a\n  let c = a < b\n  let e = a == b\n  let k = i +? j\n  let m = i + j\n  let q = -?i\n  let r = -i\n  let t = i <= j\n  let u = o == p\n  let v = o < p\n  let w = x == x\n  let y = (a, a) == (b, b)\n  let z = -!i\n  let g = not a\n  ret some true\nend fun\nfun h[F, I](mut a: F, mut i: I): ?() where { F is float, I is fixedint, }\n  set a += a\n  set i +?= i\n  set i += i\n  set a +?= a\n  ret some ()\nend fun\n",
     // A type parameter is no literal's type, and is not copied.
-    "fun f<T>(x: T, s: {v: T}, l: [T]): ?T\n  let a: T = 1\n  let b = s.v\n  let c = l[0]?\n  debuglog s.v\n  let d = x +? 1\n  let e: ?T = none\n  let g: T = s.v@\n  ret some x\nend fun\n",
+    "fun f[T](x: T, s: {v: T}, l: [T]): ?T\n  let a: T = 1\n  let b = s.v\n  let c = l[0]?\n  debuglog s.v\n  let d = x +? 1\n  let e: ?T = none\n  let g: T = s.v@\n  ret some x\nend fun\n",
     // Calls: type arguments inferred from the arguments, then from what is
     // expected; open (T016), refused by a bound (F092), or undecided (F101).
-    "fun id<T>(x: T): T\n  ret x\nend fun\nfun z<T>(): ?T\n  ret none\nend fun\nfun two<T>(a: T, b: T): T\n  ret a\nend fun\nfun fl<T>(a: T): T where { T is float, }\n  ret a\nend fun\nfun fi<T>(a: T): T where { T is fixedint, }\n  ret a\nend fun\nlet a: u32 = id(5)\nlet b = id(5)\nlet c: u8 = b\ndebuglog id([])\ndebuglog z()\nlet d: ?u8 = z()\nlet e = two(1, : u8 / 2)\nlet f = two(1, 2.0)\nlet g = fl(1.5)\nlet h = fl(1)\nlet i: u8 = fi(1)\nlet j = fi(: f32 / 1.0)\nlet k: string = id(5)\nlet l = id(ref 5)\nlet m = id()\nlet n = two(none, some 1)\nlet o = id(zz)\nlet p = [id(1), : u8 / 2]\n",
+    "fun id[T](x: T): T\n  ret x\nend fun\nfun z[T](): ?T\n  ret none\nend fun\nfun two[T](a: T, b: T): T\n  ret a\nend fun\nfun fl[T](a: T): T where { T is float, }\n  ret a\nend fun\nfun fi[T](a: T): T where { T is fixedint, }\n  ret a\nend fun\nlet a: u32 = id(5)\nlet b = id(5)\nlet c: u8 = b\ndebuglog id([])\ndebuglog z()\nlet d: ?u8 = z()\nlet e = two(1, : u8 / 2)\nlet f = two(1, 2.0)\nlet g = fl(1.5)\nlet h = fl(1)\nlet i: u8 = fi(1)\nlet j = fi(: f32 / 1.0)\nlet k: string = id(5)\nlet l = id(ref 5)\nlet m = id()\nlet n = two(none, some 1)\nlet o = id(zz)\nlet p = [id(1), : u8 / 2]\n",
     // A caller's own type parameter satisfies only the bound it has itself.
-    "fun o<T>(x: T): T where { T is ord, }\n  ret x\nend fun\nfun fl<T>(x: T): T where { T is float, }\n  ret o(x)\nend fun\nfun an<T>(x: T): T\n  ret o(x)\nend fun\nfun or2<T>(x: T): T where { T is ord, }\n  ret o(x)\nend fun\nfun fl2<T>(x: T): T where { T is float, }\n  ret fl(x)\nend fun\nfun i2<T>(x: T): T where { T is fixedint, }\n  ret fl(x)\nend fun\n",
+    "fun o[T](x: T): T where { T is ord, }\n  ret x\nend fun\nfun fl[T](x: T): T where { T is float, }\n  ret o(x)\nend fun\nfun an[T](x: T): T\n  ret o(x)\nend fun\nfun or2[T](x: T): T where { T is ord, }\n  ret o(x)\nend fun\nfun fl2[T](x: T): T where { T is float, }\n  ret fl(x)\nend fun\nfun i2[T](x: T): T where { T is fixedint, }\n  ret fl(x)\nend fun\n",
     // Type parameters among names: no `rec` around one (T066), none named as
     // one (T063), one shadowing an alias, and none outside its function.
-    "type T = u8\nfun f<T>(x: T): rec L [(L, T)]\n  ret x\nend fun\nfun g<T>(x: rec T [T]): u8\n  ret 0\nend fun\nfun h<U>(x: T, y: U): U\n  let a: T = 300\n  let b: rec M [(M, U)] = []\n  ret y\nend fun\nfun k<T>(x: T): u8\n  let a: T = 300\n  ret 0\nend fun\nlet q: U = 1\nlet r: T = 300\n",
+    "type T = u8\nfun f[T](x: T): rec L [(L, T)]\n  ret x\nend fun\nfun g[T](x: rec T [T]): u8\n  ret 0\nend fun\nfun h[U](x: T, y: U): U\n  let a: T = 300\n  let b: rec M [(M, U)] = []\n  ret y\nend fun\nfun k[T](x: T): u8\n  let a: T = 300\n  ret 0\nend fun\nlet q: U = 1\nlet r: T = 300\n",
     // Generics calling generics, at the caller's type parameters.
-    "fun id<T>(x: T): T\n  ret x\nend fun\nfun f<T>(x: T, l: [T]): [T]\n  let a: T = id(x)\n  let b = id(l)\n  let c: [T] = id([])\n  let d = id(x) == id(x)\n  let e: ?T = id(none)\n  ret b\nend fun\n",
+    "fun id[T](x: T): T\n  ret x\nend fun\nfun f[T](x: T, l: [T]): [T]\n  let a: T = id(x)\n  let b = id(l)\n  let c: [T] = id([])\n  let d = id(x) == id(x)\n  let e: ?T = id(none)\n  ret b\nend fun\n",
     // `-` reads its operand borrowed, synthesized or checked against a float.
-    "fun mk(): {r: !f32}\n  ret {r = ok 1.5}\nend fun\nlet a: f32 = -(mk().r!)\nlet b = -(mk().r!)\nfun g<T>(x: T): !T where { T is float, }\n  let y: T = -(id(x))\n  ret ok y\nend fun\nfun id<T>(x: T): T\n  ret x\nend fun\n",
+    "fun mk(): {r: !f32}\n  ret {r = ok 1.5}\nend fun\nlet a: f32 = -(mk().r!)\nlet b = -(mk().r!)\nfun g[T](x: T): !T where { T is float, }\n  let y: T = -(id(x))\n  ret ok y\nend fun\nfun id[T](x: T): T\n  ret x\nend fun\n",
     // A parameter bounded to the floats is checked under `-` as a float is.
-    "fun f<T>(x: T, y: u8): !T where { T is float, }\n  let a: T = -x\n  let b: T = -(x * x)\n  let c: T = -(-x)\n  let d: T = -y\n  let e: T = -1.5\n  let g: T = -5\n  ret ok a\nend fun\nfun h<T>(x: T): T where { T is ord, }\n  let a: T = -x\n  ret x\nend fun\n",
+    "fun f[T](x: T, y: u8): !T where { T is float, }\n  let a: T = -x\n  let b: T = -(x * x)\n  let c: T = -(-x)\n  let d: T = -y\n  let e: T = -1.5\n  let g: T = -5\n  ret ok a\nend fun\nfun h[T](x: T): T where { T is ord, }\n  let a: T = -x\n  ret x\nend fun\n",
     // Consts: an initializer names only consts (F058), a function sees the
     // consts above it and not those after, a const argument names a const
     // (F076), and in a generic neither a const parameter (F077) nor a const
     // (F088) has a type parameter in its type.
-    "let a = 1\nconst b = a + 1\nconst c: u8 = 300\nconst d = 10 / 0\nfun f(const n: u8): u8\n  ret n\nend fun\nfun g(): u8\n  ret c\nend fun\nfun h<T>(const x: T): u8\n  const k: T = x\n  ret 0\nend fun\ndebuglog f(5)\ndebuglog f(c)\n",
+    "let a = 1\nconst b = a + 1\nconst c: u8 = 300\nconst d = 10 / 0\nfun f(const n: u8): u8\n  ret n\nend fun\nfun g(): u8\n  ret c\nend fun\nfun h[T](const x: T): u8\n  const k: T = x\n  ret 0\nend fun\ndebuglog f(5)\ndebuglog f(c)\n",
     "fun two(): u8\n  ret 2\nend fun\nconst a: u8 = two()\nconst b: u8 = 1 +! 1\nconst c: ?u8 = none\nconst d: u8 = c?\nfun f(): u8\n  ret a\nend fun\nfun g(): u8\n  ret late\nend fun\nconst late: u8 = 3\ndebuglog f()\n",
     "fun f(p: u8, const q: u8): u8\n  const x = p\n  let y = 1\n  const z = y\n  const w = q\n  set w = 2\n  ret x\nend fun\nconst k = 1\nlet k = 2\nfun g(): int\n  ret k\nend fun\nlet m = 1\nconst m = zz\nfun h(const v: int): int\n  ret v\nend fun\ndebuglog h(m)\n",
     // A recursive return type whose head is an option or a result is
@@ -214,7 +214,7 @@ const TYPES: &[&str] = &[
 ];
 const VALUES: &[&str] = &["0", "1", "-1", "300", "true", "\"s\"", "1.5", "none", "some 1", "ok 1", "()", "[]"];
 const STEPS: &[&str] = &[".0", ".1", ".a", ".zz", "[0]?", "[0]!", "[0]", "[true]?", ".0[0]?", "[0]?.0", "[0]?[0]?", "[0]"];
-const OPS: &[&str] = &["+", "-", "*", "/", "+!", "-!", "*?", "/?", "+%", "*%", "-|", "*|", "==", ".<", "and"];
+const OPS: &[&str] = &["+", "-", "*", "/", "+!", "-!", "*?", "/?", "+%", "*%", "-|", "*|", "==", "<", "and"];
 
 /// Where in `line` the first ` = ` outside any brackets is.
 fn top_level_assign(line: &str) -> Option<usize> {
@@ -256,7 +256,7 @@ fn mutate(rng: &mut SeededRng, text: &str) -> String {
         let stmt = match rng.random_range(0..12) {
             0 => fmt!("let w = [{a}, {lit}]"),
             1 => fmt!("let w = ({a}, {lit})"),
-            2 => fmt!("let w = {a} {} {lit}", pick(rng, &["==", ".<", "+?", "*"])),
+            2 => fmt!("let w = {a} {} {lit}", pick(rng, &["==", "<", "+?", "*"])),
             3 => fmt!("let w = [{a}{}]", pick(rng, &[".0", ".a", "[0]?", "?", "!", "[0]!"])),
             4 => fmt!("let w = [{a}@, {}]", pick(rng, &[lit.as_str(), a.as_str(), ": u8 / 1", ": [T] / []"])),
             5 => fmt!("let w = [{a}@]"),
@@ -291,7 +291,7 @@ fn mutate(rng: &mut SeededRng, text: &str) -> String {
         2 => {
             let to = pick(rng, OPS);
             let found = [" + ", " - ", " * ", " / ", " +! ", " -! ", " *! ", " /! ", " +? ", " -? ", " *? ", " /? ",
-                " +% ", " -% ", " *% ", " +| ", " -| ", " *| ", " == ", " .< "]
+                " +% ", " -% ", " *% ", " +| ", " -| ", " *| ", " == ", " < "]
                 .iter()
                 .flat_map(|op| line.match_indices(*op))
                 .filter(|(p, op)| *op != " / " || !ends_in_hint(&line[..*p]))
@@ -403,7 +403,7 @@ fn mutate(rng: &mut SeededRng, text: &str) -> String {
                         .map(|b| line.replacen(&fmt!(" is {b},"), &fmt!(" is {bound},"), 1))
                         .unwrap_or(line),
                 }
-            } else if let Some(tps) = line.strip_prefix("fun gen").and_then(|l| Some(&l[l.find('<')? + 1..l.find('>')?])) {
+            } else if let Some(tps) = line.strip_prefix("fun gen").and_then(|l| Some(&l[type_params_open(l)? + 1..l.find(']')?])) {
                 // A bound on one of the generic's own type parameters: one on
                 // another is a parse error.
                 let tps: Vec<&str> = tps.split(", ").collect();
@@ -416,7 +416,7 @@ fn mutate(rng: &mut SeededRng, text: &str) -> String {
                     2 => fmt!("let w: T = {a}"),
                     3 => fmt!("let w = {a} {} {b}", pick(rng, OPS)),
                     4 => fmt!("let w = {}{a}", pick(rng, &["-", "-?", "-!", "-%", "-|", "not "])),
-                    5 => fmt!("let w = {a} {} {b}", pick(rng, &[".<", "<=", "==", "!="])),
+                    5 => fmt!("let w = {a} {} {b}", pick(rng, &["<", "<=", "==", "!="])),
                     6 => fmt!("let w: {} = {a}", pick(rng, &["T", "?T", "[T]", "K", "V"])),
                     _ => fmt!("let w = gen0_{}({a})", rng.random_range(0..3)),
                 };
@@ -801,7 +801,7 @@ const WORLD_CORPUS: &[&[(&str, &str)]] = &[
     // function the module lacks (F002), of a name defined here (F106), the
     // same name from another module (F059) and from the same one (nothing).
     &[
-        ("local/pkg/a", "fun f(x: u8): u8\n  ret x\nend fun\nfun g(): bool\n  ret true\nend fun\nfun h<T>(x: T): [T]\n  ret [x]\nend fun\nconst c: u8 = 1\n"),
+        ("local/pkg/a", "fun f(x: u8): u8\n  ret x\nend fun\nfun g(): bool\n  ret true\nend fun\nfun h[T](x: T): [T]\n  ret [x]\nend fun\nconst c: u8 = 1\n"),
         ("local/pkg/b", "fun f(x: bool): bool\n  ret x\nend fun\n"),
         ("local/pkg/c", "require module local/pkg/a\nrequire module local/pkg/b\nimport z.f\nimport a.nope\nimport a.c\nimport a.g\nimport a.f\nimport b.f\nimport a.f\nimport a.h\nfun g(): u8\n  ret f(1)\nend fun\nfun k(): bool\n  let x: [u8] = h(1)\n  ret f(true)\nend fun\n"),
     ],
@@ -809,7 +809,7 @@ const WORLD_CORPUS: &[&[(&str, &str)]] = &[
     // through an alias nothing is required under (F078), of a generic, with
     // the wrong arguments, and of a function nothing imported.
     &[
-        ("local/pkg/a", "fun f(x: u8): u8\n  ret x\nend fun\nfun h<T>(x: T): [T]\n  ret [x]\nend fun\n"),
+        ("local/pkg/a", "fun f(x: u8): u8\n  ret x\nend fun\nfun h[T](x: T): [T]\n  ret [x]\nend fun\n"),
         ("local/pkg/b", "require module local/pkg/a\nimport a.h\nconst k: u8 = a.f(2)\nfun g(): u8\n  let y: [bool] = a.h(true)\n  let z: [u8] = h(1)\n  let w = a.nope()\n  let v = q.f(1)\n  let u = a.f(true)\n  let t = f(1)\n  ret a.f(1)\nend fun\n"),
     ],
 ];
@@ -909,6 +909,15 @@ const FIXED_ARGS: &[&str] = &["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i6
 /// parameters declared as aliases of type arguments their bounds admit, and
 /// the function copied after it without them, as `formal/Datalove/Proofs/InstanceStmt.lean`
 /// states an instance.
+/// Where a function header's type parameter list opens, if it has one.
+///
+/// The `[` must come before the parameter list, since a parameter's type may
+/// be a list.
+fn type_params_open(header: &str) -> Option<usize> {
+    let open = header.find('[')?;
+    header.find('(').map_or(true, |paren| open < paren).then_some(open)
+}
+
 fn instances(rng: &mut SeededRng, text: &str) -> Vec<String> {
     let lines: Vec<&str> = text.lines().collect();
     let mut out = Vec::new();
@@ -916,20 +925,20 @@ fn instances(rng: &mut SeededRng, text: &str) -> Vec<String> {
     while i < lines.len() {
         let line = lines[i];
         let header = line.strip_prefix("fun ")
-            .and_then(|rest| Some((rest, rest.find('<')?, rest.find('>')?)));
-        let Some((rest, lt, gt)) = header else {
+            .and_then(|rest| Some((rest, type_params_open(rest)?, rest.find(']')?)));
+        let Some((rest, open, close)) = header else {
             i += 1;
             continue;
         };
         let Some(end) = (i + 1..lines.len()).find(|&j| lines[j] == "end fun") else { break };
-        let name = &rest[..lt];
-        let after = &rest[gt + 1..];
+        let name = &rest[..open];
+        let after = &rest[close + 1..];
         let (sig, bounds) = match after.find(" where {") {
             Some(w) => (&after[..w], &after[w..]),
             None => (after, ""),
         };
         let mut aliases = String::new();
-        for p in rest[lt + 1..gt].split(',').map(str::trim) {
+        for p in rest[open + 1..close].split(',').map(str::trim) {
             let pool = if bounds.contains(&fmt!("{p} is float")) {
                 FLOAT_ARGS
             } else if bounds.contains(&fmt!("{p} is fixedint")) {
@@ -1075,14 +1084,14 @@ const RUN_CORPUS: &[&str] = &[
     "fun bump(mut x: int): int\n  set x = x + 1\n  ret x@\nend fun\nvar a: int = 1\nlet y = bump(mut a) + bump(mut a)\ndebuglog y\ndebuglog a\nlet z: int = bump(mut a)\ndebuglog z\nvar hit: int = 0\nif bump(mut a) == 5\n  set hit = 1\nend if\ndebuglog hit\ndebuglog [bump(mut a), a@]\nlet w = bump(mut a) + a\ndebuglog w\n",
     "fun bump(mut x: u8, by: u8): !u8\n  set x = x +! by\n  ret ok x\nend fun\nfun split(n: int, out q: int, out r: int)\n  set q = n - 1\n  set r = n * 2\nend fun\nfun swap(mut a: i32, mut b: i32)\n  let t = a\n  set a = b\n  set b = t\nend fun\nfun early(mut x: u8): !()\n  set x = : u8 / 7\n  let y: u8 = (: u8 / 250) +! x\n  set x = : u8 / 9\n  ret ok ()\nend fun\nvar a: u8 = : u8 / 10\nlet r1 = bump(mut a, : u8 / 5)\ndebuglog r1\ndebuglog a\nlet r2 = bump(mut a, : u8 / 250)\ndebuglog r2\ndebuglog a\nvar q: int\nvar r: int\ncall split(1234, out q, out r)\ndebuglog q\ndebuglog r\nvar x: i32 = : i32 / 1\nvar y: i32 = : i32 / 2\ncall swap(mut x, mut y)\ndebuglog (x, y)\nvar e: u8 = : u8 / 0\nlet r3 = early(mut e)\ndebuglog r3\ndebuglog e\n",
     "fun add(a: u8, b: u8): !u8\n  ret ok (a +! b)\nend fun\nfun addq(a: i8, b: i8): ?i8\n  ret some (a +? b)\nend fun\nfun div(a: i32, b: i32): !i32\n  ret ok (a /! b)\nend fun\ndebuglog add(: u8 / 100, : u8 / 155)\ndebuglog add(: u8 / 100, : u8 / 156)\ndebuglog addq(: i8 / -100, : i8 / -28)\ndebuglog addq(: i8 / -100, : i8 / -29)\ndebuglog div(: i32 / -7, : i32 / 2)\ndebuglog div(: i32 / 7, : i32 / -2)\ndebuglog div(: i32 / 7, : i32 / 0)\ndebuglog div(: i32 / -2147483648, : i32 / -1)\n",
-    "fun at(l: [u8], i: index): ?u8\n  ret some l[i]?\nend fun\nfun sum(l: [u32]): int\n  var s: int = 0\n  for x in ref l\n    set s += x@\n  end for\n  ret s\nend fun\nfun fact(n: int): int\n  if n .< 2\n    ret 1\n  end if\n  ret n * fact(n - 1)\nend fun\nfun count(n: int): int\n  var i: int = 0\n  loop while i .< n\n    set i += 1\n    if i == 7\n      break\n    end if\n  end loop\n  ret i\nend fun\ndebuglog at([1, 2, 3], : index / 1)\ndebuglog at([1, 2, 3], : index / 3)\ndebuglog sum([1, 2, 4294967295])\ndebuglog fact(20)\ndebuglog count(3)\ndebuglog count(100)\n",
+    "fun at(l: [u8], i: index): ?u8\n  ret some l[i]?\nend fun\nfun sum(l: [u32]): int\n  var s: int = 0\n  for x in ref l\n    set s += x@\n  end for\n  ret s\nend fun\nfun fact(n: int): int\n  if n < 2\n    ret 1\n  end if\n  ret n * fact(n - 1)\nend fun\nfun count(n: int): int\n  var i: int = 0\n  loop while i < n\n    set i += 1\n    if i == 7\n      break\n    end if\n  end loop\n  ret i\nend fun\ndebuglog at([1, 2, 3], : index / 1)\ndebuglog at([1, 2, 3], : index / 3)\ndebuglog sum([1, 2, 4294967295])\ndebuglog fact(20)\ndebuglog count(3)\ndebuglog count(100)\n",
     "type E = enum { atom A, term B u8, term C (u8, bool) }\nfun f(e: E): u8\n  match e\n  case atom A\n    ret : u8 / 1\n  case term B x\n    ret x\n  case term C p\n    if p.1\n      ret p.0\n    end if\n    ret : u8 / 0\n  end match\nend fun\nfun g(o: ?u8): u8\n  if o |v|\n    ret v\n  else\n    ret : u8 / 9\n  end if\nend fun\nfun h(r: !u8): !u8\n  let v = r!\n  ret ok (v *! (: u8 / 2))\nend fun\nlet t: [(u8, bool)] = [(1, true), (2, false)]\ndebuglog f(enum { atom A })\ndebuglog f(enum { term B 5 })\ndebuglog f(enum { term C (7, true) })\ndebuglog f(enum { term C (7, false) })\ndebuglog g(some 3)\ndebuglog g(none)\ndebuglog h(ok 100)\ndebuglog h(ok 200)\ndebuglog t\ndebuglog t[1]!\nvar m: [i16] = [1, 2, 3]\nset m[0]! = : i16 / -5\nset m[2]! +!= : i16 / 10\ndebuglog m\ndebuglog 1\nlet z = h(ok 200)!\ndebuglog 2\n",
     "fun seti(mut i: index): index\n  set i = : index / 1\n  ret : index / 0\nend fun\nvar xss: [[u32]] = [[: u32 / 1, : u32 / 2], [: u32 / 3, : u32 / 4]]\nvar i: index = : index / 0\nset xss[i]![seti(mut i)]! = : u32 / 99\ndebuglog xss\nvar j: index = : index / 0\nset xss[j]![seti(mut j)]! +!= : u32 / 50\ndebuglog xss\nvar k: index = : index / 0\ndebuglog xss[k]![seti(mut k)]!\nvar xs: [int] = [1000000000000000000000000000001, 2]\ndebuglog (: [int] / xs)[(: index / 1)]!\ndebuglog xs\nvar s: string = \"a-long-heap-string-0123456789-abcdefghij\"\nlet t = (: string / s)@\ndebuglog t\ndebuglog s\n",
     "fun f(mut x: u8, y: u8): u8\n  set x = : u8 / 9\n  ret y\nend fun\nfun g(y: u8, mut x: u8): u8\n  set x = : u8 / 9\n  ret y\nend fun\nfun h(mut xs: [u8], y: u8): u8\n  set xs = [y, y]\n  ret y\nend fun\nvar a: u8 = : u8 / 1\ndebuglog f(mut a, a)\ndebuglog a\nset a = : u8 / 1\ndebuglog g(a, mut a)\ndebuglog a\nset a = : u8 / 1\ndebuglog f(mut a, : u8 / a) +! f(mut a, a)\ndebuglog a\nvar xs: [u8] = [: u8 / 3, : u8 / 4]\ndebuglog h(mut xs, xs[(: index / 1)]!)\ndebuglog xs\n",
     "fun set9(mut x: u8): u8\n  set x = : u8 / 9\n  ret : u8 / 0\nend fun\nfun put(out x: u8)\n  set x = : u8 / 7\nend fun\nfun bump(mut i: index): u8\n  set i = : index / 1\n  ret : u8 / 0\nend fun\nfun pair(mut a: u8, mut b: u8)\n  set a = : u8 / 1\n  set b = : u8 / 2\nend fun\nvar xs: [u8] = [: u8 / 3, : u8 / 4, : u8 / 5]\ndebuglog set9(mut xs[(: index / 1)]!)\ndebuglog xs\ncall put(out xs[(: index / 2)]!)\ndebuglog xs\nvar p: (u8, (u8, bool)) = (: u8 / 1, (: u8 / 2, true))\ndebuglog set9(mut p.1.0)\ndebuglog p\ncall pair(mut p.0, mut xs[(: index / 0)]!)\ndebuglog (p, xs)\nvar xss: [[u8]] = [[: u8 / 1, : u8 / 2], [: u8 / 3, : u8 / 4]]\nvar i: index = : index / 0\ndebuglog set9(mut xss[i]![(: index / 1)]!) +! bump(mut i)\ndebuglog (xss, i)\nvar ys: [u8] = [: u8 / 1]\ndebuglog set9(mut ys[(: index / 5)]!)\n",
     // Wrapping and saturating arithmetic at the ends of the ranges, bare,
     // compound and negated, and on a `fixedint` parameter.
-    "fun w(a: u8, b: u8): (u8, u8, u8, u8, u8, u8)\n  ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)\nend fun\nfun s(a: i8, b: i8): (i8, i8, i8, i8, i8, i8)\n  ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)\nend fun\nfun n(x: i16): (i16, i16, i16)\n  ret (-%x, -|x, -|(-|x))\nend fun\nfun g<T>(a: T, b: T): (T, T, T) where { T is fixedint, }\n  ret (a *% b, a +| b, -|a)\nend fun\ndebuglog w(: u8 / 250, : u8 / 10)\ndebuglog w(: u8 / 3, : u8 / 200)\ndebuglog s(: i8 / -128, : i8 / -1)\ndebuglog s(: i8 / 127, : i8 / 127)\ndebuglog s(: i8 / -100, : i8 / 100)\ndebuglog n(: i16 / -32768)\ndebuglog n(: i16 / 5)\ndebuglog g(: u32 / 4000000000, : u32 / 3)\ndebuglog g(: i64 / -9223372036854775808, : i64 / -1)\nvar a: u16 = : u16 / 65000\nset a +%= : u16 / 1000\ndebuglog a\nset a *|= : u16 / 100\ndebuglog a\nset a -|= : u16 / 65535\ndebuglog a\nvar b: offset = : offset / -5\nset b -%= : offset / 3\ndebuglog (b, -%b, -|b)\n",
+    "fun w(a: u8, b: u8): (u8, u8, u8, u8, u8, u8)\n  ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)\nend fun\nfun s(a: i8, b: i8): (i8, i8, i8, i8, i8, i8)\n  ret (a +% b, a -% b, a *% b, a +| b, a -| b, a *| b)\nend fun\nfun n(x: i16): (i16, i16, i16)\n  ret (-%x, -|x, -|(-|x))\nend fun\nfun g[T](a: T, b: T): (T, T, T) where { T is fixedint, }\n  ret (a *% b, a +| b, -|a)\nend fun\ndebuglog w(: u8 / 250, : u8 / 10)\ndebuglog w(: u8 / 3, : u8 / 200)\ndebuglog s(: i8 / -128, : i8 / -1)\ndebuglog s(: i8 / 127, : i8 / 127)\ndebuglog s(: i8 / -100, : i8 / 100)\ndebuglog n(: i16 / -32768)\ndebuglog n(: i16 / 5)\ndebuglog g(: u32 / 4000000000, : u32 / 3)\ndebuglog g(: i64 / -9223372036854775808, : i64 / -1)\nvar a: u16 = : u16 / 65000\nset a +%= : u16 / 1000\ndebuglog a\nset a *|= : u16 / 100\ndebuglog a\nset a -|= : u16 / 65535\ndebuglog a\nvar b: offset = : offset / -5\nset b -%= : offset / 3\ndebuglog (b, -%b, -|b)\n",
 ];
 
 /// Literals of the types a driver can pass, each written with its type.
@@ -1124,7 +1133,7 @@ fn driver(rng: &mut SeededRng, text: &str) -> String {
         let Some(rest) = line.strip_prefix("fun ") else { continue };
         let Some(open) = rest.find('(') else { continue };
         let name = &rest[..open];
-        if name.contains('<') {
+        if name.contains('[') {
             continue;
         }
         let Some(close) = rest.rfind(')') else { continue };

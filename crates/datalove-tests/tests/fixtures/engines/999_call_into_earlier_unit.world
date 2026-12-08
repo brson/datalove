@@ -26,7 +26,7 @@ scriptunit-fragment
 
 var i: int = 0
 var warm: int = 0
-loop while i .< 80
+loop while i < 80
     set warm = warm + outer(i@)
     set i = i + 1
 end loop
@@ -85,7 +85,7 @@ end fun
 
 var j: int = 0
 var relayed: int = 0
-loop while j .< 200
+loop while j < 200
     set relayed = relayed + drive(j@)
     set j = j + 1
 end loop

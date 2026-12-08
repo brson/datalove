@@ -246,10 +246,10 @@ extended to datafun's expressions as described under
 ```
 
 So with `x : u32`, `0 == x` and `x == 0` both compare `u32`s, `x == none`
-with `x : ?u32` compares options, `a@ .< b` takes `b`'s type, and
-`a@ .< 0` compares at `a`'s type, the literal going along with the `@`.
+with `x : ?u32` compares options, `a@ < b` takes `b`'s type, and
+`a@ < 0` compares at `a`'s type, the literal going along with the `@`.
 `1 == 2` has nothing but literals and compares two `int`s. Operands whose
-types do not come to the same type, such as `1 == "a"` or `a@ .< b@` with
+types do not come to the same type, such as `1 == "a"` or `a@ < b@` with
 `a : u32` and `b : u64`, are F090, labelled "operands must have the same
 type", reported before the operator is checked against the type. Operands
 that come to one type but do not check against it are reported at the
@@ -281,7 +281,7 @@ the `?` forms do not.
 Γ ⊢ e₁ ⊕ e₂ ⇒ T
 
 Γ ⊢ e₁ ~ e₂ ⇒ T    T ∈ Num ∪ Time ∪ Float⁺ ∪ Fix⁺
-------------------------------------------------- (Syn-Ord)        ⊙ ∈ {.<, .>, <=, >=}
+------------------------------------------------- (Syn-Ord)        ⊙ ∈ {<, >, <=, >=}
 Γ ⊢ e₁ ⊙ e₂ ⇒ bool
 
 Γ ⊢ e₁ ~ e₂ ⇒ T    T ∈ Eq ∪ Float⁺ ∪ Fix⁺
@@ -464,7 +464,7 @@ here says what `T` is".
 
 The arguments are unified before the expected result, so where the two
 disagree the arguments are what is checked against. Order among the
-arguments does not matter: with `pick_first<T>(a: T, b: T)`,
+arguments does not matter: with `pick_first[T](a: T, b: T)`,
 `pick_first(99, : u32 / 1)` and `pick_first(: u32 / 1, 99)` both make `T`
 `u32`, and `let y: u32 = id(5)` makes it `u32` from the expected result. A
 bound is checked after `θ` is found and does not take part in inference, so
@@ -571,7 +571,7 @@ The class `adapt T` admits every type `T` adapts to (`T ⇝ U`) and defaults to
 `T`: with nothing to convert to, `@` clones. It merges with a class that
 admits `T`, as `adapt T`, so a literal beside `e@` goes along with `T`. Two
 `@` meet at the first one's type when the second adapts to it, so with
-`a : u32` and `b : u8`, `a@ .< b@` compares `u32`s and `b@ .< a@` is F016.
+`a : u32` and `b : u8`, `a@ < b@` compares `u32`s and `b@ < a@` is F016.
 
 Where inference cannot read a part at all, an unbound name, a field its
 type lacks, `?` on what is not an option, a call of no function, it leaves a
@@ -828,7 +828,7 @@ discarded is F095. `call` followed by anything but a call, with or without
 
 ### Functions
 
-For `fun f<ᾱ>(m₁ x₁: T₁, ..., mₙ xₙ: Tₙ): R where {α :: b, ...}`, with
+For `fun f[ᾱ](m₁ x₁: T₁, ..., mₙ xₙ: Tₙ): R where {α :: b, ...}`, with
 `Σ(f)` as collected:
 
 ```

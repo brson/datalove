@@ -14,7 +14,7 @@ require module sys/std/fixedint
 import fixedint.zero
 
 // True if the option holds a value.
-fun is_some<T>(self: ?T): bool
+fun is_some[T](self: ?T): bool
   if self |value|
     ret true
   else
@@ -23,7 +23,7 @@ fun is_some<T>(self: ?T): bool
 end fun
 
 // True if the option is empty.
-fun is_none<T>(self: ?T): bool
+fun is_none[T](self: ?T): bool
   if self |value|
     ret false
   else
@@ -32,7 +32,7 @@ fun is_none<T>(self: ?T): bool
 end fun
 
 // Returns the contained value or a default.
-fun unwrap_or<T>(self: ?T, default: T): T
+fun unwrap_or[T](self: ?T, default: T): T
   if self |value|
     ret value
   else
@@ -41,7 +41,7 @@ fun unwrap_or<T>(self: ?T, default: T): T
 end fun
 
 // Returns self if it holds a value, otherwise other.
-fun or_option<T>(self: ?T, other: ?T): ?T
+fun or_option[T](self: ?T, other: ?T): ?T
   if self |value|
     ret some value
   else
@@ -50,7 +50,7 @@ fun or_option<T>(self: ?T, other: ?T): ?T
 end fun
 
 // Returns whichever of the two holds a value, or none if both or neither do.
-fun xor_option<T>(self: ?T, other: ?T): ?T
+fun xor_option[T](self: ?T, other: ?T): ?T
   if self |self_value|
     if other |other_value|
       ret none
@@ -67,7 +67,7 @@ fun xor_option<T>(self: ?T, other: ?T): ?T
 end fun
 
 // Returns other if self holds a value, otherwise none.
-fun and_option<T>(self: ?T, other: ?T): ?T
+fun and_option[T](self: ?T, other: ?T): ?T
   if self |value|
     ret other
   else
@@ -76,7 +76,7 @@ fun and_option<T>(self: ?T, other: ?T): ?T
 end fun
 
 // Removes one level of nesting.
-fun flatten<T>(self: ??T): ?T
+fun flatten[T](self: ??T): ?T
   if self |inner|
     ret inner
   else
@@ -85,7 +85,7 @@ fun flatten<T>(self: ??T): ?T
 end fun
 
 // Converts to a result, using the given error for none.
-fun ok_or<T>(self: ?T, err: error): !T
+fun ok_or[T](self: ?T, err: error): !T
   if self |value|
     ret ok value
   else
@@ -97,7 +97,7 @@ end fun
 //
 // The two need not hold the same type, and the pair is built inside a function
 // that knows neither: its layout comes from the descriptors of `A` and `B`.
-fun zip_option<A, B>(self: ?A, other: ?B): ?(A, B)
+fun zip_option[A, B](self: ?A, other: ?B): ?(A, B)
   if self |a|
     if other |b|
       ret some (a, b)
@@ -114,7 +114,7 @@ end fun
 // Bounded to `fixedint` rather than written at one width, because a zero can
 // be made at any of them: `sys/std/fixedint` asks the rider for one and the
 // call site's descriptor says which.
-fun unwrap_or_zero<T>(self: ?T): T where { T is fixedint, }
+fun unwrap_or_zero[T](self: ?T): T where { T is fixedint, }
   if self |value|
     ret value
   else

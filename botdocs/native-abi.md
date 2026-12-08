@@ -108,7 +108,7 @@ that appears only in the return type has no such value, so nothing in the call
 would say what to build:
 
 ```
-native fun fixedint_zero<T>(): T where { T is fixedint, }
+native fun fixedint_zero[T](): T where { T is fixedint, }
 ```
 
 For those, the call site hands over a descriptor explicitly, after the out
@@ -128,7 +128,7 @@ binding is concrete, and the caller's own descriptor-table entry where it was
 written over the caller's type parameters. So
 
 ```
-fun zero<T>(): T where { T is fixedint, }
+fun zero[T](): T where { T is fixedint, }
   ret fixedint_zero()
 end fun
 
@@ -160,7 +160,7 @@ Three places have to agree, and all three derive from the same `.dli` line.
 1. **The interface**, in `<library>/<package>/rider/rider.dli`:
 
    ```
-   native fun fixedint_zero<T>(): T where { T is fixedint, }
+   native fun fixedint_zero[T](): T where { T is fixedint, }
    ```
 
 2. **The implementation**, in the rider crate beside it (`rider/src/lib.rs`):
@@ -222,7 +222,7 @@ already knows everything the native works out, and the push is a compare and
 a store. So a native the compiler knows the meaning of is declared so:
 
 ```
-intrinsic native fun list_push<T>(mut self: [T], elem: T)
+intrinsic native fun list_push[T](mut self: [T], elem: T)
 ```
 
 It is called as any native is, and is one: it has its implementation and its

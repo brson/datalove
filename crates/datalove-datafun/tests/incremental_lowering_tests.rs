@@ -27,7 +27,7 @@ fn module_source(index: usize, salt: usize) -> String {
     source.push_str(&format!("fun a{}(): int\n  ret {}\nend fun\n", index, index));
     source.push_str(&format!("fun b{}(ref x: int, y: int): int\n", index));
     source.push_str("  let s = x + y\n");
-    source.push_str("  if s .> 100\n");
+    source.push_str("  if s > 100\n");
     source.push_str("    ret s - 50\n");
     source.push_str("  else\n");
     source.push_str("    ret s + 50\n");

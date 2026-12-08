@@ -907,7 +907,7 @@ Operators listed from highest to lowest precedence:
 | 3 | `-` `-?` `-!` `-%` `-\|` `not` | Unary prefix |
 | 4 | `*` `/` `*!` `/!` `*?` `/?` `*%` `*\|` | Multiplicative |
 | 5 | `+` `-` `+!` `-!` `+?` `-?` `+%` `-%` `+\|` `-\|` | Additive |
-| 6 | `.<` `.>` `<=` `>=` `==` `!=` | Comparison |
+| 6 | `<` `>` `<=` `>=` `==` `!=` | Comparison |
 | 7 | `and` | Logical AND |
 | 8 | `or` `xor` | Logical OR/XOR |
 
@@ -1014,8 +1014,8 @@ the dividend, or use `int.rem_checked`.
 ### 6.3 Comparison
 
 ```datalove
-.<    less than
-.>    greater than
+<    less than
+>    greater than
 <=    less than or equal
 >=    greater than or equal
 ==    equal
@@ -1025,11 +1025,7 @@ the dividend, or use `int.rem_checked`.
 All comparison operators return `bool`, and both operands must have the same
 type; there is no implicit widening.
 
-Less-than and greater-than are spelled `.<` and `.>` because `<` and `>` alone
-are brackets, matched in pairs before an expression is read, as they are around
-a function's type parameters. `a < b` is an unclosed `<` (D055).
-
-The ordering operators `.<`, `.>`, `<=` and `>=` take numbers and the
+The ordering operators `<`, `>`, `<=` and `>=` take numbers and the
 temporal types but `span`. A `date`, `time`, `datetime`, `timestamp` or
 `duration` is ordered by time. A `span` is not, since which of two is longer
 depends on where they are measured from. Order strings with `string.cmp`, and
@@ -1199,11 +1195,11 @@ An expected type reaches `@` from:
   `let y: int = -x@` with `x: u8` is F026.
 - An operand of a comparison, when the other operand has a type of its own.
   A comparison returns `bool`, which says nothing about its operands, so the
-  type comes from across the operator instead: `a@ .< b` takes `b`'s type. A
-  literal has no type of its own to give, so in `a@ .< 0` the literal goes
+  type comes from across the operator instead: `a@ < b` takes `b`'s type. A
+  literal has no type of its own to give, so in `a@ < 0` the literal goes
   along with `a@` and the comparison is at `a`'s type. With `@` on both sides
   the left one clones, and the right one is checked against its type, so with
-  `a: u32` and `b: u8`, `a@ .< b@` compares `u32`s and `b@ .< a@` is an
+  `a: u32` and `b: u8`, `a@ < b@` compares `u32`s and `b@ < a@` is an
   error.
 
 Widening is only what was asked for, so an atom under no expectation stays an
@@ -1709,7 +1705,7 @@ require module sys/std/string
 fun repeat(const n: int, ref s: string): string
     var result = ""
     var i = 0
-    loop while i .< n
+    loop while i < n
         call string.push_str(mut result, ref s)
         set i = i + 1
     end loop
@@ -1734,7 +1730,7 @@ let x = repeat(COUNT, ref s)  // COUNT is a const binding
   not a move: a const argument is borrowed
 - A branch on such a binding becomes a jump and the unreachable side is
   dropped. An expression over the parameter written in place, such as
-  `if n .< 3`, is not folded and keeps its branch; nothing unrolls a loop
+  `if n < 3`, is not folded and keeps its branch; nothing unrolls a loop
 
 **Restrictions:**
 - A const parameter may have any concrete type a const binding can hold,
@@ -1767,11 +1763,11 @@ in the compiler guide.
 A function may take type parameters, written after its name:
 
 ```datalove
-fun pick_first<T>(a: T, b: T): T
+fun pick_first[T](a: T, b: T): T
     ret a
 end fun
 
-fun unwrap_or<T>(x: ?T, default: T): T
+fun unwrap_or[T](x: ?T, default: T): T
     if x |value|
         ret value
     else
@@ -1812,7 +1808,7 @@ let e = pick_first(99, : u32 / 1)                // T is u32; 99 is a u32
 let xs: [u32] = list.of(5)                       // T is u32, from the expected result
 ```
 
-The types cannot be written at the call: `f<u32>(1)` is not a call. A
+The types cannot be written at the call: `f[u32](1)` is not a call. A
 parameter nothing decides is F101. Where an argument such as `[]` leaves it
 open, the argument is what is reported as needing a type.
 
@@ -1821,10 +1817,10 @@ to any depth, and inside a list, set, map, tensor, table, tuple, struct, term
 or enum payload, in any parameter mode and in the return.
 
 ```datalove
-fun flatten_or<T>(x: ??T, default: T): T
-fun sorted<T>(x: [T]): [T]
-fun swap<T>(x: (T, T)): (T, T)
-fun tagged<T>(x: enum { term Some T, atom None }): bool
+fun flatten_or[T](x: ??T, default: T): T
+fun sorted[T](x: [T]): [T]
+fun swap[T](x: (T, T)): (T, T)
+fun tagged[T](x: enum { term Some T, atom None }): bool
 ```
 
 **Representation.** A generic function is compiled once, not once per type.
@@ -1841,7 +1837,7 @@ caller may supply a linear one. A value taken out of an option by
 return the option it destructured must rebuild it:
 
 ```datalove
-fun or_option<T>(self: ?T, other: ?T): ?T
+fun or_option[T](self: ?T, other: ?T): ?T
     if self |value|
         ret some value        // not `ret self`, which has been moved out of
     else
@@ -1854,7 +1850,7 @@ end fun
 parameter:
 
 ```datalove
-fun scaled<T>(a: T, b: T): T where { T is float, }
+fun scaled[T](a: T, b: T): T where { T is float, }
     ret a * b
 end fun
 ```
@@ -1870,7 +1866,7 @@ There are three bounds:
 - **`ord`** is every type there is, and says that the total order every value
   has may be used. It is the weakest bound: what it rules out is a type with no
   ordering, of which the language has none today. It is worth asking for
-  because the order is otherwise out of reach -- `.<` is for numbers only, and
+  because the order is otherwise out of reach -- `<` is for numbers only, and
   `==` is refused for a list, a result, a type parameter inside an aggregate
   and more (Section 6.3), whether or not a generic is involved. `sys/std/ord`
   is what it offers: the
@@ -1878,7 +1874,7 @@ There are three bounds:
 
   The relation is the one sets and maps keep their keys in, which walks a value
   structurally. For floats that is IEEE 754-2008 `totalOrder`, so it puts NaN
-  in order and tells the two zeros apart; `.<` and `==` on a float do
+  in order and tells the two zeros apart; `<` and `==` on a float do
   neither, even inside an option or a tuple. They differ over nothing else.
 
   A set or a map written over a type parameter has to ask for it. A set keeps
@@ -1948,7 +1944,7 @@ handed on and returned. `var out: [T] = []` works, and so does a collection
 whose element is a *composite* of type parameters -- `[(A, B)]`, `[?T]` --
 which is what `list.zip` and `map.entries` are. Its descriptor is built when
 the function is entered, from the descriptors of its type parameters. A generic
-may call another, or itself, at a larger type -- `f<T>` calling `f<[T]>` --
+may call another, or itself, at a larger type -- `f[T]` calling `f[[T]]` --
 which builds one more descriptor at each level.
 
 How this is implemented is in [Generics: how it works](generics.md); what is
@@ -2251,7 +2247,7 @@ using restricted syntax (`native fun` declarations and `type` aliases only):
 ```datalove
 native fun string_len(ref self: string): index
 native fun string_contains(ref self: string, ref pattern: string): bool
-native fun list_push<T>(mut self: [T], elem: T)
+native fun list_push[T](mut self: [T], elem: T)
 ```
 
 Anything else in an interface is P084. Every package's interface is checked

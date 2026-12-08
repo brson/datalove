@@ -5,11 +5,11 @@
 // `T` to; deciding it from the caller's destination, which is `()` here,
 // called the function with one argument too few and the verifier refused it.
 
-fun id<T>(x: T): T
+fun id[T](x: T): T
   ret x
 end fun
 
-fun twice<T>(x: T): (T, T)
+fun twice[T](x: T): (T, T)
   ret (x@, x)
 end fun
 

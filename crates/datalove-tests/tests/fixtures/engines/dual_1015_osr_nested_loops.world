@@ -9,10 +9,10 @@ scriptunit-fragment
 fun triangle(n: u32): !u32
   var total: u32 = 0
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     let width = i +! 1
     var j: u32 = 0
-    loop while j .< width
+    loop while j < width
       set total = total +! 1
       set j = j +! 1
     end loop
@@ -24,10 +24,10 @@ end fun
 fun labels(n: u32): !string
   var out: string = ""
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     let mark: string = "ab"
     var j: u32 = 0
-    loop while j .< i
+    loop while j < i
       set out = mark@
       set j = j +! 1
     end loop
@@ -36,12 +36,12 @@ fun labels(n: u32): !string
   ret ok out
 end fun
 
-fun pairs<T>(ref xs: [T], n: index): index
+fun pairs[T](ref xs: [T], n: index): index
   var count: index = 0
   var i: index = 0
-  loop while i .< n
+  loop while i < n
     var j: index = 0
-    loop while j .< i
+    loop while j < i
       set count +%= 1
       set j +%= 1
     end loop
@@ -53,7 +53,7 @@ end fun
 fun latest(n: u32): !string
   var last: string = "none"
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     set last = "seen"
     set i = i +! 1
   end loop

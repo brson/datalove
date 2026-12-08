@@ -14,15 +14,15 @@ import option.zip_option
 // is no expectation to read. Arguments still win: they are bound first, and
 // binding from the expectation only fills what is still open.
 
-fun nothing<T>(): ?T
+fun nothing[T](): ?T
   ret none
 end fun
 
-fun first_of<A, B>(a: A): (A, ?B)
+fun first_of[A, B](a: A): (A, ?B)
   ret (a, none)
 end fun
 
-fun pass_through<T>(x: ?T): ?T
+fun pass_through[T](x: ?T): ?T
   ret x
 end fun
 

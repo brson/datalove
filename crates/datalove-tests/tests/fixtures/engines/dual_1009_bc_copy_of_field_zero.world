@@ -9,7 +9,7 @@ scriptunit-fragment
 fun h(ref ps: [{ inner: { x: u32, y: u32 }, z: u32 }], n: index): !u32
   var total: u32 = 0
   var i: index = 0
-  loop while i .< n
+  loop while i < n
     let a = ps[i]!.inner
     let k = a.x
     set total +%= (k +% (: u32 / 7))

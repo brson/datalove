@@ -16,13 +16,13 @@ debuglog (a != b)
 debuglog (a != c)
 
 // Less than with positives.
-debuglog (a .< b)
-debuglog (b .< a)
+debuglog (a < b)
+debuglog (b < a)
 
 // Less than with negatives.
-debuglog (neg .< a)
-debuglog (a .< neg)
-debuglog (min .< max)
+debuglog (neg < a)
+debuglog (a < neg)
+debuglog (min < max)
 
 // Less or equal.
 debuglog (a <= b)
@@ -30,13 +30,13 @@ debuglog (a <= c)
 debuglog (neg <= a)
 
 // Greater than with positives.
-debuglog (b .> a)
-debuglog (a .> b)
+debuglog (b > a)
+debuglog (a > b)
 
 // Greater than with negatives.
-debuglog (a .> neg)
-debuglog (neg .> a)
-debuglog (max .> min)
+debuglog (a > neg)
+debuglog (neg > a)
+debuglog (max > min)
 
 // Greater or equal.
 debuglog (b >= a)

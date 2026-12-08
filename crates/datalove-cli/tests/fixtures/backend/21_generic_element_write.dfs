@@ -12,17 +12,17 @@
 require module sys/std/list
 import list.len
 
-fun put_list<T>(mut l: [T], i: index, v: T): ?index
+fun put_list[T](mut l: [T], i: index, v: T): ?index
   set l[i]? = v
   ret some i
 end fun
 
-fun put_tensor<T>(mut t: [|T, 1|], i: index, v: T): ?index
+fun put_tensor[T](mut t: [|T, 1|], i: index, v: T): ?index
   set t[i]? = v
   ret some i
 end fun
 
-fun put_map<K, V>(mut m: %{K -> V}, k: K, v: V): ?index where { K is ord, }
+fun put_map[K, V](mut m: %{K -> V}, k: K, v: V): ?index where { K is ord, }
   set m[k]? = v
   ret some (: index / 0)
 end fun

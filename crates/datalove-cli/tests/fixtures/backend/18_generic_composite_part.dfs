@@ -9,39 +9,39 @@
 // These were once refused outright in the compiled backends and gave silent
 // garbage across a call boundary.
 
-fun take<T>(ref x: T): ?T
+fun take[T](ref x: T): ?T
   ret some (x@)
 end fun
 
 // Read a whole sub-aggregate that itself holds the type parameter.
-fun get_q<T>(ref p: {q: {a: T, b: u32}, c: u32}): {a: T, b: u32}
+fun get_q[T](ref p: {q: {a: T, b: u32}, c: u32}): {a: T, b: u32}
   ret p.q@
 end fun
 
 // Write one.
-fun set_q<T>(mut p: {q: {a: T, b: u32}, c: u32}, v: {a: T, b: u32})
+fun set_q[T](mut p: {q: {a: T, b: u32}, c: u32}, v: {a: T, b: u32})
   set p.q = v
 end fun
 
 // The same read reached across a call boundary instead: `take` is handed the
 // descriptor of what is really there, and its result lands in the caller's
 // own dynamic value.
-fun via_call<T>(ref p: {q: {a: T, b: u32}, c: u32}): ?{a: T, b: u32}
+fun via_call[T](ref p: {q: {a: T, b: u32}, c: u32}): ?{a: T, b: u32}
   ret take(ref p.q)
 end fun
 
 // And reached through a borrowed list element rather than a field.
-fun via_element<T>(ref xs: [{a: T, b: u32}], i: index): ?{a: T, b: u32}
+fun via_element[T](ref xs: [{a: T, b: u32}], i: index): ?{a: T, b: u32}
   ret take(ref xs[i]?)
 end fun
 
 // A tuple rather than a struct, and one with the generic position last.
-fun get_pair<T>(ref p: {q: (u32, T), c: u32}): (u32, T)
+fun get_pair[T](ref p: {q: (u32, T), c: u32}): (u32, T)
   ret p.q@
 end fun
 
 // An option of a composite, so the walk goes through a discriminant.
-fun get_opt<T>(ref p: {q: ?{a: T, b: u32}, c: u32}): ?{a: T, b: u32}
+fun get_opt[T](ref p: {q: ?{a: T, b: u32}, c: u32}): ?{a: T, b: u32}
   ret p.q@
 end fun
 

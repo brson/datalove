@@ -7,7 +7,7 @@ import list.get
 // grows the very collection the place is in is written into the grown one.
 fun grow(mut xs: [{n: int}]): int
   var i = 0
-  loop while i .< 40
+  loop while i < 40
     call push(mut xs, {n = 1})
     set i += 1
   end loop
@@ -16,7 +16,7 @@ end fun
 
 fun grow_ints(mut xs: [int]): int
   var i = 0
-  loop while i .< 40
+  loop while i < 40
     call push(mut xs, 1)
     set i += 1
   end loop

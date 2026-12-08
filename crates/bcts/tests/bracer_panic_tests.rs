@@ -50,7 +50,7 @@ fn test_stray_closes_inside_an_unclosed_bracket() {
 #[test]
 fn test_random_bracket_soup() {
     let pieces = ["(", ")", "{", "}", "[", "]", "<", ">", "(|", "|)", "{|", "|}", "[|", "|]",
-        "<|", "|>", "%{", "#{", "a", "\n"];
+        "%{", "#{", "a", "\n"];
     let mut rng = SeededRng::new(0);
     for case in 0..20_000 {
         let mut text = String::new();

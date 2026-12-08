@@ -5,7 +5,7 @@ end fun
 fun drive(n: u32): u32
   var t: u32 = 0
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     set t = step(t)
     set i +%= 1
   end loop
@@ -15,10 +15,10 @@ end fun
 fun triangle(n: u32): u32
   var t: u32 = 0
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     let width = i +% (: u32 / 1)
     var j: u32 = 0
-    loop while j .< width
+    loop while j < width
       set t +%= 1
       set j +%= 1
     end loop

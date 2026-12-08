@@ -42,7 +42,7 @@ fn a_session_that_fills_the_jit_goes_on_interpreted() {
 
     let mut inputs = vec![
         big(0),
-        "fun drive(): u32\n  var acc: u32 = 0\n  var i: u32 = 0\n  loop while i .< 300\n    set acc = f(acc)\n    set i +%= 1\n  end loop\n  ret acc\nend fun".S(),
+        "fun drive(): u32\n  var acc: u32 = 0\n  var i: u32 = 0\n  loop while i < 300\n    set acc = f(acc)\n    set i +%= 1\n  end loop\n  ret acc\nend fun".S(),
         "let r = drive()".S(),
     ];
     inputs.extend((1..=EDITS).map(|k| fmt!("/edit 1 {}", big(k))));
@@ -228,9 +228,9 @@ fn an_edited_generic_drops_its_instances() {
     }).X();
     let mut session = Session::new(engine);
     let inputs = [
-        "fun g<T>(ref x: T): u32\n  ret (: u32 / 1)\nend fun",
-        "fun h<T>(ref x: T): u32\n  var acc: u32 = 0\n  var i: u32 = 0\n  loop while i .< 50\n    set acc = acc +% g(ref x)\n    set i +%= 1\n  end loop\n  ret acc\nend fun",
-        "fun d(): u32\n  var acc: u32 = 0\n  var i: u32 = 0\n  loop while i .< 200\n    set acc = acc +% h(ref i) +% h(ref \"s\") +% h(ref acc)\n    set i +%= 1\n  end loop\n  ret acc\nend fun",
+        "fun g[T](ref x: T): u32\n  ret (: u32 / 1)\nend fun",
+        "fun h[T](ref x: T): u32\n  var acc: u32 = 0\n  var i: u32 = 0\n  loop while i < 50\n    set acc = acc +% g(ref x)\n    set i +%= 1\n  end loop\n  ret acc\nend fun",
+        "fun d(): u32\n  var acc: u32 = 0\n  var i: u32 = 0\n  loop while i < 200\n    set acc = acc +% h(ref i) +% h(ref \"s\") +% h(ref acc)\n    set i +%= 1\n  end loop\n  ret acc\nend fun",
         "let a = d()",
     ];
     for input in inputs {
@@ -241,7 +241,7 @@ fn an_edited_generic_drops_its_instances() {
     let stats = jit_stats(&mut session);
     assert!(stats.instances_compiled > 0 && stats.work_samples > 0, "g's entry passed no calls on");
 
-    let outcome = enter(&mut session, "/edit 1 fun g<T>(ref x: T): u32\n  ret (: u32 / 2)\nend fun");
+    let outcome = enter(&mut session, "/edit 1 fun g[T](ref x: T): u32\n  ret (: u32 / 2)\nend fun");
     assert!(matches!(outcome, Outcome::Edited(_)), "{outcome:?}");
     assert_eq!(value_of(&mut session, "a"), "60000");
 }

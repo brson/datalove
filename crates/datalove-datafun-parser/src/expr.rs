@@ -58,7 +58,7 @@ impl<'db> Parser<'db> {
             }
 
             // Comparisons do not chain. `a == b == c` would compare `a == b`,
-            // a bool, with `c`, and `a .< b .< c` is refused by the types only
+            // a bool, with `c`, and `a < b < c` is refused by the types only
             // as long as bools are not ordered; neither means what it reads as.
             if is_comparison(op) && lhs_is_comparison {
                 use datalove_datalit::parser_util::EmitTo;
@@ -147,8 +147,6 @@ impl<'db> Parser<'db> {
                             );
                         }
                         TokenKind::Sigil(Sigil::Dot) => {
-                            // Note: .< and .> are already tokenized as DotLess/DotGreater,
-                            // so a bare Dot is always a field projection.
                             self.next(); // consume .
                             let field = self.parse_field_selector();
                             let end_pos = self.last_byte_end();
@@ -460,8 +458,8 @@ impl<'db> Parser<'db> {
 
                     TokenKind::Sigil(Sigil::EqualsEquals) => Some(ast::BinOp::Eq),
                     TokenKind::Sigil(Sigil::ExclamationEquals) => Some(ast::BinOp::Ne),
-                    TokenKind::Sigil(Sigil::DotLess) => Some(ast::BinOp::Lt),
-                    TokenKind::Sigil(Sigil::DotGreater) => Some(ast::BinOp::Gt),
+                    TokenKind::Sigil(Sigil::Less) => Some(ast::BinOp::Lt),
+                    TokenKind::Sigil(Sigil::Greater) => Some(ast::BinOp::Gt),
                     TokenKind::Sigil(Sigil::LessEquals) => Some(ast::BinOp::Le),
                     TokenKind::Sigil(Sigil::GreaterEquals) => Some(ast::BinOp::Ge),
 

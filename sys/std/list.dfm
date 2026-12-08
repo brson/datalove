@@ -25,77 +25,77 @@ import std.list_reserve
 import std.list_fill
 
 // The number of elements.
-fun len<T>(ref self: [T]): index
+fun len[T](ref self: [T]): index
   inline
   ret list_len(ref self)
 end fun
 
 // True if there are no elements.
-fun is_empty<T>(ref self: [T]): bool
+fun is_empty[T](ref self: [T]): bool
   inline
   ret list_len(ref self) == 0
 end fun
 
 // The element at an index, or none if the index is past the end.
-fun get<T>(ref self: [T], i: index): ?T
+fun get[T](ref self: [T], i: index): ?T
   inline
   ret list_get(ref self, i)
 end fun
 
 // Append an element.
-fun push<T>(mut self: [T], elem: T)
+fun push[T](mut self: [T], elem: T)
   inline
   call list_push(mut self, elem)
 end fun
 
 // The first element, or none if there are none.
-fun first<T>(ref self: [T]): ?T
+fun first[T](ref self: [T]): ?T
   inline
   ret list_get(ref self, 0)
 end fun
 
 // The last element, or none if there are none. The subtraction carries the
 // empty case: `-?` gives up on underflow, which returns none from here.
-fun last<T>(ref self: [T]): ?T
+fun last[T](ref self: [T]): ?T
   inline
   ret list_get(ref self, list_len(ref self) -? 1)
 end fun
 
 // Replace the element at an index. False if the index is past the end.
-fun replace<T>(mut self: [T], i: index, elem: T): bool
+fun replace[T](mut self: [T], i: index, elem: T): bool
   inline
   ret list_set(mut self, i, elem)
 end fun
 
 // Insert an element, shifting the rest right. The index may be the length,
 // which appends. False if it is past that.
-fun insert<T>(mut self: [T], i: index, elem: T): bool
+fun insert[T](mut self: [T], i: index, elem: T): bool
   inline
   ret list_insert(mut self, i, elem)
 end fun
 
 // Take the element at an index out, shifting the rest down.
-fun remove<T>(mut self: [T], i: index): ?T
+fun remove[T](mut self: [T], i: index): ?T
   inline
   ret list_remove(mut self, i)
 end fun
 
 // Exchange the elements at two indices where they are. False if either is
 // past the end, which leaves the list as it was.
-fun swap<T>(mut self: [T], i: index, j: index): bool
+fun swap[T](mut self: [T], i: index, j: index): bool
   inline
   ret list_swap(mut self, i, j)
 end fun
 
 // A list holding just one element.
-fun of<T>(elem: T): [T]
+fun of[T](elem: T): [T]
   var built: [T] = []
   call push(mut built, elem)
   ret built
 end fun
 
 // A list of n clones of one element.
-fun repeated<T>(ref elem: T, n: index): [T]
+fun repeated[T](ref elem: T, n: index): [T]
   inline
   var built: [T] = []
   call list_fill(mut built, ref elem, n)
@@ -103,10 +103,10 @@ fun repeated<T>(ref elem: T, n: index): [T]
 end fun
 
 // The first n elements, or all of them if there are fewer.
-fun take<T>(ref self: [T], n: index): [T]
+fun take[T](ref self: [T], n: index): [T]
   var built: [T] = []
   var i: index = 0
-  loop while i .< n
+  loop while i < n
     if get(ref self, i) |elem|
       call push(mut built, elem)
     else
@@ -118,11 +118,11 @@ fun take<T>(ref self: [T], n: index): [T]
 end fun
 
 // Everything after the first n elements.
-fun skip<T>(ref self: [T], n: index): [T]
+fun skip[T](ref self: [T], n: index): [T]
   var built: [T] = []
   let total = len(ref self)
   var i: index = n
-  loop while i .< total
+  loop while i < total
     if get(ref self, i) |elem|
       call push(mut built, elem)
     end if
@@ -140,7 +140,7 @@ end fun
 //
 // It goes by the back twice because that is the only end a list gives an
 // element up from. The first pass reverses and the second puts it back.
-fun extend<T>(mut self: [T], other: [T])
+fun extend[T](mut self: [T], other: [T])
   var src: [T] = other
   var back: [T] = []
   loop
@@ -160,7 +160,7 @@ fun extend<T>(mut self: [T], other: [T])
 end fun
 
 // One list holding every element of every inner list, in order.
-fun flattened<T>(ref self: [[T]]): [T]
+fun flattened[T](ref self: [[T]]): [T]
   var built: [T] = []
   for inner in ref self
     call extend(mut built, inner@)
@@ -172,11 +172,11 @@ end fun
 //
 // The elements are cloned, since neither list gives anything up. The pairing
 // is `option.zip_option`, which is where "both or neither" is already written.
-fun zip<A, B>(ref self: [A], ref other: [B]): [(A, B)]
+fun zip[A, B](ref self: [A], ref other: [B]): [(A, B)]
   var built: [(A, B)] = []
   let n = len(ref self)
   var i: index = 0
-  loop while i .< n
+  loop while i < n
     if zip_option(get(ref self, i), get(ref other, i)) |pair|
       call push(mut built, pair)
     else
@@ -190,8 +190,8 @@ end fun
 // Drop everything past the first n elements.
 //
 // The loop ends because each pop shortens the list.
-fun truncate<T>(mut self: [T], n: index)
-  loop while n .< len(ref self)
+fun truncate[T](mut self: [T], n: index)
+  loop while n < len(ref self)
     call drop(pop(mut self))
   end loop
 end fun
@@ -201,7 +201,7 @@ end fun
 // This and `concat` build a list whose element type this function does not
 // know. That works because the caller hands over a descriptor for it: the
 // call site is the only place that knows what `T` was bound to.
-fun reversed<T>(ref self: [T]): [T]
+fun reversed[T](ref self: [T]): [T]
   var out: [T] = []
   var src: [T] = self@
   loop
@@ -215,7 +215,7 @@ fun reversed<T>(ref self: [T]): [T]
 end fun
 
 // A new list with other's elements after self's. Neither is disturbed.
-fun concat<T>(ref self: [T], ref other: [T]): [T]
+fun concat[T](ref self: [T], ref other: [T]): [T]
   var out: [T] = self@
   for elem in ref other
     call push(mut out, elem@)
@@ -224,19 +224,19 @@ fun concat<T>(ref self: [T], ref other: [T]): [T]
 end fun
 
 // Make room for at least n more elements.
-fun reserve<T>(mut self: [T], n: index)
+fun reserve[T](mut self: [T], n: index)
   inline
   call list_reserve(mut self, n)
 end fun
 
 // Drop every element, leaving an empty list.
-fun clear<T>(mut self: [T])
+fun clear[T](mut self: [T])
   inline
   call list_clear(mut self)
 end fun
 
 // Take the last element off, or none if there are none.
-fun pop<T>(mut self: [T]): ?T
+fun pop[T](mut self: [T]): ?T
   inline
   ret list_pop(mut self)
 end fun

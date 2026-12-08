@@ -31,11 +31,11 @@ fun next64(mut seed: u64): u64
 end fun
 
 // The sum of the products of two lists, element by element.
-fun dot<T>(ref a: [T], ref b: [T], zero: T): !T where { T is float, }
+fun dot[T](ref a: [T], ref b: [T], zero: T): !T where { T is float, }
   var acc = zero
   var i: index = 0
   let n = list.len(ref a)
-  loop while i .< n
+  loop while i < n
     set acc = acc + a[i]!@ * b[i]!@
     set i +%= 1
   end loop
@@ -43,13 +43,13 @@ fun dot<T>(ref a: [T], ref b: [T], zero: T): !T where { T is float, }
 end fun
 
 // Sort in place by insertion, comparing with the operators.
-fun insertion_sort<T>(mut xs: [T]): !() where { T is fixedint, }
+fun insertion_sort[T](mut xs: [T]): !() where { T is fixedint, }
   var i: index = 1
   let n = list.len(ref xs)
-  loop while i .< n
+  loop while i < n
     let x = xs[i]!@
     var j = i
-    loop while j .> 0
+    loop while j > 0
       let prev = xs[j -% 1]!@
       if prev <= x
         break
@@ -64,26 +64,26 @@ fun insertion_sort<T>(mut xs: [T]): !() where { T is fixedint, }
 end fun
 
 // The larger of a pair, if it is past a limit.
-fun over<T>(p: (T, T), limit: T): ?T where { T is fixedint, }
+fun over[T](p: (T, T), limit: T): ?T where { T is fixedint, }
   let (a, b) = p
-  if a .> b
-    if a .> limit
+  if a > b
+    if a > limit
       ret some a
     end if
     ret none
   end if
-  if b .> limit
+  if b > limit
     ret some b
   end if
   ret none
 end fun
 
 // How many adjacent pairs have a member past the limit.
-fun count_over<T>(ref xs: [T], limit: T): !u32 where { T is fixedint, }
+fun count_over[T](ref xs: [T], limit: T): !u32 where { T is fixedint, }
   var count: u32 = 0
   var i: index = 1
   let n = list.len(ref xs)
-  loop while i .< n
+  loop while i < n
     if over((xs[i -% 1]!@, xs[i]!@), limit@) |m|
       set count +%= 1
     end if
@@ -97,13 +97,13 @@ fun run(): !u32
   var seed64: u64 = 12345
   var total: u32 = 0
   var r: u32 = 0
-  loop while r .< ROUNDS
+  loop while r < ROUNDS
     var us: [u32] = []
     var ls: [u64] = []
     var fs: [f64] = []
     var gs: [f32] = []
     var i: index = 0
-    loop while i .< SIZE
+    loop while i < SIZE
       let x = next(mut seed)
       call list.push(mut us, x)
       call list.push(mut ls, next64(mut seed64))
@@ -113,14 +113,14 @@ fun run(): !u32
     end loop
 
     var k: u32 = 0
-    loop while k .< OVER_REPS
+    loop while k < OVER_REPS
       set total +%= count_over(ref us, 8000000 +% k)!
       set total +%= count_over(ref ls, 4000000000000)!
       set k +%= 1
     end loop
 
     set k = 0
-    loop while k .< DOT_REPS
+    loop while k < DOT_REPS
       set total +%= u32.from_u64_wrapping(f64.to_bits(dot(ref fs, ref fs, 0.0)!))
       set total +%= f32.to_bits(dot(ref gs, ref gs, 0.0)!)
       set k +%= 1
@@ -129,7 +129,7 @@ fun run(): !u32
     var su: [u32] = []
     var sl: [u64] = []
     set i = 0
-    loop while i .< SORT_SIZE
+    loop while i < SORT_SIZE
       call list.push(mut su, us[i]!)
       call list.push(mut sl, ls[i]!)
       set i +%= 1

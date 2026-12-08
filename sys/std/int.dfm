@@ -29,22 +29,22 @@ end fun
 
 fun is_positive(self: int): bool
   inline
-  ret self .> 0
+  ret self > 0
 end fun
 
 fun is_negative(self: int): bool
   inline
-  ret self .< 0
+  ret self < 0
 end fun
 
 // Sign.
 
 // Returns 1 if positive, -1 if negative, and 0 if zero.
 fun signum(self: int): int
-  if self .> 0
+  if self > 0
     ret 1
   else
-    if self .< 0
+    if self < 0
       ret -1
     else
       ret 0
@@ -54,7 +54,7 @@ end fun
 
 // Absolute value. Total, since int has no MIN to overflow on.
 fun abs(self: int): int
-  if self .< 0
+  if self < 0
     ret -self
   else
     ret self
@@ -82,13 +82,13 @@ end fun
 // Self brought inside the range from min_val to max_val, or none if min_val
 // is above max_val, which makes no range.
 fun clamp(self: int, min_val: int, max_val: int): ?int
-  if min_val .> max_val
+  if min_val > max_val
     ret none
   end if
-  if self .< min_val
+  if self < min_val
     ret some min_val
   else
-    if self .> max_val
+    if self > max_val
       ret some max_val
     else
       ret some self
@@ -140,7 +140,7 @@ fun pow(self: int, exp: index): int
   var acc: int = 1
   var base: int = self
   var rest: index = exp
-  loop while rest .> 0
+  loop while rest > 0
     if bitand(rest, 1) == 1
       let factor: int = base@
       set acc = acc * factor
@@ -197,10 +197,10 @@ end fun
 //
 // None for a negative self, which has no integer square root.
 fun sqrt(self: int): ?int
-  if self .< 0
+  if self < 0
     ret none
   else
-    if self .< 2
+    if self < 2
       ret some self
     else
       // Newton's method, descending to the root from an overestimate. The
@@ -208,7 +208,7 @@ fun sqrt(self: int): ?int
       // so /? is reached only where it answers.
       var x: int = self@
       var y: int = (self@ + 1) /? 2
-      loop while y .< x
+      loop while y < x
         let next: int = (y + (self /? y)) /? 2
         set x = replace(mut y, next)
       end loop

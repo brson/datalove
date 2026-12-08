@@ -104,7 +104,7 @@ literal do not, and neither do two `@`s of different types.
 `e@` was planned to be definite. It is not, because `let s: int = a@ + b@`
 has to pass `int` to both operands, and a definite `a@` would have refused
 it. Its class keeps it from being anything but its own type unless something
-asks, so `a@ .< 0` compares at `a`'s type, as planned.
+asks, so `a@ < 0` compares at `a`'s type, as planned.
 
 ## One rule for sharing a type
 
@@ -189,14 +189,14 @@ salsa.
 | `list.len(ref [])` | `0`, of a `[()]` | F011 at the `[]` |
 | `icall add_wrapping_u32(a, 2)` | F016 | `2` is a `u32` |
 | `x == 0`, `0 == x`, `x == none`, `e == atom A` | check | unchanged |
-| `a@ .< 0` with `a: u32` | compares at `int` | compares at `u32` |
-| `a@ .< b@` with `u32` and `u64` | F016 | unchanged |
+| `a@ < 0` with `a: u32` | compares at `int` | compares at `u32` |
+| `a@ < b@` with `u32` and `u64` | F016 | unchanged |
 | `const X: i32 = 10 + 5` | F016, expected `i32`, found `int` | F026, bare `+` on `i32` |
 | `data []` | holds a `[()]` | needs a hint |
 
-The `a@ .< 0` row is the one change that is not a relaxation. `a .< 0`
-already compared at `u32`, so `a@ .< 0` was only ever useful to compare at
-`int`, and that is written `a@ .< : int / 0`.
+The `a@ < 0` row is the one change that is not a relaxation. `a < 0`
+already compared at `u32`, so `a@ < 0` was only ever useful to compare at
+`int`, and that is written `a@ < : int / 0`.
 
 Datalit's diagnostic codes for an element that differs from the first (T018
 to T021, T051, T052, T060) are retired: the check reports the element with

@@ -172,7 +172,7 @@ impl Mutation {
 fn apply_delete_opening_bracket(source: &str, rng: &mut SeededRng) -> Option<MutationResult> {
     let bracket_positions: Vec<(usize, char)> = source
         .char_indices()
-        .filter(|(_, c)| *c == '(' || *c == '[' || *c == '{' || *c == '<')
+        .filter(|(_, c)| *c == '(' || *c == '[' || *c == '{')
         .collect();
 
     if bracket_positions.is_empty() {
@@ -286,7 +286,7 @@ fn apply_unknown_type_name(source: &str, rng: &mut SeededRng) -> Option<Mutation
 
 /// Add extra closing bracket.
 fn apply_extra_closing_bracket(source: &str, rng: &mut SeededRng) -> Option<MutationResult> {
-    let brackets = [')', ']', '}', '>'];
+    let brackets = [')', ']', '}'];
     let bracket = brackets[rng.random_range(0..brackets.len())];
 
     // Insert at a random position (preferring middle of source).
@@ -549,7 +549,7 @@ fn apply_remove_type_hint<'db>(
 fn apply_delete_closing_bracket(source: &str, rng: &mut SeededRng) -> Option<MutationResult> {
     let bracket_positions: Vec<(usize, char)> = source
         .char_indices()
-        .filter(|(_, c)| *c == ')' || *c == ']' || *c == '}' || *c == '>')
+        .filter(|(_, c)| *c == ')' || *c == ']' || *c == '}')
         .collect();
 
     if bracket_positions.is_empty() {

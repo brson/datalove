@@ -152,7 +152,7 @@ the two-group `DescriptorRef` replaced by "static, or a table index".
 **What this removes.** `descriptor_params` folds into the fat pointers.
 `descriptor_shapes` and `close_shapes` have nothing left to do: nothing about
 a callee's descriptors is derived from its body, so there is no closure over
-the call graph, and a call at a growing type -- `f<T>` calling `f<[T]>` --
+the call graph, and a call at a growing type -- `f[T]` calling `f[[T]]` --
 builds one more descriptor per level of recursion rather than needing an
 infinite set ahead of time. The refusal in `growing_parameters` goes with it.
 
@@ -730,7 +730,7 @@ Cranelift's choices, written out as C:
 There is one configuration: lowering keeps a generic's types as written, and
 `fat-generics`, `test-fat` and its CI runner are gone. The fixtures that had a
 `.expected.fat` took it as their default. Engine fixture `module_068` calls a
-generic at a growing type, `nest<T>` binding `T` to `[T]` four deep, on every
+generic at a growing type, `nest[T]` binding `T` to `[T]` four deep, on every
 engine.
 
 Deleted, from [What goes away](#what-goes-away):

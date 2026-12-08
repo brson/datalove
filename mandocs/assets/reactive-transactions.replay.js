@@ -878,7 +878,7 @@ DataloveReplay.register("reactive-transactions", {
       ]
     },
     {
-      "input": "var over: [string] = []\nfor c, amount in ref spent\n  if amount .> budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
+      "input": "var over: [string] = []\nfor c, amount in ref spent\n  if amount > budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
       "outcome": {
         "Unit": {
           "Ran": [
@@ -1100,7 +1100,7 @@ DataloveReplay.register("reactive-transactions", {
         {
           "number": 7,
           "expression": false,
-          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount .> budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
+          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount > budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
           "status": "Ran",
           "outcome": {
             "Ran": [
@@ -1393,7 +1393,7 @@ DataloveReplay.register("reactive-transactions", {
         {
           "number": 7,
           "expression": false,
-          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount .> budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
+          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount > budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
           "status": "Ran",
           "outcome": {
             "Ran": [
@@ -1787,7 +1787,7 @@ DataloveReplay.register("reactive-transactions", {
         {
           "number": 7,
           "expression": false,
-          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount .> budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
+          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount > budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
           "status": "Ran",
           "outcome": {
             "Ran": [
@@ -2183,7 +2183,7 @@ DataloveReplay.register("reactive-transactions", {
         {
           "number": 7,
           "expression": false,
-          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount .> budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
+          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount > budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
           "status": "Ran",
           "outcome": {
             "Ran": [
@@ -2579,7 +2579,7 @@ DataloveReplay.register("reactive-transactions", {
         {
           "number": 7,
           "expression": false,
-          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount .> budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
+          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount > budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
           "status": "Ran",
           "outcome": {
             "Ran": [
@@ -2963,7 +2963,7 @@ DataloveReplay.register("reactive-transactions", {
         {
           "number": 7,
           "expression": false,
-          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount .> budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
+          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount > budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
           "status": "ReturnedEarly",
           "outcome": {
             "ReturnedEarly": "er error \"key not found\""
@@ -3288,7 +3288,7 @@ DataloveReplay.register("reactive-transactions", {
         {
           "number": 7,
           "expression": false,
-          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount .> budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
+          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount > budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
           "status": "NotCompiled",
           "outcome": {
             "NotCompiled": "cannot find value `budget` in this scope"
@@ -3297,7 +3297,7 @@ DataloveReplay.register("reactive-transactions", {
           "ran": false,
           "detail": {
             "unit": 7,
-            "diagnostics": "\u001b[31m[F001] Error:\u001b[0m cannot find value `budget` in this scope\n   \u001b[38;5;246m╭\u001b[0m\u001b[38;5;246m─\u001b[0m\u001b[38;5;246m[\u001b[0m unit 7:3:16 \u001b[38;5;246m]\u001b[0m\n   \u001b[38;5;246m│\u001b[0m\n \u001b[38;5;246m3 │\u001b[0m \u001b[38;5;249m \u001b[0m\u001b[38;5;249m \u001b[0m\u001b[38;5;249mi\u001b[0m\u001b[38;5;249mf\u001b[0m\u001b[38;5;249m \u001b[0m\u001b[38;5;249ma\u001b[0m\u001b[38;5;249mm\u001b[0m\u001b[38;5;249mo\u001b[0m\u001b[38;5;249mu\u001b[0m\u001b[38;5;249mn\u001b[0m\u001b[38;5;249mt\u001b[0m\u001b[38;5;249m \u001b[0m\u001b[38;5;249m.\u001b[0m\u001b[38;5;249m>\u001b[0m\u001b[38;5;249m \u001b[0m\u001b[38;5;201mb\u001b[0m\u001b[38;5;201mu\u001b[0m\u001b[38;5;201md\u001b[0m\u001b[38;5;201mg\u001b[0m\u001b[38;5;201me\u001b[0m\u001b[38;5;201mt\u001b[0m\u001b[38;5;249m[\u001b[0m\u001b[38;5;249mc\u001b[0m\u001b[38;5;249m]\u001b[0m\u001b[38;5;249m!\u001b[0m\n \u001b[38;5;240m  │\u001b[0m                \u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m┬\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m  \n \u001b[38;5;240m  │\u001b[0m                   \u001b[38;5;201m╰\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m not found in this scope\n\u001b[38;5;246m───╯\u001b[0m\n",
+            "diagnostics": "\u001b[31m[F001] Error:\u001b[0m cannot find value `budget` in this scope\n   \u001b[38;5;246m╭\u001b[0m\u001b[38;5;246m─\u001b[0m\u001b[38;5;246m[\u001b[0m unit 7:3:15 \u001b[38;5;246m]\u001b[0m\n   \u001b[38;5;246m│\u001b[0m\n \u001b[38;5;246m3 │\u001b[0m \u001b[38;5;249m \u001b[0m\u001b[38;5;249m \u001b[0m\u001b[38;5;249mi\u001b[0m\u001b[38;5;249mf\u001b[0m\u001b[38;5;249m \u001b[0m\u001b[38;5;249ma\u001b[0m\u001b[38;5;249mm\u001b[0m\u001b[38;5;249mo\u001b[0m\u001b[38;5;249mu\u001b[0m\u001b[38;5;249mn\u001b[0m\u001b[38;5;249mt\u001b[0m\u001b[38;5;249m \u001b[0m\u001b[38;5;249m>\u001b[0m\u001b[38;5;249m \u001b[0m\u001b[38;5;201mb\u001b[0m\u001b[38;5;201mu\u001b[0m\u001b[38;5;201md\u001b[0m\u001b[38;5;201mg\u001b[0m\u001b[38;5;201me\u001b[0m\u001b[38;5;201mt\u001b[0m\u001b[38;5;249m[\u001b[0m\u001b[38;5;249mc\u001b[0m\u001b[38;5;249m]\u001b[0m\u001b[38;5;249m!\u001b[0m\n \u001b[38;5;240m  │\u001b[0m               \u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m┬\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m  \n \u001b[38;5;240m  │\u001b[0m                  \u001b[38;5;201m╰\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m\u001b[38;5;201m─\u001b[0m not found in this scope\n\u001b[38;5;246m───╯\u001b[0m\n",
             "bindings": [],
             "provides": [],
             "reads": [],
@@ -3607,7 +3607,7 @@ DataloveReplay.register("reactive-transactions", {
         {
           "number": 7,
           "expression": false,
-          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount .> budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
+          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount > budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
           "status": "Ran",
           "outcome": {
             "Ran": [
@@ -3940,7 +3940,7 @@ DataloveReplay.register("reactive-transactions", {
         {
           "number": 7,
           "expression": false,
-          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount .> budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
+          "source": "var over: [string] = []\nfor c, amount in ref spent\n  if amount > budget[c]!\n    call list.push(mut over, c@)\n  end if\nend for",
           "status": "Ran",
           "outcome": {
             "Ran": [

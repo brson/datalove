@@ -741,7 +741,7 @@ and they may be generic:
 
 ```datalove
 native fun string_len(ref self: string): index
-native fun list_push<T>(mut self: [T], elem: T)
+native fun list_push[T](mut self: [T], elem: T)
 ```
 
 How it flows through the compiler:

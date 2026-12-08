@@ -108,49 +108,49 @@ native fun string_parse_int(ref self: string): ?int
 
 // Lists. Each is generic over the element type: the implementation reads it
 // off the list's descriptor, so there is one of each for every element type.
-native fun list_len<T>(ref self: [T]): index
-native fun list_get<T>(ref self: [T], i: index): ?T
-intrinsic native fun list_push<T>(mut self: [T], elem: T)
-intrinsic native fun list_pop<T>(mut self: [T]): ?T
-native fun list_clear<T>(mut self: [T])
-native fun list_set<T>(mut self: [T], i: index, elem: T): bool
-native fun list_insert<T>(mut self: [T], i: index, elem: T): bool
-native fun list_remove<T>(mut self: [T], i: index): ?T
-native fun list_swap<T>(mut self: [T], i: index, j: index): bool
-native fun list_reserve<T>(mut self: [T], n: index)
-native fun list_fill<T>(mut self: [T], ref elem: T, n: index)
+native fun list_len[T](ref self: [T]): index
+native fun list_get[T](ref self: [T], i: index): ?T
+intrinsic native fun list_push[T](mut self: [T], elem: T)
+intrinsic native fun list_pop[T](mut self: [T]): ?T
+native fun list_clear[T](mut self: [T])
+native fun list_set[T](mut self: [T], i: index, elem: T): bool
+native fun list_insert[T](mut self: [T], i: index, elem: T): bool
+native fun list_remove[T](mut self: [T], i: index): ?T
+native fun list_swap[T](mut self: [T], i: index, j: index): bool
+native fun list_reserve[T](mut self: [T], n: index)
+native fun list_fill[T](mut self: [T], ref elem: T, n: index)
 
 // Maps and sets. Generic over their key, value or element type, which the
 // implementation reads off the container's descriptor. A key or element being
 // looked up is borrowed, so it arrives as itself.
-native fun map_len<K, V>(ref self: %{K -> V}): index where { K is ord, }
-native fun map_clear<K, V>(mut self: %{K -> V}) where { K is ord, }
-native fun map_contains_key<K, V>(ref self: %{K -> V}, ref key: K): bool where { K is ord, }
-native fun map_get<K, V>(ref self: %{K -> V}, ref key: K): ?V where { K is ord, }
-native fun map_insert<K, V>(mut self: %{K -> V}, key: K, value: V) where { K is ord, }
+native fun map_len[K, V](ref self: %{K -> V}): index where { K is ord, }
+native fun map_clear[K, V](mut self: %{K -> V}) where { K is ord, }
+native fun map_contains_key[K, V](ref self: %{K -> V}, ref key: K): bool where { K is ord, }
+native fun map_get[K, V](ref self: %{K -> V}, ref key: K): ?V where { K is ord, }
+native fun map_insert[K, V](mut self: %{K -> V}, key: K, value: V) where { K is ord, }
 // Add to the value under a key, from zero if it's absent, in one lookup. False
 // if the sum overflowed, which leaves the map as it was.
-native fun map_add<K, V>(mut self: %{K -> V}, ref key: K, amount: V): bool where { K is ord, V is fixedint, }
-native fun map_remove<K, V>(mut self: %{K -> V}, ref key: K) where { K is ord, }
+native fun map_add[K, V](mut self: %{K -> V}, ref key: K, amount: V): bool where { K is ord, V is fixedint, }
+native fun map_remove[K, V](mut self: %{K -> V}, ref key: K) where { K is ord, }
 // The whole map read out in one walk, onto the end of a list. The list is the
 // caller's, so a walk can append to one it already has.
-native fun map_keys_into<K, V>(ref self: %{K -> V}, mut list: [K]) where { K is ord, }
-native fun map_values_into<K, V>(ref self: %{K -> V}, mut list: [V]) where { K is ord, }
-native fun map_entries_into<K, V>(ref self: %{K -> V}, mut list: [(K, V)]) where { K is ord, }
+native fun map_keys_into[K, V](ref self: %{K -> V}, mut list: [K]) where { K is ord, }
+native fun map_values_into[K, V](ref self: %{K -> V}, mut list: [V]) where { K is ord, }
+native fun map_entries_into[K, V](ref self: %{K -> V}, mut list: [(K, V)]) where { K is ord, }
 
 // Tensors. The rank is part of the type rather than a parameter, so these are
 // written at rank 1 -- the shape a list-like walk wants. What they need that a
 // list does not is the length: a tensor's own is in its shape rather than its
 // header, and there is no other way to ask for it.
-native fun tensor_len<T>(ref self: [|T, 1|]): index
-native fun tensor_rank<T>(ref self: [|T, 1|]): index
+native fun tensor_len[T](ref self: [|T, 1|]): index
+native fun tensor_rank[T](ref self: [|T, 1|]): index
 
-native fun set_len<T>(ref self: #{T}): index where { T is ord, }
-native fun set_clear<T>(mut self: #{T}) where { T is ord, }
-native fun set_contains<T>(ref self: #{T}, ref elem: T): bool where { T is ord, }
-native fun set_insert<T>(mut self: #{T}, elem: T): bool where { T is ord, }
-native fun set_remove<T>(mut self: #{T}, ref elem: T): bool where { T is ord, }
-native fun set_into_list<T>(ref self: #{T}, mut list: [T]) where { T is ord, }
+native fun set_len[T](ref self: #{T}): index where { T is ord, }
+native fun set_clear[T](mut self: #{T}) where { T is ord, }
+native fun set_contains[T](ref self: #{T}, ref elem: T): bool where { T is ord, }
+native fun set_insert[T](mut self: #{T}, elem: T): bool where { T is ord, }
+native fun set_remove[T](mut self: #{T}, ref elem: T): bool where { T is ord, }
+native fun set_into_list[T](ref self: #{T}, mut list: [T]) where { T is ord, }
 
 // Floating point math, from the platform's libm. These are the operations
 // that have no machine instruction behind them, which is why they are here
@@ -225,16 +225,16 @@ native fun string_parse_f64(ref self: string): ?f64
 // One-operand operations on a type parameter bounded to `float`. The
 // implementation reads the width off the descriptor, so there is one of each
 // for both floats rather than one per width.
-native fun float_abs<T>(self: T): T where { T is float, }
-native fun float_sqrt<T>(self: T): T where { T is float, }
-native fun float_floor<T>(self: T): T where { T is float, }
-native fun float_ceil<T>(self: T): T where { T is float, }
-native fun float_round<T>(self: T): T where { T is float, }
-native fun float_trunc<T>(self: T): T where { T is float, }
-native fun float_fract<T>(self: T): T where { T is float, }
-native fun float_recip<T>(self: T): T where { T is float, }
-native fun float_signum<T>(self: T): T where { T is float, }
-native fun float_neg<T>(self: T): T where { T is float, }
+native fun float_abs[T](self: T): T where { T is float, }
+native fun float_sqrt[T](self: T): T where { T is float, }
+native fun float_floor[T](self: T): T where { T is float, }
+native fun float_ceil[T](self: T): T where { T is float, }
+native fun float_round[T](self: T): T where { T is float, }
+native fun float_trunc[T](self: T): T where { T is float, }
+native fun float_fract[T](self: T): T where { T is float, }
+native fun float_recip[T](self: T): T where { T is float, }
+native fun float_signum[T](self: T): T where { T is float, }
+native fun float_neg[T](self: T): T where { T is float, }
 
 // Constants of a type parameter bounded to `fixedint`.
 //
@@ -243,20 +243,20 @@ native fun float_neg<T>(self: T): T where { T is float, }
 // site hands over -- the type parameter appears only in the return, so no
 // argument brings it and the call site passes one after the out parameter.
 // See `botdocs/native-abi.md`.
-native fun fixedint_zero<T>(): T where { T is fixedint, }
-native fun fixedint_one<T>(): T where { T is fixedint, }
-native fun fixedint_min_value<T>(): T where { T is fixedint, }
-native fun fixedint_max_value<T>(): T where { T is fixedint, }
+native fun fixedint_zero[T](): T where { T is fixedint, }
+native fun fixedint_one[T](): T where { T is fixedint, }
+native fun fixedint_min_value[T](): T where { T is fixedint, }
+native fun fixedint_max_value[T](): T where { T is fixedint, }
 
 // The total order every value has.
 //
 // A three-way comparison: negative when self sorts before other, zero when
 // they sort together, positive when it sorts after. This is the order sets and
 // maps keep their keys in, which for floats is IEEE 754-2008 `totalOrder` and
-// so differs from `.<` over NaN and signed zero. See `sys/std/ord`.
+// so differs from `<` over NaN and signed zero. See `sys/std/ord`.
 //
 // Borrows its operands, so comparing clones nothing.
-intrinsic native fun ord_compare<T>(ref self: T, ref other: T): i8 where { T is ord, }
+intrinsic native fun ord_compare[T](ref self: T, ref other: T): i8 where { T is ord, }
 
 // Constants of a type parameter bounded to `float`.
 //
@@ -265,17 +265,17 @@ intrinsic native fun ord_compare<T>(ref self: T, ref other: T): i8 where { T is 
 // what nobody has picked yet. The type parameter appears only in the return,
 // so the call site hands a descriptor over after the out parameter. See
 // `botdocs/native-abi.md`.
-native fun float_zero<T>(): T where { T is float, }
-native fun float_one<T>(): T where { T is float, }
-native fun float_nan<T>(): T where { T is float, }
-native fun float_infinity<T>(): T where { T is float, }
-native fun float_neg_infinity<T>(): T where { T is float, }
-native fun float_min_value<T>(): T where { T is float, }
-native fun float_max_value<T>(): T where { T is float, }
-native fun float_min_positive<T>(): T where { T is float, }
-native fun float_epsilon<T>(): T where { T is float, }
-native fun float_pi<T>(): T where { T is float, }
-native fun float_e<T>(): T where { T is float, }
+native fun float_zero[T](): T where { T is float, }
+native fun float_one[T](): T where { T is float, }
+native fun float_nan[T](): T where { T is float, }
+native fun float_infinity[T](): T where { T is float, }
+native fun float_neg_infinity[T](): T where { T is float, }
+native fun float_min_value[T](): T where { T is float, }
+native fun float_max_value[T](): T where { T is float, }
+native fun float_min_positive[T](): T where { T is float, }
+native fun float_epsilon[T](): T where { T is float, }
+native fun float_pi[T](): T where { T is float, }
+native fun float_e[T](): T where { T is float, }
 
 // Moving a value of any type in and out of a place the caller keeps.
 //
@@ -284,8 +284,8 @@ native fun float_e<T>(): T where { T is float, }
 // handed another in the same step. These do both at once. Each is a move of
 // the bytes the descriptor says the type has, and nothing is cloned or
 // destroyed. See `sys/std/mem`.
-intrinsic native fun mem_replace<T>(mut dest: T, src: T): T
-intrinsic native fun mem_swap<T>(mut a: T, mut b: T)
+intrinsic native fun mem_replace[T](mut dest: T, src: T): T
+intrinsic native fun mem_swap[T](mut a: T, mut b: T)
 
 // --- Temporal types ---
 //

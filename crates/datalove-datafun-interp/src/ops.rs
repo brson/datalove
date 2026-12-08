@@ -551,7 +551,7 @@ impl IrInterpreter {
         unsafe { *(dest.ptr as *mut bool) = result };
     }
 
-    /// `.<`, `.>`, `<=` or `>=` on a value the runtime orders by walking its
+    /// `<`, `>`, `<=` or `>=` on a value the runtime orders by walking its
     /// descriptor.
     fn execute_binop_structural_cmp(&mut self, op: BinOp, lhs: &Value, rhs: &Value, dest: Destination) {
         use datalove_rt::c::RtOrdering;

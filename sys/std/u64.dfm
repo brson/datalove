@@ -121,7 +121,7 @@ fun pow_checked(self: u64, exp: u32): ?u64
   var result: u64 = 1
   var base: u64 = self
   var e: u32 = exp
-  loop while e .> 0
+  loop while e > 0
     if icall bitand_u32(e, 1) == 1
       if mul_checked(result, base) |next_result|
         set result = next_result
@@ -130,7 +130,7 @@ fun pow_checked(self: u64, exp: u32): ?u64
       end if
     end if
     set e = icall shr_u32(e, 1)
-    if e .> 0
+    if e > 0
       if mul_checked(base, base) |next_base|
         set base = next_base
       else
@@ -147,7 +147,7 @@ fun pow_saturating(self: u64, exp: u32): u64
   var base: u64 = self
   var e: u32 = exp
   var overflow = false
-  loop while e .> 0
+  loop while e > 0
     if icall bitand_u32(e, 1) == 1
       if mul_checked(result, base) |next_result|
         set result = next_result
@@ -156,7 +156,7 @@ fun pow_saturating(self: u64, exp: u32): u64
       end if
     end if
     set e = icall shr_u32(e, 1)
-    if e .> 0
+    if e > 0
       if mul_checked(base, base) |next_base|
         set base = next_base
       else
@@ -176,12 +176,12 @@ fun pow_wrapping(self: u64, exp: u32): u64
   var result: u64 = 1
   var base: u64 = self
   var e: u32 = exp
-  loop while e .> 0
+  loop while e > 0
     if icall bitand_u32(e, 1) == 1
       set result = mul_wrapping(result, base)
     end if
     set e = icall shr_u32(e, 1)
-    if e .> 0
+    if e > 0
       set base = mul_wrapping(base, base)
     end if
   end loop
@@ -545,13 +545,13 @@ end fun
 // Self brought inside the range from min_val to max_val, or none if min_val
 // is above max_val, which makes no range.
 fun clamp(self: u64, min_val: u64, max_val: u64): ?u64
-  if min_val .> max_val
+  if min_val > max_val
     ret none
   end if
-  if self .< min_val
+  if self < min_val
     ret some min_val
   else
-    if self .> max_val
+    if self > max_val
       ret some max_val
     else
       ret some self

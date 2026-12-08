@@ -79,7 +79,7 @@ face in both positions.")
     (,(concat "\\_<\\(?:native[ \t]+\\)?fun[ \t]+\\(" datalove-mode--name-re "\\)")
      1 font-lock-function-name-face)
     (,(concat "\\_<\\(?:native[ \t]+\\)?fun[ \t]+" datalove-mode--name-re
-              "[ \t]*<\\([^<>\n]*\\)>")
+              "[ \t]*\\[\\([^][\n]*\\)\\]")
      1 font-lock-type-face)
     (,(concat "\\_<type[ \t]+\\(" datalove-mode--name-re "\\)")
      1 font-lock-type-face)
@@ -139,7 +139,7 @@ face in both positions.")
     ;; division.
     ("[-+*/][!?]" . font-lock-builtin-face)
     ("[-+*][%|]" . font-lock-builtin-face)
-    ("\\.<\\|\\.>\\|<=\\|>=\\|==\\|!=" . font-lock-builtin-face))
+    ("<=\\|>=\\|==\\|!=\\|<\\|>" . font-lock-builtin-face))
   "Font lock keywords for `datalove-mode'.")
 
 (defconst datalove-mode--block-open-re

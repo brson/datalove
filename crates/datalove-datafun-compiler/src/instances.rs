@@ -8,8 +8,8 @@
 //!
 //! An instance's own calls to generics have concrete bindings, so it is
 //! scanned in turn, and `repeated[bool]` calls `push[bool]`. That stops
-//! where a generic would call itself at a growing type: `f<T>` calling
-//! `f<[T]>` would instantiate forever, so a request for a function already on
+//! where a generic would call itself at a growing type: `f[T]` calling
+//! `f[[T]]` would instantiate forever, so a request for a function already on
 //! the chain of instances that led to it, at a larger binding, is left a call
 //! to the generic. Caps per function and in total are the backstop.
 //!
@@ -401,7 +401,7 @@ mod tests {
 
     #[test]
     fn an_instance_calls_an_instance() {
-        // `main` calls `repeated<bool>`, which calls `push<T>`.
+        // `main` calls `repeated[bool]`, which calls `push[T]`.
         let functions = run(vec![
             function(0, 0, IrType::Bool, vec![(1, vec![IrType::Bool])]),
             function(1, 1, IrType::Param(0), vec![(2, vec![IrType::Param(0)])]),
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn one_binding_is_one_instance() {
-        // `main` calls `f<u32>` twice, and `f` calls itself at its own binding.
+        // `main` calls `f[u32]` twice, and `f` calls itself at its own binding.
         let functions = run(vec![
             function(0, 0, IrType::U32, vec![(1, vec![IrType::U32]), (1, vec![IrType::U32])]),
             function(1, 1, IrType::Param(0), vec![(1, vec![IrType::Param(0)])]),
@@ -429,7 +429,7 @@ mod tests {
 
     #[test]
     fn a_growing_type_stops_at_the_generic() {
-        // `f<T>` calls `f<[T]>`: one instance, whose call is left generic.
+        // `f[T]` calls `f[[T]]`: one instance, whose call is left generic.
         let functions = run(vec![
             function(0, 0, IrType::U32, vec![(1, vec![IrType::U32])]),
             function(1, 1, IrType::Param(0), vec![(1, vec![list(IrType::Param(0))])]),
@@ -447,7 +447,7 @@ mod tests {
 
     #[test]
     fn chaos_splits_sites_and_repeats_itself() {
-        // Sixteen calls to `f<u32>` in one function.
+        // Sixteen calls to `f[u32]` in one function.
         let program = || vec![
             function(0, 0, IrType::U32, vec![(1, vec![IrType::U32]); 16]),
             function(1, 1, IrType::Param(0), vec![]),

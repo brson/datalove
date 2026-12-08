@@ -26,7 +26,7 @@ fn module_source(module_idx: usize, salt: usize) -> String {
         ));
         source.push_str("  var result: int = a\n");
         source.push_str(&format!("  set result = result + b + {}\n", salt));
-        source.push_str("  if result .> 100\n");
+        source.push_str("  if result > 100\n");
         source.push_str("    set result = result * 2\n");
         source.push_str("  end if\n");
         source.push_str("  ret ok result\n");

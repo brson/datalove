@@ -14,13 +14,13 @@ import list.get
 // were also never passed to a script-local generic, and the jit's stub
 // dropped them on the way to its dispatch.
 
-fun push_through<T>(mut self: [T], elem: T)
+fun push_through[T](mut self: [T], elem: T)
   call push(mut self, elem)
 end fun
 
 // Two levels, so the second call forwards a parameter that reached it through
 // the first rather than one the caller supplied directly.
-fun push_through_twice<T>(mut self: [T], elem: T)
+fun push_through_twice[T](mut self: [T], elem: T)
   call push_through(mut self, elem)
 end fun
 
@@ -38,7 +38,7 @@ call push_through_twice(mut words, "c")
 
 // A borrowed collection forwarded on without anything being pushed, which is
 // the descriptor travelling a second hop on its own.
-fun count_through<T>(ref self: [T]): index
+fun count_through[T](ref self: [T]): index
   ret len(ref self)
 end fun
 

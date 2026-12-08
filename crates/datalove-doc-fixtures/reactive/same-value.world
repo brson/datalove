@@ -8,7 +8,7 @@ var b = 125
 scriptunit-fragment 2
 ----------
 
-let big = b .> 100
+let big = b > 100
 
 ----------
 scriptunit-fragment 3

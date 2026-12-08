@@ -15,7 +15,7 @@ fun local(i: int): !(index, bool, int, [int], string)
   const N: u32 = 3
   var total = 0
   var j: index = 0
-  loop while j .< list.len(ref L)
+  loop while j < list.len(ref L)
     set total = total + L[j]!
     set j = j +! 1
   end loop
@@ -25,7 +25,7 @@ end fun
 fun repeat(const n: int, const s: string): string
   var out = ""
   var i = 0
-  loop while i .< n
+  loop while i < n
     call string.push_str(mut out, ref s)
     set i = i + 1
   end loop
@@ -39,7 +39,7 @@ const THREE: int = 3
 const AB: string = "ab"
 const NUMS: [int] = [4, 5]
 var k = 0
-loop while k .< 4
+loop while k < 4
   let r = local(k@)!
   set k = k + 1
 end loop

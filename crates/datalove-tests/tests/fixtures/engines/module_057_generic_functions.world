@@ -9,22 +9,22 @@ module local/test/main
 // descriptors. So there is one `identity` in the IR below, and three different
 // types go through it.
 
-fun identity<T>(x: T): T
+fun identity[T](x: T): T
   ret x
 end fun
 
 // Two parameters of the same type: the first argument fixes it.
-fun pick_first<T>(a: T, b: T): T
+fun pick_first[T](a: T, b: T): T
   ret a
 end fun
 
 // Two distinct type parameters, returning the second.
-fun second<A, B>(a: A, b: B): B
+fun second[A, B](a: A, b: B): B
   ret b
 end fun
 
 // A generic function calling another generic function.
-fun twice<T>(x: T): T
+fun twice[T](x: T): T
   ret identity(x)
 end fun
 

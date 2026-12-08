@@ -1676,7 +1676,7 @@ var b = 125
 scriptunit-fragment 2
 ----------
 
-let big = b .> 100
+let big = b > 100
 
 ----------
 scriptunit-fragment 3
@@ -1692,7 +1692,7 @@ let shown = big
 | unit | code | uses from earlier units | this step | because | holds after |
 |------|------|-------------------------|-----------|---------|-------------|
 | 1 | `var b = 125` | - | compiles, runs | new | `b` = 125 |
-| 2 | `let big = b .> 100` | reads `b` (1) | compiles, runs | new | `big` = true |
+| 2 | `let big = b > 100` | reads `b` (1) | compiles, runs | new | `big` = true |
 | 3 | `let shown = big` | reads `big` (2) | compiles, runs | new | `shown` = true |
 <!-- end world -->
 
@@ -1702,7 +1702,7 @@ let shown = big
 | unit | code | uses from earlier units | this step | because | holds after |
 |------|------|-------------------------|-----------|---------|-------------|
 | 1 | `var b = 126` | - | recompiles, runs | edited | `b` = 126 |
-| 2 | `let big = b .> 100` | reads `b` (1) | reruns | reads `b` from unit 1 | `big` = true |
+| 2 | `let big = b > 100` | reads `b` (1) | reruns | reads `b` from unit 1 | `big` = true |
 | 3 | `let shown = big` | reads `big` (2) | untouched | `big` is what it was | `shown` = true |
 
 <!--
@@ -2242,7 +2242,7 @@ scriptunit-fragment 3
 ----------
 
 var i = 0
-loop while i .< n
+loop while i < n
   set b = b * 2
   set i = i + 1
 end loop
@@ -2262,7 +2262,7 @@ let c = b + 1
 |------|------|-------------------------|-----------|---------|-------------|
 | 1 | `var b = 1` | - | compiles, runs | new | `b` = 8 |
 | 2 | `let n = 3` | - | compiles, runs | new | `n` = 3 |
-| 3 | `var i = 0; loop while i .< n; set b = b * 2; set i = i + 1; end loop` | updates `b` (1), reads `n` (2) | compiles, runs | new | `i` = 3 |
+| 3 | `var i = 0; loop while i < n; set b = b * 2; set i = i + 1; end loop` | updates `b` (1), reads `n` (2) | compiles, runs | new | `i` = 3 |
 | 4 | `let c = b + 1` | reads `b` (1) | compiles, runs | new | `c` = 9 |
 <!-- end world -->
 
@@ -2273,7 +2273,7 @@ let c = b + 1
 |------|------|-------------------------|-----------|---------|-------------|
 | 1 | `var b = 1` | - | reruns | rerun: unit 3 updates `b` when it last ran, and reruns | `b` = 16 |
 | 2 | `let n = 4` | - | recompiles, runs | edited | `n` = 4 |
-| 3 | `var i = 0; loop while i .< n; set b = b * 2; set i = i + 1; end loop` | updates `b` (1), reads `n` (2) | reruns | reads `n` from unit 2 | `i` = 4 |
+| 3 | `var i = 0; loop while i < n; set b = b * 2; set i = i + 1; end loop` | updates `b` (1), reads `n` (2) | reruns | reads `n` from unit 2 | `i` = 4 |
 | 4 | `let c = b + 1` | reads `b` (1) | reruns | reads `b` after unit 3, which wrote a new value | `c` = 17 |
 <!-- end world -->
 

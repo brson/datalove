@@ -60,7 +60,7 @@ fn main() {
         .unwrap_or_else(|e| panic!("unable to write {}: {e}", out.display()));
 }
 
-/// A `native fun` declaration: `native fun name<T, ...>(params): ret where {...}`,
+/// A `native fun` declaration: `native fun name[T, ...](params): ret where {...}`,
 /// or the same declared `intrinsic native fun`, which is a native all the same.
 struct Decl<'a> {
     name: &'a str,
@@ -78,8 +78,8 @@ impl<'a> Decl<'a> {
         let open = rest
             .find('(')
             .unwrap_or_else(|| panic!("native fun declaration has no parameters: {rest}"));
-        let (name, type_params) = match rest[..open].split_once('<') {
-            Some((name, tps)) => (name.trim(), split_top(tps.trim_end().trim_end_matches('>'))),
+        let (name, type_params) = match rest[..open].split_once('[') {
+            Some((name, tps)) => (name.trim(), split_top(tps.trim_end().trim_end_matches(']'))),
             None => (rest[..open].trim(), Vec::new()),
         };
         let close = matching_paren(rest, open);
@@ -192,15 +192,12 @@ fn mentions(ty: &str, tp: &str) -> bool {
 }
 
 /// Split at the commas not inside brackets.
-///
-/// The `>` of a map's `->` closes nothing.
 fn split_top(s: &str) -> Vec<&str> {
     let (mut parts, mut depth, mut start) = (Vec::new(), 0, 0);
     for (i, c) in s.char_indices() {
         match c {
-            '>' if s[..i].ends_with('-') => {}
-            '(' | '[' | '{' | '<' => depth += 1,
-            ')' | ']' | '}' | '>' => depth -= 1,
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
             ',' if depth == 0 => {
                 parts.push(s[start..i].trim());
                 start = i + 1;

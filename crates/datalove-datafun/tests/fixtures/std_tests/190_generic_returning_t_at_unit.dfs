@@ -5,14 +5,14 @@
 // one. An instance at `()` has to do the same: it kept the generic's
 // `return v0`, and the backends, finding no place for the value, panicked.
 
-fun id<T>(x: T): T
+fun id[T](x: T): T
   ret x
 end fun
 
-fun pass<T>(x: T, n: u32): T
+fun pass[T](x: T, n: u32): T
   var i: u32 = 0
   var held = x
-  loop while i .< n
+  loop while i < n
     set held = id(held)
     set i +%= 1
   end loop

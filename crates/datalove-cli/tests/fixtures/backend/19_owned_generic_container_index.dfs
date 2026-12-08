@@ -10,41 +10,41 @@
 // turned that into a panic, and the interpreter read the wrong bytes as a list
 // header and segfaulted.
 
-fun take<T>(ref x: T): ?T
+fun take[T](ref x: T): ?T
   ret some (x@)
 end fun
 
 // An owned list, indexed directly.
-fun first<T>(xs: [T]): ?T
+fun first[T](xs: [T]): ?T
   ret some (xs[0]?@)
 end fun
 
-fun at<T>(xs: [T], i: index): ?T
+fun at[T](xs: [T], i: index): ?T
   ret some (xs[i]?@)
 end fun
 
 // Moved into a local first, which is dynamic too.
-fun via_local<T>(xs: [T]): ?T
+fun via_local[T](xs: [T]): ?T
   var local: [T] = xs
   ret some (local[0]?@)
 end fun
 
 // A borrow taken out of an owned container, so the element's descriptor is
 // narrowed from the container's.
-fun borrow_first<T>(xs: [T]): ?T
+fun borrow_first[T](xs: [T]): ?T
   ret take(ref xs[0]?)
 end fun
 
-fun map_at<K, V>(m: %{K -> V}, k: K): ?V where { K is ord, }
+fun map_at[K, V](m: %{K -> V}, k: K): ?V where { K is ord, }
   ret some (m[k]?@)
 end fun
 
-fun tensor_at<T>(t: [|T, 1|], i: index): ?T
+fun tensor_at[T](t: [|T, 1|], i: index): ?T
   ret some (t[i]?@)
 end fun
 
 // Out of bounds still says so rather than reading past the end.
-fun beyond<T>(xs: [T]): ?T
+fun beyond[T](xs: [T]): ?T
   ret some (xs[: index / 9]?@)
 end fun
 

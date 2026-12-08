@@ -1,10 +1,10 @@
 [
   {
-    "input": "fun abs(x: i32): i32\n  if x .< 0\n    ret 0 - x\n  else\n    ret x\n  end if\nend fun",
+    "input": "fun abs(x: i32): i32\n  if x < 0\n    ret 0 - x\n  else\n    ret x\n  end if\nend fun",
     "parse": {
       "Command": {
         "Unit": {
-          "Fragment": "fun abs(x: i32): i32\n  if x .< 0\n    ret 0 - x\n  else\n    ret x\n  end if\nend fun"
+          "Fragment": "fun abs(x: i32): i32\n  if x < 0\n    ret 0 - x\n  else\n    ret x\n  end if\nend fun"
         }
       }
     },
@@ -48,11 +48,11 @@
     "environment": []
   },
   {
-    "input": "fun classify(x: u32): u32\n  if x .< 10\n    ret 1\n  else\n    if x .< 20\n      ret 2\n    else\n      ret 3\n    end if\n  end if\nend fun",
+    "input": "fun classify(x: u32): u32\n  if x < 10\n    ret 1\n  else\n    if x < 20\n      ret 2\n    else\n      ret 3\n    end if\n  end if\nend fun",
     "parse": {
       "Command": {
         "Unit": {
-          "Fragment": "fun classify(x: u32): u32\n  if x .< 10\n    ret 1\n  else\n    if x .< 20\n      ret 2\n    else\n      ret 3\n    end if\n  end if\nend fun"
+          "Fragment": "fun classify(x: u32): u32\n  if x < 10\n    ret 1\n  else\n    if x < 20\n      ret 2\n    else\n      ret 3\n    end if\n  end if\nend fun"
         }
       }
     },

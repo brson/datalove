@@ -255,10 +255,10 @@ fun total_cmp(self: f64, other: f64): i32
     set b_ord = icall u64_to_i64(icall bitxor_u64(b_bits, mask))
   end if
 
-  if a_ord .< b_ord
+  if a_ord < b_ord
     ret -1
   else
-    if a_ord .> b_ord
+    if a_ord > b_ord
       ret 1
     else
       ret 0

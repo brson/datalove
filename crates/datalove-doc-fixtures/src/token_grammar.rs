@@ -170,18 +170,16 @@ fn is_open(s: Sigil) -> bool {
         Sigil::ParenOpen
             | Sigil::BraceOpen
             | Sigil::BracketOpen
-            | Sigil::AngleOpen
             | Sigil::ParenPipeOpen
             | Sigil::BracePipeOpen
             | Sigil::BracketPipeOpen
-            | Sigil::AnglePipeOpen
             | Sigil::PercentBraceOpen
             | Sigil::HashBraceOpen
     )
 }
 
-const OPENS: &[&str] = &["(", "[", "{", "<", "(|", "{|", "[|", "<|", "%{", "#{"];
-const CLOSES: &[&str] = &[")", "]", "}", ">", "|)", "|}", "|]", "|>"];
+const OPENS: &[&str] = &["(", "[", "{", "(|", "{|", "[|", "%{", "#{"];
+const CLOSES: &[&str] = &[")", "]", "}", "|)", "|}", "|]"];
 
 // ============================================================================
 // The grammar

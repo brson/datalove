@@ -10,15 +10,15 @@ type Enum0_0 = enum { term Enum0_0V0 f32, atom Enum0_0V1, term Enum0_0V2 u32 }
 
 type Enum0_1 = enum { atom Enum0_1V0, term Enum0_1V1 string }
 
-fun gen0_0<T>(a: T, b: T): T where { T is float, }
+fun gen0_0[T](a: T, b: T): T where { T is float, }
   ret a * b
 end fun
 
-fun gen0_1<T>(a: T, b: T): bool where { T is fixedint, }
-  ret a .< b
+fun gen0_1[T](a: T, b: T): bool where { T is fixedint, }
+  ret a < b
 end fun
 
-fun gen0_2<T>(x: T): (T, T)
+fun gen0_2[T](x: T): (T, T)
   ret (x@, x)
 end fun
 

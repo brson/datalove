@@ -976,7 +976,7 @@ fn gen_simple_bool_expr<'db>(
             let rhs = gen_expr(db, rng, ty, config, ctx);
             let ops: &[&str] = match kind {
                 TemporalKind::Span => &["==", "!="],
-                _ => &[".<", ".>", "<=", ">=", "==", "!="],
+                _ => &["<", ">", "<=", ">=", "==", "!="],
             };
             let op = ops[rng.random_range(0..ops.len())];
             format!("({}) {} ({})", lhs, op, rhs)
@@ -986,7 +986,7 @@ fn gen_simple_bool_expr<'db>(
             let ty = gen_u32_type(db);
             let lhs = gen_expr(db, rng, ty.C(), config, ctx);
             let rhs = gen_expr(db, rng, ty, config, ctx);
-            let ops = [".<", ".>", "<=", ">=", "==", "!="];
+            let ops = ["<", ">", "<=", ">=", "==", "!="];
             let op = ops[rng.random_range(0..ops.len())];
             format!("{} {} {}", lhs, op, rhs)
         }
@@ -1216,10 +1216,7 @@ mod tests {
         for seed in 0..100 {
             let mut rng = SeededRng::new(seed);
             let expr = gen_bool_expr(db, &mut rng, &config, &mut ctx);
-            if expr.contains(".<") || expr.contains(".>")
-                || expr.contains("<=") || expr.contains(">=")
-                || expr.contains("==") || expr.contains("!=")
-            {
+            if [" < ", " > ", " <= ", " >= ", " == ", " != "].iter().any(|op| expr.contains(op)) {
                 found_comparison = true;
                 break;
             }

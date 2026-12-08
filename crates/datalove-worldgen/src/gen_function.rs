@@ -185,7 +185,7 @@ pub fn gen_function<'db>(
     let recurse_at = match sig.recurses() {
         true => {
             lines.push(base_case(db, rng, config, &mut ctx, "fuel <= 0"));
-            lines.push(base_case(db, rng, config, &mut ctx, &format!("fuel .> {MAX_FUEL}")));
+            lines.push(base_case(db, rng, config, &mut ctx, &format!("fuel > {MAX_FUEL}")));
             Some(rng.random_range(0..=stmt_count))
         }
         false => None,

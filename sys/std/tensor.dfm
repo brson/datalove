@@ -27,7 +27,7 @@ import std.tensor_len
 import std.tensor_rank
 
 // The number of elements along axis 0.
-fun len<T>(ref self: [|T, 1|]): index
+fun len[T](ref self: [|T, 1|]): index
   inline
   ret tensor_len(ref self)
 end fun
@@ -35,32 +35,32 @@ end fun
 // How many axes the tensor has. Always 1 for the tensors these functions take,
 // and here because a caller holding one of another rank has nothing else to
 // ask.
-fun rank<T>(ref self: [|T, 1|]): index
+fun rank[T](ref self: [|T, 1|]): index
   inline
   ret tensor_rank(ref self)
 end fun
 
 // True if there are no elements.
-fun is_empty<T>(ref self: [|T, 1|]): bool
+fun is_empty[T](ref self: [|T, 1|]): bool
   inline
   ret tensor_len(ref self) == 0
 end fun
 
 // The element at an index, or none if the index is past the end.
-fun get<T>(ref self: [|T, 1|], i: index): ?T
+fun get[T](ref self: [|T, 1|], i: index): ?T
   inline
   ret some (self[i]?@)
 end fun
 
 // The first element, or none if there are none.
-fun first<T>(ref self: [|T, 1|]): ?T
+fun first[T](ref self: [|T, 1|]): ?T
   inline
   ret get(ref self, 0)
 end fun
 
 // The last element, or none if there are none. The subtraction carries the
 // empty case: `-?` gives up on underflow, which returns none from here.
-fun last<T>(ref self: [|T, 1|]): ?T
+fun last[T](ref self: [|T, 1|]): ?T
   inline
   ret get(ref self, tensor_len(ref self) -? 1)
 end fun
@@ -69,18 +69,18 @@ end fun
 // leaves the tensor as it was.
 //
 // A tensor cannot grow, so this is the only way to put something in one.
-fun set_at<T>(mut self: [|T, 1|], i: index, elem: T): bool
+fun set_at[T](mut self: [|T, 1|], i: index, elem: T): bool
   ret is_some(put_at(mut self, i, elem))
 end fun
 
 // `set_at`, by the language's own indexing, which gives up past the end.
-fun put_at<T>(mut self: [|T, 1|], i: index, elem: T): ?()
+fun put_at[T](mut self: [|T, 1|], i: index, elem: T): ?()
   set self[i]? = elem
   ret some ()
 end fun
 
 // The elements as a list, in order.
-fun to_list<T>(ref self: [|T, 1|]): [T]
+fun to_list[T](ref self: [|T, 1|]): [T]
   var built: [T] = []
   for elem in ref self
     call push(mut built, elem@)

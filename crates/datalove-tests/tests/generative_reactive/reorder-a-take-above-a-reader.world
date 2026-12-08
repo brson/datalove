@@ -11,11 +11,11 @@ type Enum0_0 = enum { term Enum0_0V0 %{f64 -> [offset]}, term Enum0_0V1 string }
 
 type Enum0_1 = enum { term Enum0_1V0 i16, term Enum0_1V1 index, term Enum0_1V2 string, atom Enum0_1V3 }
 
-fun gen0_0<T>(a: T, b: T): [T]
+fun gen0_0[T](a: T, b: T): [T]
   ret [a, b]
 end fun
 
-fun gen0_1<T>(x: T)
+fun gen0_1[T](x: T)
   let unwanted: T = x
 end fun
 
@@ -45,15 +45,15 @@ const CONST1_0: index = : index / 72
 
 type Enum1_0 = enum { atom Enum1_0V0, term Enum1_0V1 (f32, {}, offset), atom Enum1_0V2 }
 
-fun gen1_0<T>(a: T, b: T): bool where { T is fixedint, }
+fun gen1_0[T](a: T, b: T): bool where { T is fixedint, }
   ret a >= b
 end fun
 
-fun gen1_1<T>(x: T)
+fun gen1_1[T](x: T)
   let unwanted: T = x
 end fun
 
-fun gen1_2<T>(x: T): (T, T)
+fun gen1_2[T](x: T): (T, T)
   ret (x@, x)
 end fun
 

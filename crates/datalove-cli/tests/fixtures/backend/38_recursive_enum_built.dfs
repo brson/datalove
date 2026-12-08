@@ -9,7 +9,7 @@ type Json = rec J enum { atom Null, term Num f64, term Arr [J], term Obj %{strin
 fun numbers(n: u32): Json
   var items: [Json] = []
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     call list.push(mut items, term Num 1.5)
     set i +%= 1
   end loop

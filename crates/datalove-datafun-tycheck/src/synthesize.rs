@@ -51,8 +51,8 @@ pub(crate) fn binop_to_str(op: BinOp) -> &'static str {
         AddSaturating => "+|",
         SubSaturating => "-|",
         MulSaturating => "*|",
-        Lt => ".<",
-        Gt => ".>",
+        Lt => "<",
+        Gt => ">",
         Le => "<=",
         Ge => ">=",
         Eq => "==",
@@ -635,7 +635,7 @@ fn is_duration_type(ty: &Type<'_>) -> bool {
     temporal_kind(ty) == Some(datalit::ast::TemporalKind::Duration)
 }
 
-/// Whether `ty` is ordered by `.<`, `.>`, `<=` and `>=` though not a number.
+/// Whether `ty` is ordered by `<`, `>`, `<=` and `>=` though not a number.
 ///
 /// Every temporal type but `span`, whose order, field by field, is the one its
 /// values are kept in as keys and not their order by length: `P1M` sorts above

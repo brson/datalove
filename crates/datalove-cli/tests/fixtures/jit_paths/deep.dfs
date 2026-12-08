@@ -3,7 +3,7 @@
 // to be reported as an error, not crash the process.
 
 fun down(n: u32): !u32
-    if n .< 1
+    if n < 1
         ret ok 0
     else
         ret ok (down(n -! 1)! +! 1)
@@ -13,7 +13,7 @@ end fun
 fun drive(n: u32): !u32
     var t: u32 = 0
     var i: u32 = 0
-    loop while i .< n
+    loop while i < n
         set t +!= 1
         set i +!= 1
     end loop

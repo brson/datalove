@@ -5,7 +5,7 @@
 // said nothing: the answer was 0, and 0 is a number a caller would believe.
 // A `string` was worse, coming back as a null buffer that prints empty.
 fun forgot(n: u32): u32
-  if n .> 10
+  if n > 10
     ret 1
   end if
 end fun

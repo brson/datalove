@@ -4,14 +4,14 @@ scriptunit-fragment
 
 // A span has no order by length: `P1M` would sort above `P40D` field by
 // field, and which is longer depends on the month it is measured from.
-debuglog #P1M .> #P40D
+debuglog #P1M > #P40D
 
 ----------
 scriptunit-fragment
 ----------
 
 // Two temporal types are not ordered against each other.
-debuglog #2024-01-01 .< #2024-01-01T00:00:00
+debuglog #2024-01-01 < #2024-01-01T00:00:00
 
 ----------
 scriptunit-fragment

@@ -45,7 +45,7 @@ debuglog y
 // An accumulator in a loop.
 var total = 0
 var i: u32 = 0
-loop while i .< 100
+loop while i < 100
     set total += i@
     set total *= 3
     set i +!= 1

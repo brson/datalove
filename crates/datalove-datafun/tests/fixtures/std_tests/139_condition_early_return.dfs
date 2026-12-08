@@ -47,7 +47,7 @@ end fun
 fun does_not_leave(): ?u8
   let held: string = "alive"
   var rounds: u8 = : u8 / 0
-  loop while rounds .< (: u8 / 2) +? (: u8 / 0)
+  loop while rounds < (: u8 / 2) +? (: u8 / 0)
     set rounds = rounds +? : u8 / 1
   end loop
   ret some rounds

@@ -26,7 +26,7 @@ const BOXED: data = data : [u32] / [: u32 / 9]
 fun sum(ref xs: [int]): !int
   var total = 0
   var i: index = 0
-  loop while i .< list.len(ref xs)
+  loop while i < list.len(ref xs)
     set total = total + xs[i]!
     set i = i +! 1
   end loop
@@ -57,7 +57,7 @@ end fun
 
 var round = 0
 var last = reads()
-loop while round .< 5
+loop while round < 5
   set last = reads()
   set round = round + 1
 end loop

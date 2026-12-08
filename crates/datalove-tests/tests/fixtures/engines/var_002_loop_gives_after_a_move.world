@@ -14,7 +14,7 @@ fun after_the_loop(n: u32): u32
   var s = "first"
   let gone = s
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     set s = "again"
     set i +%= 1
   end loop
@@ -25,7 +25,7 @@ fun returning_from_the_body(n: u32): u32
   var s = "first"
   let gone = s
   var i: u32 = 0
-  loop while i .< 10
+  loop while i < 10
     if i == n
       ret i
     end if
@@ -39,9 +39,9 @@ fun nested(n: u32): u32
   var s = "first"
   let gone = s
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     var j: u32 = 0
-    loop while j .< 2
+    loop while j < 2
       set s = "inner"
       set j +%= 1
     end loop
@@ -54,7 +54,7 @@ fun continuing(n: u32): u32
   var s = "first"
   let gone = s
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     set i +%= 1
     set s = "again"
     if i == 1
@@ -75,7 +75,7 @@ fun trying(n: u32): !u32
   var s = "first"
   let gone = s
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     set s = "again"
     let k = check(i)!
     set i = k +% 1

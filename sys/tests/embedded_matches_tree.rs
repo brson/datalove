@@ -116,7 +116,7 @@ fn every_declared_native_is_linked() {
 
         for declaration in rider.interface_source.lines() {
             let Some(rest) = declaration.trim().strip_prefix("native fun ") else { continue };
-            let end = rest.find(|c| c == '<' || c == '(').expect("a parameter list");
+            let end = rest.find(|c| c == '[' || c == '(').expect("a parameter list");
             let symbol = format!("dlr_{name}__{}", rest[..end].trim());
 
             assert!(

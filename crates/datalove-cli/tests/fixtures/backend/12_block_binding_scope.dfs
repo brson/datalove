@@ -58,7 +58,7 @@ end fun
 fun loop_let(): !u32
   let held: u32 = 7
   var i: u32 = 0
-  loop while i .< 2
+  loop while i < 2
     let held: u32 = 1
     debuglog held
     set i = i +! 1

@@ -903,7 +903,7 @@ fn a_write_is_an_overwrite_only_when_it_needs_nothing_the_binding_held() {
         ("if flag\n  set b = 500\nelse\n  set b = 600\nend if", &["b"], &[]),
         ("match f\ncase atom Yes\n  set b = 500\ncase atom No\n  set b = 600\nend match", &["b"], &[]),
         ("match f\ncase atom Yes\n  set b = 500\ncase atom No\n  call do_nothing()\nend match", &[], &["b"]),
-        ("var i = 0\nloop while i .< 3\n  set b = 500\n  set i = i + 1\nend loop", &[], &["b"]),
+        ("var i = 0\nloop while i < 3\n  set b = 500\n  set i = i + 1\nend loop", &[], &["b"]),
         // Leaving early, before the write, leaves `b` as it was.
         ("let q = 10 /! d\nset b = 500", &[], &["b"]),
         ("set b = 500\nlet q = 10 /! d", &["b"], &[]),
@@ -1058,7 +1058,7 @@ fn a_const_calls_an_earlier_function_with_const_parameters() {
 /// A const may call an earlier unit's generic function, and its `inline` one.
 #[test]
 fn a_const_calls_an_earlier_generic_or_inline_function() {
-    let generic = "fun id<T>(x: T): T\n  ret x\nend fun\n---\nconst R: u32 = id(6)";
+    let generic = "fun id[T](x: T): T\n  ret x\nend fun\n---\nconst R: u32 = id(6)";
     assert_eq!(value_after(generic, "R"), "6");
     let inline = "fun one(): u32\n  inline\n  ret 8\nend fun\n---\nconst R: u32 = one()";
     assert_eq!(value_after(inline, "R"), "8");

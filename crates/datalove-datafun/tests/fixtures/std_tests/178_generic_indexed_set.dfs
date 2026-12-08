@@ -2,19 +2,19 @@
 // its descriptor knows. When a generic's collection was wrapped, the set was
 // once handed the wrapper rather than the container.
 
-fun set_at<T>(xs: [T], i: index, v: T): ?[T]
+fun set_at[T](xs: [T], i: index, v: T): ?[T]
     var ys = xs
     set ys[i]? = v
     ret some ys
 end fun
 
-fun set_count<T>(xs: [{item: T, n: u32}], i: index, n: u32): ?[{item: T, n: u32}]
+fun set_count[T](xs: [{item: T, n: u32}], i: index, n: u32): ?[{item: T, n: u32}]
     var ys = xs
     set ys[i]?.n = n
     ret some ys
 end fun
 
-fun set_value<K, V>(m: %{K -> V}, k: K, v: V): ?%{K -> V} where { K is ord, }
+fun set_value[K, V](m: %{K -> V}, k: K, v: V): ?%{K -> V} where { K is ord, }
     var n = m
     set n[k]? = v
     ret some n

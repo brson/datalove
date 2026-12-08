@@ -12,17 +12,17 @@
 // call, and `work` took a sample per round. Counted down from a random count
 // it takes about one every other round, at `()` alone once `u32`'s instance
 // has the calls at `u32`.
-fun work<T>(x: T, n: index): T
+fun work[T](x: T, n: index): T
   var i: index = 0
-  loop while i .< n
+  loop while i < n
     set i +%= 1
   end loop
   ret x
 end fun
 
-fun driver<A, B>(a: A, b: B, n: index): u32
+fun driver[A, B](a: A, b: B, n: index): u32
   var r: u32 = 0
-  loop while r .< 20000
+  loop while r < 20000
     let x = work(a@, n)
     let y = work(b@, n)
     set r +%= 1

@@ -8,7 +8,7 @@ scriptunit-fragment
 fun halves32(x: f32): u32
   var v = x
   var n: u32 = 0
-  loop while v .> 1.0
+  loop while v > 1.0
     set v = v / 2.0
     set n +%= 1
   end loop
@@ -18,7 +18,7 @@ end fun
 fun halves64(x: f64): u32
   var v = x
   var n: u32 = 0
-  loop while v .> 1.0
+  loop while v > 1.0
     set v = v / 2.0
     set n +%= 1
   end loop
@@ -28,7 +28,7 @@ end fun
 fun down_from(x: i64): !i64
   var v = x
   var steps: i64 = 0
-  loop while v .> -3
+  loop while v > -3
     set v = v -! 1
     set steps = steps +! 1
   end loop
@@ -37,7 +37,7 @@ end fun
 
 fun up_to(x: u64): !u64
   var v: u64 = 0
-  loop while v .< x
+  loop while v < x
     set v = v +! 7
   end loop
   ret ok v
@@ -45,8 +45,8 @@ end fun
 
 fun first_over(ref xs: [u32], n: index, limit: u32): !index
   var i: index = 0
-  loop while i .< n
-    if xs[i]! .> limit
+  loop while i < n
+    if xs[i]! > limit
       ret ok i
     end if
     set i +%= 1

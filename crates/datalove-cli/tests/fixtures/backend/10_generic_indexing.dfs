@@ -1,11 +1,11 @@
 // Indexing a collection whose elements a generic cannot name. The stride comes
 // from the list's descriptor rather than from the static element type.
 
-fun first<T>(ref xs: [T]): ?T
+fun first[T](ref xs: [T]): ?T
   ret some (xs[: index / 0]?@)
 end fun
 
-fun at<T>(ref xs: [T], i: index): ?T
+fun at[T](ref xs: [T], i: index): ?T
   ret some (xs[i]?@)
 end fun
 

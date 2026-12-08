@@ -108,7 +108,7 @@ interpreter resolves that once per site, as a `BindingRef` (`Static` or
 
 Nothing about a callee's descriptors comes from its body, so a callee's
 calling convention depends on its signature alone, and a call at a growing
-type -- `f<T>` calling `f<[T]>` -- builds one more descriptor per level of
+type -- `f[T]` calling `f[[T]]` -- builds one more descriptor per level of
 recursion. Every type parameter still has to be determined at a call site,
 since the caller has to have a descriptor to pass.
 
@@ -187,7 +187,7 @@ pointee type, so a projection works out only where the part is.
 
 The rider ABI is `(ptr, tydesc)` per argument, the result through an out pair,
 and then a descriptor for each type parameter no argument determines -- one
-appearing only in the return, like `fixedint_zero<T>(): T`.
+appearing only in the return, like `fixedint_zero[T](): T`.
 `NativeContext::undetermined_type_params` lists those positions, and a call's
 bindings at them are the descriptors (`NativeContext::undetermined_bindings`).
 A generic calling a native passes each dynamic argument's pointer with its
@@ -280,7 +280,7 @@ descriptor travelling with the value is enough to format it.
 **A bound admits only its own operations.** `float` and `fixedint` give the
 operators their types share, dispatched on descriptors through `dyn_ops`;
 bare `+` under `fixedint` is still F026. `ord` gives no operator at all --
-`.<` and `==` on a `T is ord` are F026 -- only the order `sys/std/ord` and
+`<` and `==` on a `T is ord` are F026 -- only the order `sys/std/ord` and
 sets and maps use. `==` on an aggregate holding a type parameter is F026 even
 when the parameter is bounded. A call site that binds a bounded parameter to a
 type the bound does not admit is F092.
@@ -294,7 +294,7 @@ same reason: it is evaluated once, not once per binding.
 
 **A type parameter no argument or expectation determines** is F101, since the
 caller has no descriptor to pass. The types cannot be written at a call
-either: `f<u32>(1)` is not a call.
+either: `f[u32](1)` is not a call.
 
 **An instruction a compiled backend cannot do on a dynamic value** is refused
 by `check_dynamic_support` (see the engines above): under the JIT the function

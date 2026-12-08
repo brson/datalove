@@ -16,7 +16,7 @@ require module sys/std/string
 fun squares(n: u32): !%{u32 -> string}
   var out: %{u32 -> string} = %{}
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     // Inserted in a scrambled order, so that the tree is built by splitting.
     let k = i *! 37 -! (i *! 37 /! n) *! n
     call map.insert(mut out, k, string.from_u32(k))
@@ -25,15 +25,15 @@ fun squares(n: u32): !%{u32 -> string}
   ret ok out
 end fun
 
-fun generic_keys<K, V>(ref m: %{K -> V}): [K] where { K is ord, }
+fun generic_keys[K, V](ref m: %{K -> V}): [K] where { K is ord, }
   ret map.keys(ref m)
 end fun
 
-fun generic_entries<K, V>(ref m: %{K -> V}): [(K, V)] where { K is ord, }
+fun generic_entries[K, V](ref m: %{K -> V}): [(K, V)] where { K is ord, }
   ret map.entries(ref m)
 end fun
 
-fun generic_elements<T>(ref s: #{T}): [T] where { T is ord, }
+fun generic_elements[T](ref s: #{T}): [T] where { T is ord, }
   ret set.to_list(ref s)
 end fun
 
@@ -44,7 +44,7 @@ let entries = map.entries(ref m)
 
 var evens: #{u32} = #{}
 var i: index = 0
-loop while i .< list.len(ref keys)
+loop while i < list.len(ref keys)
   let _ = set.insert(mut evens, keys[i]! *! 2)
   set i = i +! 1
 end loop

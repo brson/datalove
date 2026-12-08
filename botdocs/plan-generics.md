@@ -176,7 +176,7 @@ the trade. Layer 2 buys the difference back where it is measurable.
 Use `<T>`:
 
 ```datalove
-fun unwrap_or<T>(self: ?T, default: T): T
+fun unwrap_or[T](self: ?T, default: T): T
 ```
 
 not Zig-style `const T: type`. The earlier recommendation of the Zig form was reasoning
@@ -222,7 +222,7 @@ Written after building the front end far enough to hit the real boundary, then
 reverting it. Measurements, not estimates.
 
 **`<T>` parses for free.** `Sigil::AngleOpen` is already a bracer with a close
-pair, so `fun identity<T>(x: T): T` arrives at the parser as one branch, the same
+pair, so `fun identity[T](x: T): T` arrives at the parser as one branch, the same
 shape as the parameter list. Adding `type_params: Vec<InternedText>` to `StmtFun`
 and reading that branch is about thirty lines, and `T` then reaches the
 typechecker as `UnresolvedTypeAlias("T")`, which is the correct next error.
@@ -387,7 +387,7 @@ lost drop would leak and a doubled one would crash:
 The fifth is where it stops. Moving the parameter into a local:
 
 ```datalove
-fun grow<T>(xs: [T], v: T): index
+fun grow[T](xs: [T], v: T): index
   var ys = xs
   call push(mut ys, v)
   ret len(ref ys)
@@ -489,7 +489,7 @@ and the descriptor the call site supplies covers the whole of it.
 
 The descriptor a call site supplies for a borrowed parameter "holds for exactly
 as long as the value stays in the parameter it arrived in", as above. Indexing
-takes it out. `xs[i]?` inside `fun via<T>(ref xs: [T], ...)` produces a
+takes it out. `xs[i]?` inside `fun via[T](ref xs: [T], ...)` produces a
 reference, and a reference carries nothing: the interpreter reads its type off
 the static `Ref(data)`, and the compiled backends take the stride from the
 static element type and land between elements. It segfaults. Lowering keeps an

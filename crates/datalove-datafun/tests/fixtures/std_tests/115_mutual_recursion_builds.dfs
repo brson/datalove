@@ -12,7 +12,7 @@ import list.len
 // `make_b` builds nothing and hands its type parameter to `make_a`, which
 // does, and `make_a` calls back into `make_b`.
 
-fun make_a<T>(x: T, n: u32): [T]
+fun make_a[T](x: T, n: u32): [T]
   if n == (: u32 / 0)
     var out: [T] = []
     call push(mut out, x)
@@ -22,20 +22,20 @@ fun make_a<T>(x: T, n: u32): [T]
   end if
 end fun
 
-fun make_b<T>(x: T, n: u32): [T]
+fun make_b[T](x: T, n: u32): [T]
   ret make_a(x, n)
 end fun
 
 // A chain three deep, where only the far end builds.
-fun outer<T>(x: T): [T]
+fun outer[T](x: T): [T]
   ret middle(x)
 end fun
 
-fun middle<T>(x: T): [T]
+fun middle[T](x: T): [T]
   ret inner(x)
 end fun
 
-fun inner<T>(x: T): [T]
+fun inner[T](x: T): [T]
   var out: [T] = []
   call push(mut out, x)
   ret out

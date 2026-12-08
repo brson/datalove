@@ -248,7 +248,7 @@ compare field by field, which for `span` means `PT90M != PT1H30M`. jiff keeps
 plain `==` off `Span` for that reason and offers it only through
 `Span::fieldwise`; ours should either do the same or document it.
 
-The ordering operators stay off. `.<` is for numbers only, as it is for
+The ordering operators stay off. `<` is for numbers only, as it is for
 strings, and the order is had from `sys/std/ord`. (This was reversed once
 built; see [As built](#as-built).)
 
@@ -373,7 +373,7 @@ Where it went, and what was decided on the way:
   component through cargo like the rest of the rider.
 - **Operators beyond `==`.** The ordering operators take the five types
   whose order is by time, and `duration` has `+!`, `-!`, `+?`, `-?` and the
-  negations `-!` and `-?`. The reason `.<` was kept off strings, that byte
+  negations `-!` and `-?`. The reason `<` was kept off strings, that byte
   order is a poor stand-in for the order a reader means, does not hold for
   these five: their layouts were chosen so that the runtime's order is
   chronological. `span` stays off, its order being for keys and not by

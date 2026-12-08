@@ -18,10 +18,10 @@ fun mandelbrot(size: u32): u32
   var bit_num: u32 = 0
   let fsize = f64.from_u32(size)
   var y: u32 = 0
-  loop while y .< size
+  loop while y < size
     let ci = (2.0 * f64.from_u32(y) / fsize) - 1.0
     var x: u32 = 0
-    loop while x .< size
+    loop while x < size
       var zrzr = 0.0
       var zi = 0.0
       var zizi = 0.0
@@ -29,12 +29,12 @@ fun mandelbrot(size: u32): u32
       var z: u32 = 0
       var not_done = true
       var escape: u32 = 0
-      loop while not_done and z .< 50
+      loop while not_done and z < 50
         let zr = zrzr - zizi + cr
         set zi = 2.0 * zr * zi + ci
         set zrzr = zr * zr
         set zizi = zi * zi
-        if zrzr + zizi .> 4.0
+        if zrzr + zizi > 4.0
           set not_done = false
           set escape = 1
         end if
@@ -61,7 +61,7 @@ end fun
 
 var total: u32 = 0
 var n: u32 = 0
-loop while n .< ITERATIONS
+loop while n < ITERATIONS
   set total +%= mandelbrot(SIZE)
   set n +%= 1
 end loop

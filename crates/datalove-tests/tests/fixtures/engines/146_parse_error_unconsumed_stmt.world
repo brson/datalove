@@ -2,11 +2,11 @@
 scriptunit-fragment
 ----------
 
-// Parser doesn't recognize '<' as comparison operator (should be '.<').
-// The '< b' part is unconsumed after parsing the let statement.
+// Two operands with no operator between them.
+// The 'b' is unconsumed after parsing the let statement.
 let a = 100
 let b = 200
-let lt = a < b
+let lt = a b
 
 ----------
 scriptunit-expr

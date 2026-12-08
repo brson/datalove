@@ -11,16 +11,16 @@
 // Strings for the payloads, so a call that loses a move leaks and one that
 // doubles it faults.
 
-fun through_term<T>(x: term Wrapped T): term Wrapped T
+fun through_term[T](x: term Wrapped T): term Wrapped T
   ret x
 end fun
 
-fun through_enum<T>(x: enum { term Some T, atom None }): enum { term Some T, atom None }
+fun through_enum[T](x: enum { term Some T, atom None }): enum { term Some T, atom None }
   ret x
 end fun
 
 // A term nested inside a tuple, so the two walks meet.
-fun through_both<T>(x: (term Wrapped T, u32)): (term Wrapped T, u32)
+fun through_both[T](x: (term Wrapped T, u32)): (term Wrapped T, u32)
   ret x
 end fun
 

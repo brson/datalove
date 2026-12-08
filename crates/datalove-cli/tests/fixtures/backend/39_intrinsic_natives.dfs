@@ -14,7 +14,7 @@ type Wide = { a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i:
 fun bytes(): u32
   var xs: [u8] = []
   var i: u32 = 0
-  loop while i .< 100
+  loop while i < 100
     call list.push(mut xs, 7)
     set i +%= 1
   end loop
@@ -73,7 +73,7 @@ fun wide(): !u64
   ret ok 0
 end fun
 
-fun cycle<T>(x: T, y: T): !?T
+fun cycle[T](x: T, y: T): !?T
   var xs: [T] = []
   call list.push(mut xs, x)
   var z = y

@@ -5,7 +5,7 @@ import mem.swap
 import mem.drop
 
 // A generic that swaps through `mem` hands on its own descriptor for `T`.
-fun swapped<T>(a: T, b: T): (T, T)
+fun swapped[T](a: T, b: T): (T, T)
   var x: T = a
   var y: T = b
   call swap(mut x, mut y)

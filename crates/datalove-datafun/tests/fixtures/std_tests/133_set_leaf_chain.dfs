@@ -21,7 +21,7 @@ import set.len
 // So each of these builds a set after something else has been freed. What they
 // hold does not matter; that they are read in order does.
 
-fun through_a_generic<T>(x: T): T
+fun through_a_generic[T](x: T): T
   ret x
 end fun
 

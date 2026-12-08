@@ -9,7 +9,7 @@ fun add(a: u32, b: u32): u32
   ret a +% b
 end fun
 
-fun pick<T>(c: bool, a: T, b: T): T
+fun pick[T](c: bool, a: T, b: T): T
   inline
   if c
     ret a
@@ -20,7 +20,7 @@ end fun
 fun sum_to(n: u32): u32
   var total: u32 = 0
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     set total = add(total, i)
     set i = add(i, : u32 / 1)
   end loop

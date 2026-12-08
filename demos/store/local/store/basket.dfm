@@ -13,14 +13,14 @@ require module local/store/sales
 fun top_pairs(n: index): ![(u64, u32, u32)]
     var together: %{(u32, u32) -> u64} = %{}
     var o: index = 0
-    loop while o .< db.order_count()
+    loop while o < db.order_count()
         if db.is_sale(o)!
             let lines = db.line_count(o)!
             var a: index = 0
-            loop while a .< lines
+            loop while a < lines
                 let first = db.line_product(o, a)!
                 var b = a +! 1
-                loop while b .< lines
+                loop while b < lines
                     let second = db.line_product(o, b)!
                     let pair = ord.sorted_pair(first, second)
                     call sales.add(mut together, ref pair, 1)!
@@ -44,10 +44,10 @@ fun multi_item(): !(u64, u64)
     var multi: u64 = 0
     var all: u64 = 0
     var o: index = 0
-    loop while o .< db.order_count()
+    loop while o < db.order_count()
         if db.is_sale(o)!
             set all +!= 1
-            if db.line_count(o)! .> 1
+            if db.line_count(o)! > 1
                 set multi +!= 1
             end if
         end if

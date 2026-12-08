@@ -51,7 +51,7 @@ fun cheapest(): f64
     var i: index = 0
     loop
         if price_at(i) |price|
-            if price .< best
+            if price < best
                 set best = price
             end if
         else

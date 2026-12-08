@@ -31,7 +31,7 @@ fun vocabulary(): ![string]
                              "de", "pa", "zu", "ri", "go", "ne", "ba", "to"]
   var vocab: [string] = []
   var i: u32 = 0
-  loop while i .< 4096
+  loop while i < 4096
     var word = string.new()
     call string.push_str(mut word, ref syllables[index.from_u32(u32.bitand(i, 15))]!)
     call string.push_str(mut word, ref syllables[index.from_u32(u32.bitand(u32.shift_right_wrapping(i, 4), 15))]!)
@@ -47,7 +47,7 @@ fun generate(ref vocab: [string]): !string
   var text = string.new()
   var state: u32 = 12345
   var i: u32 = 0
-  loop while i .< WORDS
+  loop while i < WORDS
     // The smaller of two draws, so that the counts fall off with the index.
     let a = u32.rem_checked(next(mut state), 4096)
     let b = u32.rem_checked(next(mut state), 4096)
@@ -105,10 +105,10 @@ fun top_checksum(ref counts: %{string -> u32}): !u32
 
   var sum: u32 = 0
   var r: index = 0
-  loop while r .< index.from_u32(TOP)
+  loop while r < index.from_u32(TOP)
     set sum = sum *% 31 +% (u32.max_value() -! sorted[r]!.0)
     var j: index = 0
-    loop while j .< string.len(ref sorted[r]!.1)
+    loop while j < string.len(ref sorted[r]!.1)
       if string.get_byte(ref sorted[r]!.1, j) |byte|
         let wide: u32 = byte@
         set sum = sum *% 31 +% wide

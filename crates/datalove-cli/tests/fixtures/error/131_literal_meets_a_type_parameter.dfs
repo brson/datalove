@@ -3,7 +3,7 @@
 // differently. That is F110, where inference is asked for the list's type.
 // Checked against `[T]` instead, the `1` is simply not a `T` (F016).
 
-fun pair<T>(x: T): [T] where { T is fixedint, }
+fun pair[T](x: T): [T] where { T is fixedint, }
   debuglog [x, 1]
   ret [x]
 end fun

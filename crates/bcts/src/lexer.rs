@@ -65,8 +65,6 @@ pub enum Sigil {
     BracePipeClose,   // "|}"
     BracketPipeOpen,  // "[|"
     BracketPipeClose, // "|]"
-    AnglePipeOpen,    // "<|"
-    AnglePipeClose,   // "|>"
 
     // Sigil-brace opens (two-character, before single-char variants).
     PercentBraceOpen, // "%{"
@@ -94,8 +92,6 @@ pub enum Sigil {
     StarEquals,
     SlashEquals,
     DotDot,
-    DotLess,
-    DotGreater,
     LessEquals,
     GreaterEquals,
     EqualsEquals,
@@ -109,8 +105,8 @@ pub enum Sigil {
     Star,
     SlashForward,
     Equals,
-    AngleOpen,
-    AngleClose,
+    Less,
+    Greater,
     Pipe,
     Question,
     Exclamation,
@@ -641,8 +637,6 @@ impl Sigil {
             Sigil::BracePipeClose => "|}",
             Sigil::BracketPipeOpen => "[|",
             Sigil::BracketPipeClose => "|]",
-            Sigil::AnglePipeOpen => "<|",
-            Sigil::AnglePipeClose => "|>",
 
             // Sigil-brace opens.
             Sigil::PercentBraceOpen => "%{",
@@ -670,8 +664,6 @@ impl Sigil {
             Sigil::StarEquals => "*=",
             Sigil::SlashEquals => "/=",
             Sigil::DotDot => "..",
-            Sigil::DotLess => ".<",
-            Sigil::DotGreater => ".>",
             Sigil::LessEquals => "<=",
             Sigil::GreaterEquals => ">=",
             Sigil::EqualsEquals => "==",
@@ -685,8 +677,8 @@ impl Sigil {
             Sigil::Star => "*",
             Sigil::SlashForward => "/",
             Sigil::Equals => "=",
-            Sigil::AngleOpen => "<",
-            Sigil::AngleClose => ">",
+            Sigil::Less => "<",
+            Sigil::Greater => ">",
             Sigil::Pipe => "|",
             Sigil::Question => "?",
             Sigil::Exclamation => "!",
@@ -711,11 +703,9 @@ impl Sigil {
             Sigil::ParenOpen => Sigil::ParenClose,
             Sigil::BraceOpen => Sigil::BraceClose,
             Sigil::BracketOpen => Sigil::BracketClose,
-            Sigil::AngleOpen => Sigil::AngleClose,
             Sigil::ParenPipeOpen => Sigil::ParenPipeClose,
             Sigil::BracePipeOpen => Sigil::BracePipeClose,
             Sigil::BracketPipeOpen => Sigil::BracketPipeClose,
-            Sigil::AnglePipeOpen => Sigil::AnglePipeClose,
             Sigil::PercentBraceOpen => Sigil::BraceClose,
             Sigil::HashBraceOpen => Sigil::BraceClose,
             _ => bug!(),
@@ -728,19 +718,17 @@ impl Sigil {
             Sigil::ParenClose => Sigil::ParenOpen,
             Sigil::BraceClose => Sigil::BraceOpen,
             Sigil::BracketClose => Sigil::BracketOpen,
-            Sigil::AngleClose => Sigil::AngleOpen,
             Sigil::ParenPipeClose => Sigil::ParenPipeOpen,
             Sigil::BracePipeClose => Sigil::BracePipeOpen,
             Sigil::BracketPipeClose => Sigil::BracketPipeOpen,
-            Sigil::AnglePipeClose => Sigil::AnglePipeOpen,
             _ => bug!(),
         }
     }
 
     fn is_close_sigil(&self) -> bool {
         matches!(self,
-            Sigil::ParenClose | Sigil::BraceClose | Sigil::BracketClose | Sigil::AngleClose |
-            Sigil::ParenPipeClose | Sigil::BracePipeClose | Sigil::BracketPipeClose | Sigil::AnglePipeClose
+            Sigil::ParenClose | Sigil::BraceClose | Sigil::BracketClose |
+            Sigil::ParenPipeClose | Sigil::BracePipeClose | Sigil::BracketPipeClose
         )
     }
 }
@@ -974,12 +962,12 @@ fn test_lex() {
 
     // Comparison operators.
     assert_eq!(
-        dbglex("a.<b.>c<=d>=e==f!=g"),
-        "a .< b .> c <= d >= e == f != g",
+        dbglex("a<b>c<=d>=e==f!=g"),
+        "a < b > c <= d >= e == f != g",
     );
     assert_eq!(
-        dbglex(".< .> <= >= == !="),
-        ".< .> <= >= == !=",
+        dbglex("< > <= >= == != ->"),
+        "< > <= >= == != ->",
     );
 
     // Mixed complex expressions.
@@ -1017,7 +1005,7 @@ fn test_lex() {
     );
     assert_eq!(
         dbglex("<|a|>"),
-        "<| a |>",
+        "< | a | >",
     );
     assert_eq!(
         dbglex("(|[|a|]|)"),

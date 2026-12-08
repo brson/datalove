@@ -182,7 +182,7 @@ graph-wide, since it creates functions, and runs only when
 3. **Close.** An instance's own calls to generics now have concrete bindings.
    Treat them as in step 1, and repeat until nothing new appears.
 
-**Termination.** `f<T>` calling `f<[T]>` would instantiate forever. Track the
+**Termination.** `f[T]` calling `f[[T]]` would instantiate forever. Track the
 chain of instances that led to each request. A request for a callee already
 on its own chain, at a binding that strictly contains the earlier one, is
 refused, and so the site stays generic. Generics by reference handles that
@@ -395,7 +395,7 @@ Two things follow:
 
 `ordered` is generic, but its generic work bottoms out in a native both ways.
 What an instance turns into machine code is everything a bounded `T` does
-through operators: `+`, `*`, `.<` and the rest are `BinOp`s, which a compiled
+through operators: `+`, `*`, `<` and the rest are `BinOp`s, which a compiled
 generic hands to the runtime's `dyn_binop` on `(ptr, descriptor)` pairs; a
 clone of an element is `clone_impl` and a matching `destroy_value`; a store
 into a list is `list_set_impl`. In an instance at `u32` each is an

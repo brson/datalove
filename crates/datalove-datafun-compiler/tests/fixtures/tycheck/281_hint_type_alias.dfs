@@ -18,7 +18,7 @@ let f = : Age / n
 
 // The other thing a bare name in type position can be, which goes through the
 // same conversion.
-fun pick<T>(x: T): T
+fun pick[T](x: T): T
   let y = : T / x
   ret y
 end fun

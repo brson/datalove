@@ -6,14 +6,14 @@ module local/test/main
 // field by field, most significant first, which a duration's floor rule for
 // nanoseconds keeps chronological below zero.
 fun earliest(a: date, b: date): date
-    if a .< b
+    if a < b
         ret a
     end if
     ret b
 end fun
 
 fun within(ref t: timestamp, ref from: timestamp, ref to: timestamp): bool
-    ret from <= t and t .< to
+    ret from <= t and t < to
 end fun
 
 fun ordered(mut ts: [time], at: time): bool
@@ -28,22 +28,22 @@ require module local/test/main
 
 debuglog main.earliest(#2024-06-19, #2023-12-31)
 debuglog main.earliest(#-000044-03-15, #0001-01-01)
-debuglog #2024-01-31 .< #2024-02-01
-debuglog #2024-01-31 .> #2024-02-01
+debuglog #2024-01-31 < #2024-02-01
+debuglog #2024-01-31 > #2024-02-01
 debuglog #2024-01-31 <= #2024-01-31
 debuglog #2024-01-31 >= #2024-01-31
 
-debuglog #09:59:59.999999999 .< #10:00:00
-debuglog #2024-06-19T23:59:59 .< #2024-06-20T00:00:00
-debuglog #2024-06-19T14:30:00Z .> #2024-06-19T14:30:00-04:00
+debuglog #09:59:59.999999999 < #10:00:00
+debuglog #2024-06-19T23:59:59 < #2024-06-20T00:00:00
+debuglog #2024-06-19T14:30:00Z > #2024-06-19T14:30:00-04:00
 
 let t = #1970-01-01T00:00:00Z
 debuglog main.within(ref t, ref #1969-12-31T23:59:59.5Z, ref #1970-01-01T00:00:00.000000001Z)
 debuglog main.within(ref t, ref t, ref t)
 
-debuglog #-PT1.5S .< #-PT0.5S
-debuglog #-PT0.5S .< #PT0S
-debuglog #PT1H .> #PT59M59.999999999S
+debuglog #-PT1.5S < #-PT0.5S
+debuglog #-PT0.5S < #PT0S
+debuglog #PT1H > #PT59M59.999999999S
 let d: duration = #PT90M
 debuglog d >= #PT1H30M
 

@@ -6,7 +6,7 @@ require module local/store/report
 
 let lines = report.lines()!
 var i: index = 0
-loop while i .< list.len(ref lines)
+loop while i < list.len(ref lines)
     debuglog lines[i]!
     set i +!= 1
 end loop

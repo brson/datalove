@@ -16,7 +16,7 @@ import std.mem_replace
 import std.mem_swap
 
 // Put a value in a place and return the one that was there.
-fun replace<T>(mut dest: T, src: T): T
+fun replace[T](mut dest: T, src: T): T
   inline
   ret mem_replace(mut dest, src)
 end fun
@@ -25,7 +25,7 @@ end fun
 //
 // The two have to be rooted at different bindings, which rules out the two
 // halves of one tuple (O010). `list.swap` exchanges two elements of one list.
-fun swap<T>(mut a: T, mut b: T)
+fun swap[T](mut a: T, mut b: T)
   inline
   call mem_swap(mut a, mut b)
 end fun
@@ -34,6 +34,6 @@ end fun
 //
 // The parameter takes the value and the body does nothing with it, so it is
 // destroyed when the call returns.
-fun drop<T>(value: T)
+fun drop[T](value: T)
   inline
 end fun

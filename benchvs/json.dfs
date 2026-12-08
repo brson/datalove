@@ -229,7 +229,7 @@ fun read_object(mut p: Parser): !Json
     // AWFY's HashIndexTable.add: the name's slot holds its index plus one.
     let slot = index.bitand(string_hash(ref name), 31)
     let at = list.len(ref names)
-    if at .< 255
+    if at < 255
       set table[slot]! = index.bitand(at +% 1, 255)
     else
       set table[slot]! = 0
@@ -440,7 +440,7 @@ end fun
 fun run(ref input: string): !index
   var total: index = 0
   var n: u32 = 0
-  loop while n .< ITERATIONS
+  loop while n < ITERATIONS
     set total +%= verify(parse(ref input)!)!
     set n +%= 1
   end loop

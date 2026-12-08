@@ -15,7 +15,7 @@ scriptunit-fragment 3
 ----------
 
 var i = 0
-loop while i .< n
+loop while i < n
   set b = b * 2
   set i = i + 1
 end loop

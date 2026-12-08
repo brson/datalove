@@ -31,7 +31,7 @@ import main.keep
 import main.swap
 
 var i: u32 = 0
-loop while i .< 3
+loop while i < 3
     debuglog later(#2024-06-19, #2024-06-20)
     debuglog later(#2024-06-19, #2024-06-19)
     set i +!= 1

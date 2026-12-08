@@ -90,41 +90,41 @@ impl Bound {
 /// make the call site hand over a descriptor.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shape {
-    /// `fun f<T>(x: T): T` -- moves the value straight through.
+    /// `fun f[T](x: T): T` -- moves the value straight through.
     Identity,
-    /// `fun f<T>(x: T)` -- takes it and lets it go.
+    /// `fun f[T](x: T)` -- takes it and lets it go.
     Consume,
-    /// `fun f<T>(x: T): (T, T)` -- clones, so the value is used twice.
+    /// `fun f[T](x: T): (T, T)` -- clones, so the value is used twice.
     Duplicate,
-    /// `fun f<T>(x: T): ?T` -- puts it somewhere that holds its payload
+    /// `fun f[T](x: T): ?T` -- puts it somewhere that holds its payload
     /// inline, at an offset only the descriptor knows.
     Wrap,
-    /// `fun f<T>(x: T): [T]` -- builds a collection of a type it cannot name,
+    /// `fun f[T](x: T): [T]` -- builds a collection of a type it cannot name,
     /// which the call site has to hand a descriptor for.
     Listify,
-    /// `fun f<T>(a: T, b: T): [T]` -- the same with two elements.
+    /// `fun f[T](a: T, b: T): [T]` -- the same with two elements.
     ListifyTwo,
-    /// `fun f<T>(x: T): #{T}` -- a set, whose elements are kept in order.
+    /// `fun f[T](x: T): #{T}` -- a set, whose elements are kept in order.
     Setify,
-    /// `fun f<K, V>(k: K, v: V): %{K -> V}` -- two parameters, one of them
+    /// `fun f[K, V](k: K, v: V): %{K -> V}` -- two parameters, one of them
     /// ordered and the other not.
     Mapify,
-    /// `fun f<T>(ref x: [T]): bool` -- borrows a collection of a parameter,
+    /// `fun f[T](ref x: [T]): bool` -- borrows a collection of a parameter,
     /// where nothing is converted and the descriptor comes from the argument.
     Borrow,
-    /// `fun f<T>(a: T, b: T): ?T where { T is fixedint, }` -- checked
+    /// `fun f[T](a: T, b: T): ?T where { T is fixedint, }` -- checked
     /// arithmetic on a bounded parameter.
     AddChecked,
-    /// `fun f<T>(a: T, b: T): T where { T is float, }` -- bare arithmetic,
+    /// `fun f[T](a: T, b: T): T where { T is float, }` -- bare arithmetic,
     /// which only a float has.
     Multiply,
-    /// `fun f<T>(a: T, b: T): bool where { T is fixedint, }` -- a comparison,
+    /// `fun f[T](a: T, b: T): bool where { T is fixedint, }` -- a comparison,
     /// whose answer is not the parameter's type. One shape per operator: a
     /// generic body is where most comparisons in the corpus are written, and
-    /// with `.<` alone the other five were left to the handful of places that
+    /// with `<` alone the other five were left to the handful of places that
     /// write a condition, thin enough to reach zero between runs.
     Compare(Comparison),
-    /// `fun f<T>(a: T, b: T): T where { T is fixedint, }` -- wrapping or
+    /// `fun f[T](a: T, b: T): T where { T is fixedint, }` -- wrapping or
     /// saturating arithmetic, which cannot fail and is written without
     /// knowing the type's width or signedness.
     WrapSat(WrapSatForm),
@@ -168,8 +168,8 @@ pub enum Comparison {
 impl Comparison {
     fn written(&self) -> &'static str {
         match self {
-            Comparison::Lt => ".<",
-            Comparison::Gt => ".>",
+            Comparison::Lt => "<",
+            Comparison::Gt => ">",
             Comparison::Le => "<=",
             Comparison::Ge => ">=",
             Comparison::Eq => "==",
@@ -229,36 +229,36 @@ pub fn gen_generic_function(name: &str, shape: Shape) -> String {
 
     match shape {
         Shape::Identity => format!(
-            "fun {name}<{names}>(x: T): T{clause}\n  ret x\nend fun"),
+            "fun {name}[{names}](x: T): T{clause}\n  ret x\nend fun"),
         Shape::Consume => format!(
-            "fun {name}<{names}>(x: T){clause}\n  let unwanted: T = x\nend fun"),
+            "fun {name}[{names}](x: T){clause}\n  let unwanted: T = x\nend fun"),
         Shape::Duplicate => format!(
-            "fun {name}<{names}>(x: T): (T, T){clause}\n  ret (x@, x)\nend fun"),
+            "fun {name}[{names}](x: T): (T, T){clause}\n  ret (x@, x)\nend fun"),
         Shape::Wrap => format!(
-            "fun {name}<{names}>(x: T): ?T{clause}\n  ret some x\nend fun"),
+            "fun {name}[{names}](x: T): ?T{clause}\n  ret some x\nend fun"),
         Shape::Listify => format!(
-            "fun {name}<{names}>(x: T): [T]{clause}\n  ret [x]\nend fun"),
+            "fun {name}[{names}](x: T): [T]{clause}\n  ret [x]\nend fun"),
         Shape::ListifyTwo => format!(
-            "fun {name}<{names}>(a: T, b: T): [T]{clause}\n  ret [a, b]\nend fun"),
+            "fun {name}[{names}](a: T, b: T): [T]{clause}\n  ret [a, b]\nend fun"),
         Shape::Setify => format!(
-            "fun {name}<{names}>(x: T): #{{T}}{clause}\n  ret #{{x}}\nend fun"),
+            "fun {name}[{names}](x: T): #{{T}}{clause}\n  ret #{{x}}\nend fun"),
         Shape::Mapify => format!(
-            "fun {name}<{names}>(k: K, v: V): %{{K -> V}}{clause}\n  ret %{{k -> v}}\nend fun"),
+            "fun {name}[{names}](k: K, v: V): %{{K -> V}}{clause}\n  ret %{{k -> v}}\nend fun"),
         Shape::Borrow => format!(
-            "fun {name}<{names}>(ref x: [T]): bool{clause}\n  ret true\nend fun"),
+            "fun {name}[{names}](ref x: [T]): bool{clause}\n  ret true\nend fun"),
         Shape::AddChecked => format!(
-            "fun {name}<{names}>(a: T, b: T): ?T{clause}\n  ret some (a +? b)\nend fun"),
+            "fun {name}[{names}](a: T, b: T): ?T{clause}\n  ret some (a +? b)\nend fun"),
         Shape::Multiply => format!(
-            "fun {name}<{names}>(a: T, b: T): T{clause}\n  ret a * b\nend fun"),
+            "fun {name}[{names}](a: T, b: T): T{clause}\n  ret a * b\nend fun"),
         Shape::Compare(how) => format!(
-            "fun {name}<{names}>(a: T, b: T): bool{clause}\n  ret a {} b\nend fun",
+            "fun {name}[{names}](a: T, b: T): bool{clause}\n  ret a {} b\nend fun",
             how.written()),
         Shape::WrapSat(WrapSatForm::Binary(op)) => format!(
-            "fun {name}<{names}>(a: T, b: T): T{clause}\n  ret a {op} b\nend fun"),
+            "fun {name}[{names}](a: T, b: T): T{clause}\n  ret a {op} b\nend fun"),
         Shape::WrapSat(WrapSatForm::Negate(mark)) => format!(
-            "fun {name}<{names}>(a: T): T{clause}\n  ret -{mark}a\nend fun"),
+            "fun {name}[{names}](a: T): T{clause}\n  ret -{mark}a\nend fun"),
         Shape::WrapSat(WrapSatForm::Compound(op)) => format!(
-            "fun {name}<{names}>(a: T, b: T): T{clause}\n  var r: T = a\n  set r {op}= b\n  ret r\nend fun"),
+            "fun {name}[{names}](a: T, b: T): T{clause}\n  var r: T = a\n  set r {op}= b\n  ret r\nend fun"),
     }
 }
 

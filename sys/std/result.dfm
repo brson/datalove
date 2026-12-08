@@ -13,7 +13,7 @@ import fixedint.zero
 import mem.drop
 
 // True if result is Ok.
-fun is_ok<T>(self: !T): bool
+fun is_ok[T](self: !T): bool
   if self |value|
     ret true
   else |err|
@@ -22,7 +22,7 @@ fun is_ok<T>(self: !T): bool
 end fun
 
 // True if result is Err.
-fun is_err<T>(self: !T): bool
+fun is_err[T](self: !T): bool
   if self |value|
     ret false
   else |err|
@@ -31,7 +31,7 @@ fun is_err<T>(self: !T): bool
 end fun
 
 // Returns the contained value or a default.
-fun unwrap_or<T>(self: !T, default: T): T
+fun unwrap_or[T](self: !T, default: T): T
   if self |value|
     ret value
   else |err|
@@ -44,7 +44,7 @@ end fun
 // Bounded to `fixedint` rather than written at one width, because a zero can
 // be made at any of them: `sys/std/fixedint` asks the rider for one and the
 // call site's descriptor says which.
-fun unwrap_or_zero<T>(self: !T): T where { T is fixedint, }
+fun unwrap_or_zero[T](self: !T): T where { T is fixedint, }
   if self |value|
     ret value
   else |failure|
@@ -54,7 +54,7 @@ fun unwrap_or_zero<T>(self: !T): T where { T is fixedint, }
 end fun
 
 // Returns other if self is Ok, otherwise self's error.
-fun and_result<T>(self: !T, other: !T): !T
+fun and_result[T](self: !T, other: !T): !T
   if self |value|
     ret other
   else |e|
@@ -67,7 +67,7 @@ end fun
 //
 // The two need not hold the same type, and the pair is built inside a function
 // that knows neither.
-fun zip_result<A, B>(self: !A, other: !B): !(A, B)
+fun zip_result[A, B](self: !A, other: !B): !(A, B)
   if self |a|
     if other |b|
       ret ok (a, b)
@@ -80,7 +80,7 @@ fun zip_result<A, B>(self: !A, other: !B): !(A, B)
 end fun
 
 // Returns self if it is Ok, otherwise other.
-fun or_result<T>(self: !T, other: !T): !T
+fun or_result[T](self: !T, other: !T): !T
   if self |value|
     ret ok value
   else |e|
@@ -89,7 +89,7 @@ fun or_result<T>(self: !T, other: !T): !T
 end fun
 
 // The error, if there is one.
-fun err_of<T>(self: !T): ?error
+fun err_of[T](self: !T): ?error
   if self |value|
     ret none
   else |e|
@@ -98,7 +98,7 @@ fun err_of<T>(self: !T): ?error
 end fun
 
 // Convert to option, discarding error.
-fun to_option<T>(self: !T): ?T
+fun to_option[T](self: !T): ?T
   if self |value|
     ret some value
   else |err|

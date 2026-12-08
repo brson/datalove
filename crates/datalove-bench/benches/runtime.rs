@@ -29,7 +29,7 @@ end fun
 fun many_calls(n: u32): !u32
   var i: u32 = 0
   var acc: u32 = 0
-  loop while i .< n
+  loop while i < n
     set acc = acc +! small(i)
     set i = i +! 1
   end loop
@@ -73,7 +73,7 @@ end fun
 fun many_wide(n: u32): !u32
   var i: u32 = 0
   var acc: u32 = 0
-  loop while i .< n
+  loop while i < n
     set acc = acc +! wide(i)
     set i = i +! 1
   end loop
@@ -88,7 +88,7 @@ const BIGINT_SOURCE: &str = r#"
 fun sum_int(n: u32): !int
   var acc: int = 0
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     set acc = acc + 1
     set i = i +! 1
   end loop
@@ -108,7 +108,7 @@ type K = ((u32, u32), (u32, u32))
 fun build_deep(n: u32): !u32
   var m: %{K -> u32} = %{}
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     set m[((i, i), (i, i))] = i
     set i = i +! 1
   end loop
@@ -123,7 +123,7 @@ const MAP_SOURCE: &str = r#"
 fun build_map(n: u32): !u32
   var m: %{u32 -> u32} = %{}
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     set m[i] = i
     set i = i +! 1
   end loop

@@ -10,7 +10,7 @@ require module sys/std/string
 fun sum_squares(n: u64): !u64
     var total: u64 = 0
     var i: u64 = 0
-    loop while i .< n
+    loop while i < n
         set total +!= i *! i
         set i +!= 1
     end loop
@@ -23,10 +23,10 @@ end fun
 fun triangle(n: u64): !u64
     var total: u64 = 0
     var i: u64 = 0
-    loop while i .< n
+    loop while i < n
         let width = i +! 1
         var j: u64 = 0
-        loop while j .< width
+        loop while j < width
             set total +!= 1
             set j +!= 1
         end loop
@@ -40,15 +40,15 @@ end fun
 fun repeats(n: u32): ![string]
     var out: [string] = []
     var i: u32 = 0
-    loop while i .< n
+    loop while i < n
         var label: string = "x"
         var k: u32 = 0
-        loop while k .< i
+        loop while k < i
             call string.push_char(mut label, 121)!
             set k +!= 1
         end loop
         var j: u32 = 0
-        loop while j .< 2
+        loop while j < 2
             call list.push(mut out, label@)
             set j +!= 1
         end loop
@@ -60,9 +60,9 @@ end fun
 fun grid(n: u64): !u64
     var total: u64 = 0
     var i: u64 = 0
-    loop while i .< n
+    loop while i < n
         var j: u64 = 0
-        loop while j .< n
+        loop while j < n
             set total +!= j
             set j +!= 1
         end loop
@@ -75,7 +75,7 @@ end fun
 fun evens(n: u32): ![u32]
     var out: [u32] = []
     var i: u32 = 0
-    loop while i .< n
+    loop while i < n
         call list.push(mut out, i *! 2)
         set i +!= 1
     end loop
@@ -85,7 +85,7 @@ end fun
 fun counts(ref words: [string]): !%{string -> u32}
     var seen: %{string -> u32} = %{}
     var i: index = 0
-    loop while i .< list.len(ref words)
+    loop while i < list.len(ref words)
         call map.add(mut seen, ref words[i]!@, 1)!
         set i +%= 1
     end loop
@@ -96,7 +96,7 @@ end fun
 fun total(ref xs: [u64]): !u64
     var sum: u64 = 0
     var i: index = 0
-    loop while i .< list.len(ref xs)
+    loop while i < list.len(ref xs)
         set sum +!= xs[i]!
         set i +%= 1
     end loop
@@ -113,10 +113,10 @@ fun overflow_at(start: u8): !u8
 end fun
 
 // A generic function's loop, whose descriptors come from the frame.
-fun count<T>(ref xs: [T]): index
+fun count[T](ref xs: [T]): index
     var n: index = 0
     var i: index = 0
-    loop while i .< list.len(ref xs)
+    loop while i < list.len(ref xs)
         set n +%= 1
         set i +%= 1
     end loop
@@ -126,8 +126,8 @@ end fun
 // A loop left by `break`, from the middle.
 fun first_over(ref xs: [u64], limit: u64): !index
     var i: index = 0
-    loop while i .< list.len(ref xs)
-        if xs[i]! .> limit
+    loop while i < list.len(ref xs)
+        if xs[i]! > limit
             break
         end if
         set i +%= 1

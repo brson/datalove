@@ -258,9 +258,9 @@ pub fn bracer<'db>(
     for (index, token) in tokens.iter().enumerate() {
         let TokenKind::Sigil(sigil) = token.kind else { continue };
         let open_sigil = match sigil {
-            Sigil::ParenOpen | Sigil::BraceOpen | Sigil::BracketOpen | Sigil::AngleOpen
+            Sigil::ParenOpen | Sigil::BraceOpen | Sigil::BracketOpen
             | Sigil::ParenPipeOpen | Sigil::BracePipeOpen | Sigil::BracketPipeOpen
-            | Sigil::AnglePipeOpen | Sigil::PercentBraceOpen | Sigil::HashBraceOpen => {
+            | Sigil::PercentBraceOpen | Sigil::HashBraceOpen => {
                 stack.push(Open { index, sigil, errors: vec![] });
                 continue;
             }
@@ -268,8 +268,8 @@ pub fn bracer<'db>(
                 .map(|open| open.sigil)
                 .find(|s| matches!(s, Sigil::BraceOpen | Sigil::PercentBraceOpen | Sigil::HashBraceOpen))
                 .unwrap_or(Sigil::BraceOpen),
-            Sigil::ParenClose | Sigil::BracketClose | Sigil::AngleClose | Sigil::ParenPipeClose
-            | Sigil::BracePipeClose | Sigil::BracketPipeClose | Sigil::AnglePipeClose => sigil.open_sigil(),
+            Sigil::ParenClose | Sigil::BracketClose | Sigil::ParenPipeClose
+            | Sigil::BracePipeClose | Sigil::BracketPipeClose => sigil.open_sigil(),
             _ => continue,
         };
 
@@ -486,6 +486,11 @@ fn test_bracer() {
         dbglex("([{<>}])"),
         "( [ { < > } ] )",
     );
+    // Angles are not brackets, so they need no partner.
+    assert_eq!(
+        dbglex("(a<b)>c"),
+        "( a < b ) > c",
+    );
     // Mismatch: paren inside brace closed by brace.
     assert_eq!(
         dbglex("{(}"),
@@ -496,25 +501,10 @@ fn test_bracer() {
         dbglex("{[}"),
         "{ [ ] }",
     );
-    // Mismatch: angle inside brace closed by brace.
-    assert_eq!(
-        dbglex("{<}"),
-        "{ < > }",
-    );
     // Mismatch: bracket inside paren closed by paren.
     assert_eq!(
         dbglex("([)"),
         "( [ ] )",
-    );
-    // Mismatch: angle inside paren closed by paren.
-    assert_eq!(
-        dbglex("(<)"),
-        "( < > )",
-    );
-    // Mismatch: angle inside bracket closed by bracket.
-    assert_eq!(
-        dbglex("[<]"),
-        "[ < > ]",
     );
 }
 
@@ -578,11 +568,6 @@ fn test_text_span() {
     assert_eq!(spanned, "{y}");
     assert_eq!(start, 0);
     assert_eq!(end, 3);
-
-    let (start, end, spanned) = get_span("<z>").X();
-    assert_eq!(spanned, "<z>");
-    assert_eq!(start, 0);
-    assert_eq!(end, 3);
 }
 
 #[test]
@@ -591,9 +576,8 @@ fn test_removed_closes() {
     assert_eq!(dbglex("a)b"), "a b");
     assert_eq!(dbglex("a}b"), "a b");
     assert_eq!(dbglex("a]b"), "a b");
-    assert_eq!(dbglex("a>b"), "a b");
     // Multiple stray closes.
-    assert_eq!(dbglex("a)}]>b"), "a b");
+    assert_eq!(dbglex("a)}]b"), "a b");
     // Stray close inside matched braces.
     assert_eq!(dbglex("(a}b)"), "( a b )");
     assert_eq!(dbglex("(a}b}c)"), "( a b c )");
@@ -613,17 +597,15 @@ fn test_earmuff_braces() {
     assert_eq!(dbglex("(|a|)"), "(| a |)");
     assert_eq!(dbglex("{|a|}"), "{| a |}");
     assert_eq!(dbglex("[|a|]"), "[| a |]");
-    assert_eq!(dbglex("<|a|>"), "<| a |>");
 
     // Empty earmuff braces.
     assert_eq!(dbglex("(||)"), "(| |)");
     assert_eq!(dbglex("{||}"), "{| |}");
     assert_eq!(dbglex("[||]"), "[| |]");
-    assert_eq!(dbglex("<||>"), "<| |>");
 
     // Nesting earmuff braces.
     assert_eq!(dbglex("(|[|a|]|)"), "(| [| a |] |)");
-    assert_eq!(dbglex("{|<|a|>|}"), "{| <| a |> |}");
+    assert_eq!(dbglex("{|[|a|]|}"), "{| [| a |] |}");
 
     // Mixing earmuff and regular braces.
     assert_eq!(dbglex("(|(a)|)"), "(| ( a ) |)");
@@ -633,19 +615,16 @@ fn test_earmuff_braces() {
     assert_eq!(dbglex("(|a"), "(| a |)");
     assert_eq!(dbglex("{|a"), "{| a |}");
     assert_eq!(dbglex("[|a"), "[| a |]");
-    assert_eq!(dbglex("<|a"), "<| a |>");
 
     // Mismatched earmuff braces.
     assert_eq!(dbglex("(|a)"), "(| a |)");
     assert_eq!(dbglex("{|a}"), "{| a |}");
     assert_eq!(dbglex("[|a]"), "[| a |]");
-    assert_eq!(dbglex("<|a>"), "<| a |>");
 
     // Stray earmuff close braces.
     assert_eq!(dbglex("a|)b"), "a b");
     assert_eq!(dbglex("a|}b"), "a b");
     assert_eq!(dbglex("a|]b"), "a b");
-    assert_eq!(dbglex("a|>b"), "a b");
 
     // Sigil-brace opens: %{ and #{.
     assert_eq!(dbglex("%{a}"), "%{ a }");

@@ -83,7 +83,7 @@ end fun
 fun run(): !u32
   var total: u32 = 0
   var n: u32 = 0
-  loop while n .< ITERATIONS
+  loop while n < ITERATIONS
     set total +%= benchmark()!
     set n +%= 1
   end loop

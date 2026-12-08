@@ -11,18 +11,18 @@
 // descriptor rides along with the pointer, so passing the borrow to something
 // that takes it by reference tells that callee what it really has.
 
-fun take<T>(ref x: T): ?T
+fun take[T](ref x: T): ?T
   ret some (x@)
 end fun
 
-fun via<T>(ref xs: [T], i: index): ?T
+fun via[T](ref xs: [T], i: index): ?T
   ret take(ref xs[i]?)
 end fun
 
 // Reaching a list through a field of a borrowed aggregate first, so that the
 // element's descriptor is narrowed twice: once for the field and once for what
 // that field holds.
-fun first_of_field<T>(ref p: {xs: [T], n: u32}): ?T
+fun first_of_field[T](ref p: {xs: [T], n: u32}): ?T
   ret take(ref p.xs[: index / 0]?)
 end fun
 

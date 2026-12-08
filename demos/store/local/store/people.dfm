@@ -14,7 +14,7 @@ fun top_customers(n: index): ![(u64, u32, u64)]
     var spent: %{u32 -> u64} = %{}
     var orders: %{u32 -> u64} = %{}
     var o: index = 0
-    loop while o .< db.order_count()
+    loop while o < db.order_count()
         if db.is_sale(o)!
             let customer = db.order_customer(o)!
             call sales.add(mut spent, ref customer, sales.order_revenue(o)!)!
@@ -35,7 +35,7 @@ fun by_country(): ![(u64, string, u64)]
     var revenue: %{string -> u64} = %{}
     var buyers: %{string -> #{u32}} = %{}
     var o: index = 0
-    loop while o .< db.order_count()
+    loop while o < db.order_count()
         if db.is_sale(o)!
             let customer = db.order_customer(o)!
             let country = db.customer_country(customer)!
@@ -62,7 +62,7 @@ end fun
 fun by_tier(): ![(string, u64, u64, u64)]
     var members: %{string -> u64} = %{}
     var c: index = 0
-    loop while c .< db.customer_count()
+    loop while c < db.customer_count()
         call sales.add(mut members, ref db.customer_tier(db.customer_id_at(c)!)!, 1)!
         set c +!= 1
     end loop
@@ -71,7 +71,7 @@ fun by_tier(): ![(string, u64, u64, u64)]
     var buyers: %{u32 -> bool} = %{}
     var buying: %{string -> u64} = %{}
     var o: index = 0
-    loop while o .< db.order_count()
+    loop while o < db.order_count()
         if db.is_sale(o)!
             let customer = db.order_customer(o)!
             let tier = db.customer_tier(customer)!
@@ -86,7 +86,7 @@ fun by_tier(): ![(string, u64, u64, u64)]
     var rows: [(string, u64, u64, u64)] = []
     let tiers = ["gold", "silver", "bronze"]
     var i: index = 0
-    loop while i .< list.len(ref tiers)
+    loop while i < list.len(ref tiers)
         let tier = tiers[i]!@
         let m = map.get_or(ref members, ref tier, 0)
         let b = map.get_or(ref buying, ref tier, 0)
@@ -104,7 +104,7 @@ fun loyalty(): !(u64, u64, u64, u64)
     // together and in the order they came.
     var visits: [(u32, u32)] = []
     var o: index = 0
-    loop while o .< db.order_count()
+    loop while o < db.order_count()
         if db.is_sale(o)!
             call list.push(mut visits, (db.order_customer(o)!, db.order_day(o)!))
         end if
@@ -117,11 +117,11 @@ fun loyalty(): !(u64, u64, u64, u64)
     var gap_days: u64 = 0
     var gaps: u64 = 0
     var i: index = 0
-    loop while i .< list.len(ref visits)
+    loop while i < list.len(ref visits)
         let customer = visits[i]!.0
         let first = i
         var j = i +! 1
-        loop while j .< list.len(ref visits)
+        loop while j < list.len(ref visits)
             if visits[j]!.0 != customer
                 break
             end if
@@ -131,7 +131,7 @@ fun loyalty(): !(u64, u64, u64, u64)
             set j +!= 1
         end loop
         set buyers +!= 1
-        if j -! first .> 1
+        if j -! first > 1
             set repeat +!= 1
         end if
         set i = j

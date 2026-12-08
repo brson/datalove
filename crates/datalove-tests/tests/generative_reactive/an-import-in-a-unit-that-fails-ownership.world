@@ -9,11 +9,11 @@ type Enum0_0 = enum { atom Enum0_0V0, term Enum0_0V1 {| y1: { z9: i8 }, name0: o
 
 type Enum0_1 = enum { term Enum0_1V0 [%{string -> int}], term Enum0_1V1 u32, term Enum0_1V2 u64, term Enum0_1V3 u32 }
 
-fun gen0_0<T>(ref x: [T]): bool
+fun gen0_0[T](ref x: [T]): bool
   ret true
 end fun
 
-fun gen0_1<T>(a: T, b: T): bool where { T is fixedint, }
+fun gen0_1[T](a: T, b: T): bool where { T is fixedint, }
   ret a != b
 end fun
 

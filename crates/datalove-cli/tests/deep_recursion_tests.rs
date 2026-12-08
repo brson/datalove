@@ -63,7 +63,7 @@ fn generic_recursion_under_the_jit_is_not_bounded_by_the_rust_stack() {
     let dir = rmx::tempfile::tempdir().X();
     let script = dir.path().join("deep.dfs");
     std::fs::write(&script, "\
-fun down<T>(x: T, n: u32): u32
+fun down[T](x: T, n: u32): u32
   if n == 0
     ret 0
   end if

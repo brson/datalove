@@ -18,14 +18,14 @@ fun overview(): !(u64, u64, u64, u64, u64, u64)
     var revenue: u64 = 0
     var cost: u64 = 0
     var o: index = 0
-    loop while o .< db.order_count()
+    loop while o < db.order_count()
         if db.is_returned(o)!
             set returns +!= 1
         end if
         if db.is_sale(o)!
             set sales +!= 1
             var l: index = 0
-            loop while l .< db.line_count(o)!
+            loop while l < db.line_count(o)!
                 let qty: u64 = db.line_qty(o, l)!@
                 set units +!= qty
                 set revenue +!= db.line_revenue(o, l)!
@@ -45,10 +45,10 @@ fun by_category(): ![(u64, string, u64, u64)]
     var cost: %{string -> u64} = %{}
     var units: %{string -> u64} = %{}
     var o: index = 0
-    loop while o .< db.order_count()
+    loop while o < db.order_count()
         if db.is_sale(o)!
             var l: index = 0
-            loop while l .< db.line_count(o)!
+            loop while l < db.line_count(o)!
                 let category = db.product_category(db.line_product(o, l)!)!
                 let qty: u64 = db.line_qty(o, l)!@
                 call add(mut revenue, ref category, db.line_revenue(o, l)!)!
@@ -75,7 +75,7 @@ fun by_month(): ![(u32, u64, u64)]
     var revenue: %{u32 -> u64} = %{}
     var sales: %{u32 -> u64} = %{}
     var o: index = 0
-    loop while o .< db.order_count()
+    loop while o < db.order_count()
         if db.is_sale(o)!
             let month = db.order_day(o)! /! 30
             call add(mut revenue, ref month, order_revenue(o)!)!
@@ -96,10 +96,10 @@ fun top_products(n: index): ![(u64, u32, u64)]
     var units: %{u32 -> u64} = %{}
     var revenue: %{u32 -> u64} = %{}
     var o: index = 0
-    loop while o .< db.order_count()
+    loop while o < db.order_count()
         if db.is_sale(o)!
             var l: index = 0
-            loop while l .< db.line_count(o)!
+            loop while l < db.line_count(o)!
                 let product = db.line_product(o, l)!
                 let qty: u64 = db.line_qty(o, l)!@
                 call add(mut units, ref product, qty)!
@@ -122,11 +122,11 @@ fun returns_by_category(): ![(string, u64, u64)]
     var returned: %{string -> u64} = %{}
     var shipped: %{string -> u64} = %{}
     var o: index = 0
-    loop while o .< db.order_count()
+    loop while o < db.order_count()
         let is_return = db.is_returned(o)!
         let is_sale = db.is_sale(o)!
         var l: index = 0
-        loop while l .< db.line_count(o)!
+        loop while l < db.line_count(o)!
             let category = db.product_category(db.line_product(o, l)!)!
             if is_return
                 call add(mut returned, ref category, 1)!
@@ -151,7 +151,7 @@ end fun
 fun order_revenue(o: index): !u64
     var total: u64 = 0
     var l: index = 0
-    loop while l .< db.line_count(o)!
+    loop while l < db.line_count(o)!
         set total +!= db.line_revenue(o, l)!
         set l +!= 1
     end loop
@@ -159,6 +159,6 @@ fun order_revenue(o: index): !u64
 end fun
 
 // Add to a running total under a key, starting it at nothing.
-fun add<K>(mut totals: %{K -> u64}, ref key: K, amount: u64): !() where { K is ord, }
+fun add[K](mut totals: %{K -> u64}, ref key: K, amount: u64): !() where { K is ord, }
     ret map.add(mut totals, ref key, amount)
 end fun

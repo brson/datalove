@@ -301,7 +301,7 @@ Missing features, and the checker refusing what it should accept or accepting wh
 
 ```datalove
 var s = "a"
-loop while i .< 3
+loop while i < 3
   set s = "b"        // s is Live again here
   let t = s          // O007 -- but no iteration reads a moved s
   ...
@@ -391,7 +391,7 @@ because the comparison walks a value from its descriptor, so `ord.sorted`,
 are not the gap.
 
 **There is no way to say "any table".** Tables *are* generic per column --
-`fun ident<T>(t: {| x: T, y: u32 |})` compiles and runs, and
+`fun ident[T](t: {| x: T, y: u32 |})` compiles and runs, and
 `bind_type_params` unifies two table types column by column. What cannot be
 written is a signature whose *column list* is not fixed: a type parameter
 stands for a column's type, and nothing stands for the set of columns.
@@ -522,7 +522,7 @@ refused as a pattern is, or read as `T` in parentheses, is the open part.
 **Reproduced.** `let t: #{L} = #{}` with `L` recursive is T065, but
 `let s = #{x@}` with `x: L` is accepted and runs, and so does
 `%{x@ -> 1}`: the check is made of hints as they are converted, and an
-inferred type is never converted. A generic `fun one<T>(x: T): #{T} where
+inferred type is never converted. A generic `fun one[T](x: T): #{T} where
 { T is ord, }` called with an `L` builds a set of `L` the same way, since
 `ord` admits every type. The runtime orders a recursive value as any other,
 so nothing breaks; what the rule leaves open is whether recursive keys are
@@ -635,7 +635,7 @@ Cranelift). A call at the same binding as the last costs a compare per type
 parameter; any other rebuilds the table, instantiating every template entry.
 
 So a generic called alternately at two bindings rebuilds on every call. The
-plainest case is recursion at a growing type, `f<T>` calling `f<[T]>`, where no
+plainest case is recursion at a growing type, `f[T]` calling `f[[T]]`, where no
 two consecutive calls share a binding; a hot loop calling one generic at two
 types is the other. It is a cost only, never a wrong answer.
 

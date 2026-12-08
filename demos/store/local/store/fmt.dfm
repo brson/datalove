@@ -11,17 +11,17 @@ end fun
 
 // A count, with commas between the thousands: 1234567 is "1,234,567".
 fun count(n: u64): !string
-    if n .< 1000
+    if n < 1000
         ret ok digits(n)
     end if
     let high = n /! 1000
     let low = n -! high *! 1000
     var out = count(high)!
     call string.push_str(mut out, ref ",")
-    if low .< 10
+    if low < 10
         call string.push_str(mut out, ref "00")
     else
-        if low .< 100
+        if low < 100
             call string.push_str(mut out, ref "0")
         end if
     end if
@@ -36,7 +36,7 @@ fun money(cents: u64): !string
     var out = "$"
     call string.push_str(mut out, ref count(dollars)!)
     call string.push_str(mut out, ref ".")
-    if rest .< 10
+    if rest < 10
         call string.push_str(mut out, ref "0")
     end if
     call string.push_str(mut out, ref digits(rest))
@@ -74,7 +74,7 @@ end fun
 // Text padded on the right to a width, or cut to it.
 fun left(ref text: string, width: index): !string
     let len = string.char_count(ref text)
-    if len .> width
+    if len > width
         if string.slice(ref text, 0, width -! 1) |cut|
             var out = cut
             call string.push_str(mut out, ref "~")
@@ -82,7 +82,7 @@ fun left(ref text: string, width: index): !string
         end if
     end if
     var out = text@
-    if len .< width
+    if len < width
         call string.push_str(mut out, ref string.repeat(ref " ", width -! len))
     end if
     ret ok out

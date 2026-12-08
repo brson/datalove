@@ -18,7 +18,7 @@ import list.concat
 
 // Built here rather than taken from `sys/std`, so the failure does not depend
 // on the library.
-fun wrap<T>(x: T): [T]
+fun wrap[T](x: T): [T]
   var out: [T] = [x]
   ret out
 end fun
@@ -48,7 +48,7 @@ fun joined(ref a: [string], ref b: [string]): [string]
 end fun
 
 // A generic caller that still binds concretely, so it is ungated the same way.
-fun rev_via<T>(ref xs: [T]): index
+fun rev_via[T](ref xs: [T]): index
   ret len(ref xs)
 end fun
 
@@ -57,12 +57,12 @@ fun count_words(ref xs: [string]): index
 end fun
 
 // Maps and sets declare shapes too, and a map declares one per side.
-fun one_entry<K, V>(k: K, v: V): %{K -> V} where { K is ord, }
+fun one_entry[K, V](k: K, v: V): %{K -> V} where { K is ord, }
   var m: %{K -> V} = %{k -> v}
   ret m
 end fun
 
-fun one_member<T>(x: T): #{T} where { T is ord, }
+fun one_member[T](x: T): #{T} where { T is ord, }
   var s: #{T} = #{x}
   ret s
 end fun
@@ -95,7 +95,7 @@ debuglog with_member("m")
 // still covers the jit if the CLI ever stops compiling on the first call.
 var i: int = 0
 var last: [string] = []
-loop while i .< 200
+loop while i < 200
   set last = wrap_one("hot")
   set i = i + 1
 end loop

@@ -10,7 +10,6 @@ Sigils are defined in the `bcts` crate (`lexer.rs`).
 - `.` - Dot
   - Member access in import statements: `import u32.negate`
   - Field and tuple element access: `p.x`, `t.0`
-  - Part of comparison operators: `.<`, `.>`
   - Decimal point in float literals: `3.14`
 
 - `,` - Comma
@@ -106,10 +105,7 @@ Sigils are defined in the `bcts` crate (`lexer.rs`).
 - `[` `]` - BracketOpen, BracketClose
   - Lists: `[1, 2, 3]`
   - List types: `[u32]`
-
-- `<` `>` - AngleOpen, AngleClose
-  - Type parameters on a function: `fun pick_first<T>(a: T, b: T): T`
-  - Part of comparison operators: `.<`, `.>`
+  - Type parameters on a function: `fun pick_first[T](a: T, b: T): T`
 
 ### Earmuff Braces (Pipe-Delimited)
 
@@ -119,8 +115,6 @@ Sigils are defined in the `bcts` crate (`lexer.rs`).
 - `{|` `|}` - BracePipeOpen, BracePipeClose
   - Table types and literals: `{| x: u32, y: u32 |}`
 - `(|` `|)` - ParenPipeOpen, ParenPipeClose
-  - Reserved. Lexed and balanced by the bracer, not read by the parser
-- `<|` `|>` - AnglePipeOpen, AnglePipeClose
   - Reserved. Lexed and balanced by the bracer, not read by the parser
 
 ### Asymmetric Braces (close with `}`)
@@ -179,8 +173,8 @@ Compound assignment in `set`, as bare arithmetic: `set total += amount`.
   single `.`, so `1.5` is unaffected.
 
 ### Comparison Operators
-- `.<` - DotLess: Less than
-- `.>` - DotGreater: Greater than
+- `<` - Less: Less than
+- `>` - Greater: Greater than
 - `<=` - LessEquals: Less than or equal
 - `>=` - GreaterEquals: Greater than or equal
 - `==` - EqualsEquals: Equality

@@ -5,7 +5,7 @@
 // it, so a three-field tuple lost its last field and a `u8` overran its
 // neighbour.
 
-fun get_or<T>(x: enum { term Some T, atom None }, d: T): T
+fun get_or[T](x: enum { term Some T, atom None }, d: T): T
   match x
   case term Some v
     ret v

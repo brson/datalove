@@ -83,7 +83,7 @@ it calls free of overflow and invalid access on those inputs.
 | `contiguous_strides_number_the_elements_in_order` | same | row-major strides number a shape's elements in row-major order from 0, below the count, and column-major in column-major order; each is recognized as itself | rank to three, extents to 7 | 22 seconds |
 | `a_reshape_keeps_the_order_of_the_elements` | same | a reshape is refused exactly when the view is offset, not contiguous either way, or a different size, and otherwise keeps its order | ranks to three | 18 seconds |
 | `timestamp_range_is_the_date_range` | `crates/datalove-rtdt/src/temporal.rs` | the constants the other timestamp harnesses assume are `Timestamp::min` and `max` | -- | 2 seconds |
-| `time_order_is_time_of_day` | same | a time's field order, which `.<` compares, is its order through the day | every valid time | 2 seconds |
+| `time_order_is_time_of_day` | same | a time's field order, which `<` compares, is its order through the day | every valid time | 2 seconds |
 | `duration_sum_and_difference_undo_each_other` | same | a sum or difference of durations is valid and the other undoes it, and one is refused only where no duration is the answer | every pair of valid durations | 4 seconds |
 | `duration_negation_undoes_itself` | same | every duration but `(i64::MIN, 0)` negates, validly, to the other side of zero and back | every valid duration | 2 seconds |
 | `since_never_panics` | same | the time between two timestamps is a duration, adding it back gives the later, and its sign is their order | every pair of valid timestamps | 3 seconds |
@@ -237,7 +237,7 @@ dropped from `minimize` each failed the exhaustive test.
 The temporal types (`botdocs/plan-temporal-types.md`) are terms over tuples
 of integers, ordered field by field and checked by `is_valid` wherever bytes
 become one. Three claims rest on that. The field order is the order in time,
-which `.<` exposes. Every operation keeps a value valid, so the order keeps
+which `<` exposes. Every operation keeps a value valid, so the order keeps
 meaning it. And no rider function's `expect` fires on a valid value.
 
 Looking for what to prove found a bug in the second. A span negates field

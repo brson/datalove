@@ -2763,7 +2763,7 @@ fn analyze_loop<'db>(ctx: &mut AnalysisCtx<'_, 'db>, stmt: &StmtLoop<'db>, stmt_
     // The condition, which was not looked at here at all.
     //
     // It is read rather than consumed, like an `if`'s. And it can leave the
-    // function before the body is reached -- `loop while a -? b .< c` leaves
+    // function before the body is reached -- `loop while a -? b < c` leaves
     // where the subtraction goes under -- so what the function still owns has
     // to go with it. Nothing was dropped on that way out.
     //

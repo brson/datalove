@@ -20,7 +20,7 @@ pub use datalove_datafun_common::ParallelMode;
 const UNITS: &[(&str, bool)] = &[
     ("require module sys/std/list", false),
     ("require module sys/std/u8", false),
-    ("fun fib(n: int): int\n  if n .< 2\n    ret n\n  end if\n  ret fib(n - 1) + fib(n - 2)\nend fun", false),
+    ("fun fib(n: int): int\n  if n < 2\n    ret n\n  end if\n  ret fib(n - 1) + fib(n - 2)\nend fun", false),
     ("fib(20)", true),
     ("var xs: [u32] = [1]", false),
     ("call list.push(mut xs, 2)", false),

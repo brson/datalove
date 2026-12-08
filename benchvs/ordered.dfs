@@ -33,15 +33,15 @@ fun next(mut seed: u32): u32
 end fun
 
 // Whether `h[i]` sorts before `h[j]`.
-fun less_at<T>(ref h: [T], i: index, j: index): !bool where { T is ord, }
+fun less_at[T](ref h: [T], i: index, j: index): !bool where { T is ord, }
   ret ok ord.less(ref h[i]!, ref h[j]!)
 end fun
 
 // Add to a binary min-heap, sifting the new element up.
-fun heap_push<T>(mut h: [T], elem: T): !() where { T is ord, }
+fun heap_push[T](mut h: [T], elem: T): !() where { T is ord, }
   call list.push(mut h, elem)
   var i = list.len(ref h) -% 1
-  loop while i .> 0
+  loop while i > 0
     let parent = index.shift_right_wrapping(i -% 1, 1)
     if not less_at(ref h, i, parent)!
       break
@@ -54,7 +54,7 @@ end fun
 
 // Take the least element out of a binary min-heap, sifting the last one down
 // into its place.
-fun heap_pop<T>(mut h: [T]): !?T where { T is ord, }
+fun heap_pop[T](mut h: [T]): !?T where { T is ord, }
   let n = list.len(ref h)
   if n == 0
     ret ok none
@@ -70,7 +70,7 @@ fun heap_pop<T>(mut h: [T]): !?T where { T is ord, }
     end if
     var child = left
     let right = left +% 1
-    if right .< last
+    if right < last
       if less_at(ref h, right, left)!
         set child = right
       end if
@@ -86,7 +86,7 @@ end fun
 
 // The elements in order, by pushing every one onto a heap and popping them
 // all off.
-fun heapsort<T>(elems: [T]): ![T] where { T is ord, }
+fun heapsort[T](elems: [T]): ![T] where { T is ord, }
   var heap: [T] = []
   var rest = elems
   loop
@@ -109,11 +109,11 @@ end fun
 
 // How many elements sort before the one in front of them: zero for a sorted
 // list.
-fun out_of_order<T>(ref xs: [T]): !u32 where { T is ord, }
+fun out_of_order[T](ref xs: [T]): !u32 where { T is ord, }
   var count: u32 = 0
   var i: index = 1
   let n = list.len(ref xs)
-  loop while i .< n
+  loop while i < n
     if less_at(ref xs, i, i -% 1)!
       set count +%= 1
     end if
@@ -124,10 +124,10 @@ end fun
 
 // The first position in a sorted list whose element does not sort before
 // `elem`.
-fun lower_bound<T>(ref xs: [T], ref elem: T): !index where { T is ord, }
+fun lower_bound[T](ref xs: [T], ref elem: T): !index where { T is ord, }
   var low: index = 0
   var high = list.len(ref xs)
-  loop while low .< high
+  loop while low < high
     let mid = low +% index.shift_right_wrapping(high -% low, 1)
     if ord.less(ref xs[mid]!, ref elem)
       set low = mid +% 1
@@ -140,7 +140,7 @@ end fun
 
 // For each probe, its lower bound, plus one more where the element there sorts
 // together with it.
-fun search_all<T>(ref xs: [T], ref probes: [T]): !u32 where { T is ord, }
+fun search_all[T](ref xs: [T], ref probes: [T]): !u32 where { T is ord, }
   var total: u32 = 0
   let n = list.len(ref xs)
   for probe in ref probes
@@ -148,7 +148,7 @@ fun search_all<T>(ref xs: [T], ref probes: [T]): !u32 where { T is ord, }
     if u32.from_index(at) |position|
       set total +%= position
     end if
-    if at .< n
+    if at < n
       if ord.equal(ref xs[at]!, ref probe)
         set total +%= 1
       end if
@@ -158,14 +158,14 @@ fun search_all<T>(ref xs: [T], ref probes: [T]): !u32 where { T is ord, }
 end fun
 
 // How many elements of a sorted list differ from the one before.
-fun distinct<T>(ref xs: [T]): !u32 where { T is ord, }
+fun distinct[T](ref xs: [T]): !u32 where { T is ord, }
   let n = list.len(ref xs)
   if n == 0
     ret ok 0
   end if
   var count: u32 = 1
   var i: index = 1
-  loop while i .< n
+  loop while i < n
     if less_at(ref xs, i -% 1, i)!
       set count +%= 1
     end if
@@ -176,7 +176,7 @@ end fun
 
 // Sort `elems`, check the order, search it for `probes`, and count what is
 // distinct.
-fun checksum<T>(elems: [T], ref probes: [T]): !u32 where { T is ord, }
+fun checksum[T](elems: [T], ref probes: [T]): !u32 where { T is ord, }
   let sorted = heapsort(elems)!
   let bad = out_of_order(ref sorted)!
   let found = search_all(ref sorted, ref probes)!
@@ -196,7 +196,7 @@ end fun
 fun ints(mut seed: u32): [u32]
   var xs: [u32] = []
   var i: u32 = 0
-  loop while i .< SIZE
+  loop while i < SIZE
     if u32.rem_checked(next(mut seed), 500) |r|
       call list.push(mut xs, r)
     end if
@@ -208,7 +208,7 @@ end fun
 fun floats(mut seed: u32): [f64]
   var xs: [f64] = []
   var i: u32 = 0
-  loop while i .< SIZE
+  loop while i < SIZE
     if u32.rem_checked(next(mut seed), 500) |r|
       call list.push(mut xs, f64.from_u32(r) * 0.25)
     end if
@@ -220,7 +220,7 @@ end fun
 fun words(mut seed: u32): ![string]
   var xs: [string] = []
   var i: u32 = 0
-  loop while i .< SIZE
+  loop while i < SIZE
     call list.push(mut xs, word(next(mut seed))!)
     set i +%= 1
   end loop
@@ -230,7 +230,7 @@ end fun
 fun pairs(mut seed: u32): ![(string, u32)]
   var xs: [(string, u32)] = []
   var i: u32 = 0
-  loop while i .< SIZE
+  loop while i < SIZE
     let r = next(mut seed)
     call list.push(mut xs, (word(u32.shift_right_wrapping(r, 2))!, u32.bitand(r, 3)))
     set i +%= 1
@@ -255,7 +255,7 @@ fun run(): !u32
   var seed: u32 = 74755
   var total: u32 = 0
   var n: u32 = 0
-  loop while n .< ITERATIONS
+  loop while n < ITERATIONS
     set total +%= benchmark(mut seed)!
     set n +%= 1
   end loop

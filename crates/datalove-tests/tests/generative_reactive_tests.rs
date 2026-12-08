@@ -1121,7 +1121,7 @@ fn functions_across(entries: &[Entry]) -> (usize, usize) {
         }
         let names: Vec<String> = entry.source.lines()
             .filter_map(|line| line.strip_prefix("fun "))
-            .map(|rest| rest.split(['(', '<']).next().X().S())
+            .map(|rest| rest.split(['(', '[']).next().X().S())
             .collect();
         declaring += usize::from(!names.is_empty());
         declared.extend(names);

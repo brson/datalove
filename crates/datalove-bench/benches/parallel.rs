@@ -105,7 +105,7 @@ fn generate_module_source(module_idx: usize, num_functions: usize) -> String {
                 // Comparison does not propagate an expected type to a bare
                 // literal the way checked arithmetic does, so the bound is
                 // hinted while `i +! 1` below is not.
-                source.push_str("  loop while i .< :u32/10\n");
+                source.push_str("  loop while i < :u32/10\n");
                 source.push_str("    set result = result + n\n");
                 source.push_str("    set i = i +! 1\n");
                 source.push_str("  end loop\n");
@@ -120,7 +120,7 @@ fn generate_module_source(module_idx: usize, num_functions: usize) -> String {
                 ));
                 source.push_str("  let a = x + y\n");
                 source.push_str("  let b = a * 2\n");
-                source.push_str("  if b .> 1000\n");
+                source.push_str("  if b > 1000\n");
                 source.push_str("    ret b - 500\n");
                 source.push_str("  else\n");
                 source.push_str("    ret b + 500\n");
@@ -136,7 +136,7 @@ fn generate_module_source(module_idx: usize, num_functions: usize) -> String {
                 source.push_str("  let x = val?\n");
                 source.push_str("  let y = x * 3\n");
                 source.push_str("  let z = y + 100\n");
-                source.push_str("  if z .> 500\n");
+                source.push_str("  if z > 500\n");
                 source.push_str("    ret some(z - 200)\n");
                 source.push_str("  else\n");
                 source.push_str("    ret some z\n");
@@ -152,7 +152,7 @@ fn generate_module_source(module_idx: usize, num_functions: usize) -> String {
                 source.push_str("  var result: int = a\n");
                 source.push_str("  if cond\n");
                 source.push_str("    set result = result + b\n");
-                source.push_str("    if result .> 100\n");
+                source.push_str("    if result > 100\n");
                 source.push_str("      set result = result * 2\n");
                 source.push_str("    else\n");
                 source.push_str("      set result = result + 50\n");

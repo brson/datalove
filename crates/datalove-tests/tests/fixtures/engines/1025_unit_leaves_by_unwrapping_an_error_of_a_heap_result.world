@@ -40,7 +40,7 @@ scriptunit-fragment
 // drops of the statement after it.
 
 var c: int = 0
-loop while c .< 2
+loop while c < 2
     set c = c + 1
 end loop
 let r: !string = ok "r"

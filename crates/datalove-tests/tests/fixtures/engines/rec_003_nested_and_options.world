@@ -16,7 +16,7 @@ fun depth(ref t: T): int
     for slot in ref t
         if slot@ |inner|
             let d = depth(ref inner) + 1
-            if d .> best
+            if d > best
                 set best = d@
             end if
         end if

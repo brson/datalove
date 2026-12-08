@@ -184,7 +184,7 @@ mod tests {
         IrType::List(Box::new(t))
     }
 
-    /// `fun f<T, U>(x: T, ys: [U]): (T, [U])`, which calls `g<[T]>` and
+    /// `fun f[T, U](x: T, ys: [U]): (T, [U])`, which calls `g[[T]]` and
     /// keeps a `var` of `?U`.
     fn generic() -> IrCodeUnit {
         let pair = IrType::Tuple(vec![t(0), list(t(1))]);

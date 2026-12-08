@@ -16,7 +16,7 @@ fun build(depth: u32, mut count: u32): !Tree
     ret ok arr
   end if
   var i: u32 = 0
-  loop while i .< 4
+  loop while i < 4
     call list.push(mut arr, some build(depth -! 1, mut count)!)
     set i = i +! 1
   end loop
@@ -64,7 +64,7 @@ end fun
 
 var piles: [[Disk]] = [[], [], []]
 var size: u32 = 6
-loop while size .> 0
+loop while size > 0
   let pushed = push_disk(mut piles, 0, { size = size, next = [] })
   set size = size -! 1
 end loop

@@ -1190,7 +1190,7 @@ mod tests {
     /// Every date in range, in field order, is the day after the one before,
     /// and reads back from its day count; the days either side of the range
     /// are no date. So a date's field order is its order in time, which is
-    /// what `.<` on dates compares, and the two conversions are inverses over
+    /// what `<` on dates compares, and the two conversions are inverses over
     /// the whole range. Seven million dates, which is quicker to walk than to
     /// prove.
     #[test]
@@ -1304,7 +1304,7 @@ mod kani_proofs {
         assert_eq!(Timestamp::max(), Timestamp { secs: MAX_TIMESTAMP_SECS, nanos: 999_999_999 });
     }
 
-    /// A time's field order is its order through the day, which is what `.<`
+    /// A time's field order is its order through the day, which is what `<`
     /// on times compares.
     #[kani::proof]
     fn time_order_is_time_of_day() {

@@ -49,7 +49,7 @@ in `sys/std/ord` reaches a `[{| ... |}]`: `sorted`, `contains`, `index_of`,
 `count_of`, `least`, `greatest`, `is_sorted`, `binary_search`, `deduped`. That
 is also what lets a table be a set element or a map key.
 
-`==` and `.<` refuse a table, but they refuse a list too, and `.<` a string;
+`==` and `<` refuse a table, but they refuse a list too, and `<` a string;
 `ord` is the way to compare anything else.
 
 **Nothing reads a part of one.** `t.x` is F068, "has no fields", `t[i]?` is
@@ -72,7 +72,7 @@ inert as a structure.
 It is *not* that tables cannot be generic. They already are, per column:
 
 ```datalove
-fun ident<T>(t: {| x: T, y: u32 |}): {| x: T, y: u32 |}    // compiles, runs
+fun ident[T](t: {| x: T, y: u32 |}): {| x: T, y: u32 |}    // compiles, runs
 ```
 
 `bind_type_params` unifies two table types column by column, and a table
@@ -202,7 +202,7 @@ feature and leaves the data-side wants doing all the work.
 
 ## H1: a `table` bound
 
-`fun len<T>(ref t: T): index where { T is table, }`, joining `ord`, `float` and
+`fun len[T](ref t: T): index where { T is table, }`, joining `ord`, `float` and
 `fixedint`.
 
 The bound machinery exists and the runtime dispatches on descriptors already, so
@@ -222,10 +222,10 @@ Make the column list *be* a type, and `{| x: u32, y: string |}` sugar for
 Then the row is an ordinary parameter and the signatures write themselves:
 
 ```datalove
-fun len<R>(ref t: table R): index
-fun push_row<R>(mut t: table R, row: R)
-fun row_at<R>(ref t: table R, i: index): ?R
-fun clear<R>(mut t: table R)
+fun len[R](ref t: table R): index
+fun push_row[R](mut t: table R, row: R)
+fun row_at[R](ref t: table R, i: index): ?R
+fun clear[R](mut t: table R)
 ```
 
 And so do the natives, which is the half H1 cannot reach.
@@ -255,7 +255,7 @@ callee knows nothing about it.
 
 ## H3: row polymorphism
 
-`fun sum_x<R>(ref t: table {x: u32 | R}): u32` -- a function over any table
+`fun sum_x[R](ref t: table {x: u32 | R}): u32` -- a function over any table
 whose row has at least an `x: u32`.
 
 **The runtime half is nearly free now.** Descriptors carry field names
@@ -458,7 +458,7 @@ reading, comptime for construction.**
 ### Why presence belongs to the type system
 
 ```datalove
-fun total_x<R>(ref t: table {x: u32 | R}): u32
+fun total_x[R](ref t: table {x: u32 | R}): u32
 ```
 
 This reads as a signature, and the checker learns something structural from it:
@@ -466,7 +466,7 @@ inside the body, `t.x` *is* a `[u32]`, with no further step. The comptime versio
 is strictly worse:
 
 ```datalove
-fun total_x<R>(ref t: table R): u32 where { has_column(R, "x", u32), }
+fun total_x[R](ref t: table R): u32 where { has_column(R, "x", u32), }
 ```
 
 The constraint is a boolean. Having checked it, the checker knows nothing it can
@@ -556,7 +556,7 @@ This is the useful decomposition, because the tiers need very different things.
 
 | Tier | Operations | What it needs |
 |---|---|---|
-| **Preserving** | filter, sort, reverse, head, tail, slice, distinct, concat, sample | **H2 alone.** `fun filter<R>(t: table R, ref mask: [bool]): table R` is writable the day a row type exists |
+| **Preserving** | filter, sort, reverse, head, tail, slice, distinct, concat, sample | **H2 alone.** `fun filter[R](t: table R, ref mask: [bool]): table R` is writable the day a row type exists |
 | **Shrinking** | select, drop | row subtraction, or written by hand per schema pair |
 | **Growing** | with_column, derive, rename | row extension, or by hand |
 | **Combining** | join, union | row concatenation with disjointness |

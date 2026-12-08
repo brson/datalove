@@ -13,7 +13,7 @@ scriptunit-fragment
 // written takes that path: an edit can lose it, so check a changed version
 // fails without the copy.
 
-fun pair<K, V>(k: K, v: V): %{K -> V} where { K is ord, }
+fun pair[K, V](k: K, v: V): %{K -> V} where { K is ord, }
   ret %{k -> v}
 end fun
 

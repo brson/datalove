@@ -23,10 +23,10 @@ end fun
 
 fun signum(self: i8): i8
   let zero: i8 = 0
-  if self .> zero
+  if self > zero
     ret 1
   else
-    if self .< zero
+    if self < zero
       ret -1
     else
       ret zero
@@ -36,12 +36,12 @@ end fun
 
 fun is_positive(self: i8): bool
   inline
-  ret self .> 0
+  ret self > 0
 end fun
 
 fun is_negative(self: i8): bool
   inline
-  ret self .< 0
+  ret self < 0
 end fun
 
 // Absolute value. None for MIN, whose magnitude is one more than MAX.
@@ -64,7 +64,7 @@ end fun
 
 // Wrapping absolute value. MIN stays MIN.
 fun abs_wrapping(self: i8): i8
-  if self .< 0
+  if self < 0
     ret -%self
   else
     ret self
@@ -438,13 +438,13 @@ end fun
 // Self brought inside the range from min_val to max_val, or none if min_val
 // is above max_val, which makes no range.
 fun clamp(self: i8, min_val: i8, max_val: i8): ?i8
-  if min_val .> max_val
+  if min_val > max_val
     ret none
   end if
-  if self .< min_val
+  if self < min_val
     ret some min_val
   else
-    if self .> max_val
+    if self > max_val
       ret some max_val
     else
       ret some self

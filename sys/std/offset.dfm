@@ -44,10 +44,10 @@ fun signum(self: offset): offset
   let zero: offset = 0
   let one: offset = 1
   let neg_one: offset = -1
-  if self .> zero
+  if self > zero
     ret one
   else
-    if self .< zero
+    if self < zero
       ret neg_one
     else
       ret zero
@@ -57,12 +57,12 @@ end fun
 
 fun is_positive(self: offset): bool
   inline
-  ret self .> 0
+  ret self > 0
 end fun
 
 fun is_negative(self: offset): bool
   inline
-  ret self .< 0
+  ret self < 0
 end fun
 
 // Absolute value. None for MIN, whose magnitude is one more than MAX.
@@ -85,7 +85,7 @@ end fun
 
 // Wrapping absolute value. MIN stays MIN.
 fun abs_wrapping(self: offset): offset
-  if self .< 0
+  if self < 0
     ret -%self
   else
     ret self
@@ -471,13 +471,13 @@ end fun
 // Self brought inside the range from min_val to max_val, or none if min_val
 // is above max_val, which makes no range.
 fun clamp(self: offset, min_val: offset, max_val: offset): ?offset
-  if min_val .> max_val
+  if min_val > max_val
     ret none
   end if
-  if self .< min_val
+  if self < min_val
     ret some min_val
   else
-    if self .> max_val
+    if self > max_val
       ret some max_val
     else
       ret some self

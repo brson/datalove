@@ -12,8 +12,8 @@ module local/test/main
 // it from its own, so it runs, and stops where the program's base case stops
 // it.
 
-fun nest<T>(x: T, n: u32): !u32
-  if n .< 1
+fun nest[T](x: T, n: u32): !u32
+  if n < 1
     debuglog x
     ret ok 0
   end if

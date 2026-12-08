@@ -96,7 +96,7 @@ scriptunit-fragment
 
 var over: [string] = []
 for c, amount in ref spent
-  if amount .> budget[c]!
+  if amount > budget[c]!
     call list.push(mut over, c@)
   end if
 end for

@@ -13,19 +13,19 @@ module local/test/main
 // nothing to destroy. A destination reached through a reference -- the tuple
 // fields below -- goes through the same pointer.
 
-fun copy_out<T>(src: T, out dst: T): bool
+fun copy_out[T](src: T, out dst: T): bool
   set dst = src
   ret true
 end fun
 
 // A type parameter under an option, on the way out.
-fun wrap_out<T>(src: T, out dst: ?T): bool
+fun wrap_out[T](src: T, out dst: ?T): bool
   set dst = some src
   ret true
 end fun
 
 // Two out parameters at once, of different types.
-fun pair_out<A, B>(a: A, b: B, out first: A, out second: B): bool
+fun pair_out[A, B](a: A, b: B, out first: A, out second: B): bool
   set first = a
   set second = b
   ret true

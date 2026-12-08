@@ -19,7 +19,7 @@ import set.insert
 fun count_up(n: index): index
   var built: [index] = []
   var i: index = : index / 0
-  loop while i .< n
+  loop while i < n
     call push(mut built, i)
     set i +%= 1
   end loop
@@ -38,7 +38,7 @@ end fun
 fun count_up_set(n: index): index
   var built: #{index} = #{}
   var i: index = : index / 0
-  loop while i .< n
+  loop while i < n
     let added = insert(mut built, i)
     set i +%= 1
   end loop

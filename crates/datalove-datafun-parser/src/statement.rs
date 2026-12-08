@@ -952,13 +952,13 @@ statements that run belong in a function or a script")
             }
         };
 
-        // Type parameters, if the name is followed by `<...>`. Angle brackets
-        // are bracers, so this arrives as a single branch.
+        // Type parameters, if the name is followed by `[...]`, which arrives
+        // from the bracer as a single branch.
         let (type_params, type_bounds) = match self.peek() {
-            Some(TreeToken::Branch { sigil: Sigil::AngleOpen, .. }) => {
+            Some(TreeToken::Branch { sigil: Sigil::BracketOpen, .. }) => {
                 match self.next() {
                     Some(TreeToken::Branch { inner, .. }) => self.parse_type_params(inner),
-                    _ => unreachable!("peeked an angle branch"),
+                    _ => unreachable!("peeked a bracket branch"),
                 }
             }
             _ => (Vec::new(), Vec::new()),
@@ -1041,7 +1041,7 @@ statements that run belong in a function or a script")
         })
     }
 
-    /// Parse the type parameter names inside `<...>` on a function signature.
+    /// Parse the type parameter names inside `[...]` on a function signature.
     ///
     /// The bounds come separately, from the `where` clause at the end of the
     /// signature, so this gives an empty bound for each name and the clause
@@ -1854,10 +1854,10 @@ statements that run belong in a function or a script")
 
         // Type parameters, spelled as they are on a regular function.
         let (type_params, type_bounds) = match self.peek() {
-            Some(TreeToken::Branch { sigil: Sigil::AngleOpen, .. }) => {
+            Some(TreeToken::Branch { sigil: Sigil::BracketOpen, .. }) => {
                 match self.next() {
                     Some(TreeToken::Branch { inner, .. }) => self.parse_type_params(inner),
-                    _ => unreachable!("peeked an angle branch"),
+                    _ => unreachable!("peeked a bracket branch"),
                 }
             }
             _ => (Vec::new(), Vec::new()),

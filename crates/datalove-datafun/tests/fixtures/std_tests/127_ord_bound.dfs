@@ -31,13 +31,13 @@ import list.get
 //
 // It is the weakest bound there is: every type has a total order, so `ord`
 // admits every type. What it says is that the order may be used, which without
-// it nothing can -- `.<` is a numeric operator, and `==` is refused for a list
+// it nothing can -- `<` is a numeric operator, and `==` is refused for a list
 // or anything holding a type parameter, whether or not a generic is involved.
 // So these reach further than the operators do.
 //
 // The order is the one sets and maps keep their keys in, which walks a value
 // structurally. For floats it is IEEE 754-2008 `totalOrder`, so it differs
-// from `.<` over NaN and signed zero and over nothing else.
+// from `<` over NaN and signed zero and over nothing else.
 
 // The comparisons, over types the operators cannot reach at all.
 let words = ("pear", "apple")
@@ -89,7 +89,7 @@ let looking = (contains(ref strings, ref needle), contains(ref strings, ref miss
 
 // A set built over a type parameter orders its elements by the same relation,
 // so a signed element is where it used to come back in the wrong order.
-fun gather<T>(a: T, b: T, c: T): [T] where { T is ord, }
+fun gather[T](a: T, b: T, c: T): [T] where { T is ord, }
   var held: #{T} = #{}
   let first = insert(mut held, a)
   let second = insert(mut held, b)
@@ -100,7 +100,7 @@ end fun
 // Borrowing a type parameter from one generic into another, which once meant
 // unpacking a narrow value from its wrapper first, there being no address to
 // lend.
-fun smallest_of<T>(a: T, b: T): T where { T is ord, }
+fun smallest_of[T](a: T, b: T): T where { T is ord, }
   ret min(a, b)
 end fun
 
@@ -117,12 +117,12 @@ let forwarded = (smallest_of(: i8 / 3, : i8 / -3), smallest_of("b", "a"),
 // rather than copying out of it made the read and the write the same memory,
 // so the drop freed the element just stored and left the one it was given --
 // freeing one thing twice, once here and once at the end.
-fun adjacent_equal<T>(ref self: [T]): index where { T is ord, }
+fun adjacent_equal[T](ref self: [T]): index where { T is ord, }
   var pairs: index = : index / 0
   var previous: ?T = none
   let n = len(ref self)
   var i: index = : index / 0
-  loop while i .< n
+  loop while i < n
     if get(ref self, i) |elem|
       if previous |before|
         let same = equal(ref before, ref elem)

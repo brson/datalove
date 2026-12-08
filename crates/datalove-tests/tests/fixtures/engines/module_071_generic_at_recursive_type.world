@@ -11,11 +11,11 @@ module local/test/main
 // know `rec`, and followed the cycle until the stack ran out. Found by
 // worldgen_engine_tests under the jitspec engine.
 
-fun wrap<T>(x: T): ?T
+fun wrap[T](x: T): ?T
   ret some x
 end fun
 
-fun pick<T>(a: T, b: T, first: bool): T
+fun pick[T](a: T, b: T, first: bool): T
   if first
     ret a
   end if
@@ -25,14 +25,14 @@ end fun
 fun count(n: u32): !u32
   var total: u32 = 0
   var i: u32 = 0
-  loop while i .< n
+  loop while i < n
     let leaf: rec R (f64, [R]) = (: f64 / 1.5, : [rec R (f64, [R])] / [])
     let tree: rec R (f64, [R]) = (: f64 / 0.5, : [rec R (f64, [R])] / [leaf])
     let other: rec R (f64, [R]) = (: f64 / 2.5, : [rec R (f64, [R])] / [])
-    let chosen = pick(tree, other, i .< 3)
+    let chosen = pick(tree, other, i < 3)
     if wrap(chosen) |t|
       let (v, kids) = t
-      if v .< 1.0
+      if v < 1.0
         set total +%= 1
       end if
     end if
@@ -56,7 +56,7 @@ debuglog count(50)
 let tree: rec R (f64, [R]) = (: f64 / 0.5, : [rec R (f64, [R])] / [(: f64 / 1.5, : [rec R (f64, [R])] / [])])
 var wrapped: u32 = 0
 var i: u32 = 0
-loop while i .< 50
+loop while i < 50
   if wrap(tree@) |t|
     set wrapped +%= 1
   end if

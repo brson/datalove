@@ -499,7 +499,7 @@ filters on bound variables:
 ```datalove
 from facts
   given term Age (person, age)
-  where age .> 18
+  where age > 18
   yield term Adult person@
 end from
 ```
@@ -517,7 +517,7 @@ from parents
   given term Parent (x, y)
 from ages
   given term Age (y, age)
-  where age .> 18
+  where age > 18
   select (x, y, age)
 end from
 ```
@@ -1027,7 +1027,7 @@ The mapping is almost direct:
 | `from facts` | `from f in facts` | Source |
 | `given term Parent (x, y)` | `where f is Parent` + destructure | Filter + bind |
 | multiple `given` with shared var | multiple `from` + `where` on shared | SelectMany + equijoin |
-| `where age .> 18` | `where age > 18` | Filter |
+| `where age > 18` | `where age > 18` | Filter |
 | `select child` | `select child` | Projection |
 | `yield term Ancestor (x, y)@` | `select new Ancestor(x, y)` | Construction |
 | `count` | `.Count()` | Aggregation |

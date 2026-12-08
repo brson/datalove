@@ -9,7 +9,7 @@ require module sys/std/map
 var s: #{u32} = #{}
 var m: %{u32 -> u32} = %{}
 var i: u32 = : u32 / 0
-loop while i .< : u32 / 300
+loop while i < : u32 / 300
   let inserted = set.insert(mut s, i)
   call map.insert(mut m, i, i *! : u32 / 2)
   set i = i +! : u32 / 1
@@ -18,7 +18,7 @@ end loop
 // Leave every seventh.
 set i = : u32 / 0
 var j: u32 = : u32 / 0
-loop while i .< : u32 / 300
+loop while i < : u32 / 300
   if j != : u32 / 0
     let removed = set.remove(mut s, ref i)
     let was = map.remove(mut m, ref i)

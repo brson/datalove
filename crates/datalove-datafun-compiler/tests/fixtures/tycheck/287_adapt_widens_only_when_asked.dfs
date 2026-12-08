@@ -19,7 +19,7 @@ fun widen_return(n: u8): int
 end fun
 
 fun widen_across_comparison(a: u8, b: int): bool
-  ret a@ .< b
+  ret a@ < b
 end fun
 
 let widened: Colour = (atom Red)@

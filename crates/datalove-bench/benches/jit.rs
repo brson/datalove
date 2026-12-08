@@ -165,7 +165,7 @@ workload!(
 fun run_one(n: u32): !u32
   var i: u32 = 0
   var accum: u32 = 0
-  loop while i .< n
+  loop while i < n
     set accum = accum +! 1
     set i = i +! 1
   end loop
@@ -175,7 +175,7 @@ end fun
 fun run_many(repeat: u32, n: u32): !u32
   var i: u32 = 0
   var accum: u32 = 0
-  loop while i .< repeat
+  loop while i < repeat
     set accum = accum +! run_one(n)!
     set i = i +! 1
   end loop
@@ -197,7 +197,7 @@ end fun
 fun many_calls(n: u32): !u32
   var i: u32 = 0
   var acc: u32 = 0
-  loop while i .< n
+  loop while i < n
     set acc = acc +! small(i)
     set i = i +! 1
   end loop
@@ -213,7 +213,7 @@ workload!(
     recursive,
     r#"
 fun fib(n: int): int
-    if n .< 2
+    if n < 2
         ret n
     else
         ret fib(n - 1) + fib(n - 2)
@@ -243,7 +243,7 @@ end fun
 fun drive(n: u32): !u32
   var i: u32 = 0
   var acc: u32 = 0
-  loop while i .< n
+  loop while i < n
     set acc = acc +! top(i)
     set i = i +! 1
   end loop
@@ -270,7 +270,7 @@ import ord.sorted
 fun build(n: int): [int]
     var out: [int] = []
     var i: int = 0
-    loop while i .< n
+    loop while i < n
       call push(mut out, n - i)
       set i = i + 1
     end loop
@@ -280,7 +280,7 @@ end fun
 fun drive(reps: int, n: int): int
     var acc: int = 0
     var k: int = 0
-    loop while k .< reps
+    loop while k < reps
       let xs = build(n@)
       let s = sorted(ref xs)
       set acc = acc + 1
@@ -307,7 +307,7 @@ import list.len
 fun build(n: int): [int]
     var out: [int] = []
     var i: int = 0
-    loop while i .< n
+    loop while i < n
       call push(mut out, 1)
       set i = i + 1
     end loop
@@ -317,7 +317,7 @@ end fun
 fun drive(reps: int, n: int): int
     var acc: int = 0
     var k: int = 0
-    loop while k .< reps
+    loop while k < reps
       let xs = build(n@)
       set acc = acc + 1
       set k = k + 1

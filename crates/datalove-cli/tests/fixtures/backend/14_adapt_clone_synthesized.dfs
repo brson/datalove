@@ -17,7 +17,7 @@ type Held = enum { atom Nothing, term Text string }
 fun count(h: Held): !u32
   var i: u32 = 0
   var seen: u32 = 0
-  loop while i .< 3
+  loop while i < 3
     match h@
     case atom Nothing
       set seen = seen +! 1

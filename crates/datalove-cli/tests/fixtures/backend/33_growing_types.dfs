@@ -5,24 +5,24 @@
 // map each grow differently, and a deep enough chain of large values takes the
 // shadow stack past a chunk boundary and back.
 
-fun nest_pair<T>(x: T, n: u32): !u32
-  if n .< 1
+fun nest_pair[T](x: T, n: u32): !u32
+  if n < 1
     debuglog x
     ret ok 0
   end if
   ret ok (nest_pair((x@, x), n -! 1)! +! 1)
 end fun
 
-fun nest_opt<T>(x: T, n: u32): !u32
-  if n .< 1
+fun nest_opt[T](x: T, n: u32): !u32
+  if n < 1
     debuglog x
     ret ok 0
   end if
   ret ok (nest_opt(some x, n -! 1)! +! 1)
 end fun
 
-fun nest_map<T>(x: T, n: u32): !u32
-  if n .< 1
+fun nest_map[T](x: T, n: u32): !u32
+  if n < 1
     debuglog x
     ret ok 0
   end if
@@ -30,8 +30,8 @@ fun nest_map<T>(x: T, n: u32): !u32
   ret ok (nest_map(m, n -! 1)! +! 1)
 end fun
 
-fun deep<T>(x: T, n: u32): !T
-  if n .< 1
+fun deep[T](x: T, n: u32): !T
+  if n < 1
     ret ok x
   end if
   ret ok deep(x, n -! 1)!

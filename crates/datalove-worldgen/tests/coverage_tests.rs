@@ -234,7 +234,7 @@ impl Coverage {
 
 /// The type parameters a body is being read under.
 ///
-/// `fun f<T>(x: T)` writes `T` where a type goes, and the datalit type parser
+/// `fun f[T](x: T)` writes `T` where a type goes, and the datalit type parser
 /// has no reason to know it is a parameter rather than the name of an alias --
 /// both arrive as `TypeHint::Alias`. Without this, a generic body would report
 /// aliases as thoroughly covered while no alias had ever been referred to.
