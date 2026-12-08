@@ -362,6 +362,8 @@ These are refinements, could be optional:
 - Updates vs overwrites
 - Takes and revives
 - Compile break/fix
+
+todo: put diffs of the changed examples side-by-side.
 -->
 
 
@@ -377,6 +379,8 @@ let b = 1
 // unit 3
 let c = a + b
 ```
+
+Each unit defines a fresh binding.
 
 Fresh-run result: `c == 11`.
 
@@ -407,6 +411,8 @@ var b = 100
 // unit 3
 set b = a + b + 1
 ```
+
+This time unit 3 overwrites unit 2's binding `b`.
 
 Fresh-run result: `b == 1101`.
 
@@ -439,6 +445,9 @@ var b = 100
 // unit 3
 set b = a + b + 1
 ```
+
+The same example as last time.
+Unit 3 overwrites unit 2's binding `b`.
 
 Fresh-run result: `b == 1101`.
 
