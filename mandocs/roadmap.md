@@ -50,7 +50,6 @@ Focus on ergonomic scripting experience and the REPL.
 
 ## On deck
 
-- more math / logical / calculator operators
 - recursive types post and docs
 - update documentation for temporal types
 - update learn.dfs
@@ -66,9 +65,7 @@ Focus on ergonomic scripting experience and the REPL.
 - work stacks for runtime traversals / dtors
 - interactive math ergonomics
 - rational numbers
-- date-time types
 - enum subtyping
-- tuned generics specialization
 - lazy lowering
 - lazy lowering of consts
 
