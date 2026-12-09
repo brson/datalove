@@ -117,8 +117,22 @@ fn substitute(unit: &mut IrCodeUnit, subst: &ValueMap<Operand>) {
     }
 }
 
+/// The type of `op`, where it is a value or a parameter.
+fn operand_type<'u>(unit: &'u IrCodeUnit, op: &Operand) -> Option<&'u IrType> {
+    match op {
+        Operand::Value(v) => Some(&unit.value_types[v.0 as usize]),
+        Operand::Param(p) => unit.function_context().map(|ctx| &ctx.param_types[p.0 as usize]),
+        _ => None,
+    }
+}
+
 /// Copies of values that cannot change, replaced by their sources. Whether
 /// any were.
+///
+/// A copy that changes the type is kept: a term is laid out as its payload,
+/// and a copy reads one as the other, as `-!` on a duration reads its seconds
+/// and nanoseconds from the tuple it carries. Its source in its place would
+/// have the fields of a tuple taken from a term, which no backend can do.
 fn forward_copies(unit: &mut IrCodeUnit) -> bool {
     let named = named_by_reference(unit);
     let mut subst = ValueMap::with_capacity(unit.value_count);
@@ -126,6 +140,7 @@ fn forward_copies(unit: &mut IrCodeUnit) -> bool {
         for instr in &block.instructions {
             if let Instruction::Copy { dest, src } = instr
                 && unchanging(unit, src)
+                && operand_type(unit, src) == Some(&unit.value_types[dest.0 as usize])
                 && (matches!(src, Operand::Value(_)) || !named.contains(dest))
             {
                 subst.insert(*dest, src.C());
@@ -787,5 +802,38 @@ mod tests {
         let mut unit = made_then_dropped(Instruction::ListNew { dest: v(1), elements: vec![] }, vec![set]);
         assert!(!remove_empty_drops(&mut unit));
         assert_eq!(drops(&unit), 1);
+    }
+
+    /// A term read as the tuple it carries, as `-!` on a duration does, and
+    /// its first field taken.
+    fn field_of_a_term_read_as_its_payload() -> IrCodeUnit {
+        let tuple = IrType::Tuple(vec![IrType::I64, IrType::I32]);
+        let mut unit = function(vec![block(0, vec![], vec![
+            Instruction::Move { dest: v(1), src: Operand::Value(v(0)) },
+            Instruction::Copy { dest: v(2), src: Operand::Value(v(1)) },
+            Instruction::GetField { dest: v(3), src: Operand::Value(v(2)), field_index: 0 },
+        ], ret(Operand::Value(v(3))))]);
+        unit.value_types[0] = tuple.C();
+        unit.value_types[1] = IrType::Term("duration".S(), Box::new(tuple.C()));
+        unit.value_types[2] = tuple;
+        unit.value_types[3] = IrType::I64;
+        unit
+    }
+
+    #[test]
+    fn a_copy_that_changes_the_type_is_kept() {
+        let mut unit = field_of_a_term_read_as_its_payload();
+        assert!(!forward_copies(&mut unit));
+        assert_eq!(unit.blocks[0].instructions[2],
+            Instruction::GetField { dest: v(3), src: Operand::Value(v(2)), field_index: 0 });
+    }
+
+    #[test]
+    fn a_copy_of_the_same_type_is_forwarded() {
+        let mut unit = field_of_a_term_read_as_its_payload();
+        unit.value_types[1] = unit.value_types[0].C();
+        assert!(forward_copies(&mut unit));
+        assert_eq!(unit.blocks[0].instructions[1],
+            Instruction::GetField { dest: v(3), src: Operand::Value(v(1)), field_index: 0 });
     }
 }

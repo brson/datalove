@@ -1,0 +1,32 @@
+----------
+module local/test/main
+----------
+
+// `-!` and `+?` on durations read each one's seconds and nanoseconds by
+// copying the term to the tuple it carries and taking its fields. A call to
+// an inline function, as `duration.to_string` is, has the function
+// simplified after, and the simplifier replaced each copy by its source: the
+// fields were taken from the term. The IR walker and the C backend's runtime
+// panicked, and Cranelift too. Found by worldgen_engine_tests, seeds 1000355
+// and 1000892.
+
+require module sys/std/duration
+
+fun negated(): !string
+    ret ok duration.to_string(-!(: duration / #-PT89242H0.563344555S))
+end fun
+
+fun summed(): ?string
+    ret some duration.to_string((: duration / #-PT96734H471M333.57500587S) +? (: duration / #-PT19894H878M683S))
+end fun
+
+----------
+scriptunit-fragment
+----------
+
+require module local/test/main
+import main.negated
+import main.summed
+
+debuglog negated()
+debuglog summed()

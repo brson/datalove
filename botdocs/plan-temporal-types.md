@@ -399,3 +399,13 @@ Cranelift compiled a `copy` of an aggregate from a place as the place's
 address, so `let c = a` of a `mut` parameter changed when `a` was set after.
 `compile_copy_value` in `datalove-datafun-cranelift` now copies the bytes;
 `1059_copy_of_a_mut_parameter` is the fixture.
+
+Then `worldgen_engine_tests` found that lowering duration arithmetic to its
+fields broke where a function also called an inline one, as every function
+of `sys/std/duration` is. `duration_parts` reads a duration's seconds and
+nanoseconds by a `copy` of the term to the tuple it carries; inlining runs
+`simplify`, whose copy forwarding put the term in the tuple's place, and the
+fields were taken from a term. The IR walker and the C backend's runtime
+panicked, and Cranelift. Copy forwarding now keeps a copy that changes the
+type; `1060_duration_arithmetic_in_a_function_with_an_inline_call` is the
+fixture.

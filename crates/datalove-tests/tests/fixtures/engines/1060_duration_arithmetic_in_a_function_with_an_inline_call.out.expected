@@ -1,0 +1,115 @@
+Analysis(
+    sections: [
+        SectionResult(
+            section_type: "module",
+            name: Some("local/test/main"),
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    fn negated():
+                    block0:
+                        v0 = const (-321271201i64, 436655445i32)
+                        v1 = move v0
+                        v3 = const 0i64
+                        v4 = const 0i32
+                        v5 = copy v1
+                        v6 = getfield v5.0
+                        v7 = getfield v5.1
+                        v8 = const 1000000000i32
+                        v9 = sub.wrap v4, v7
+                        v10 = add.wrap v9, v8
+                        v11, v12 = div.checked v10, v8
+                        v13 = mul.wrap v11, v8
+                        v14 = sub.wrap v10, v13
+                        v15 = const 1i32
+                        v16 = sub.wrap v15, v11
+                        v17 = widen_fixed v16
+                        v18, v19 = sub.checked v3, v6
+                        v20 = sub.wrap v3, v6
+                        v21, v22 = sub.checked v20, v17
+                        v23 = sub.wrap v20, v17
+                        v24 = logic_xor v19, v22
+                        v25 = pack tuple/2 {v23, v14}
+                        v2 = move v25
+                        branch v24, block2, block1
+                    block1:
+                        v31 = call m0.u229(v2)
+                        v30 = ok v31
+                        return v30
+                    block2:
+                        v26 = const "negation overflow"
+                        v27 = error_from v26
+                        v28 = err v27
+                        return v28
+                    
+                    fn summed():
+                    block0:
+                        v0 = const (-348270994i64, 424994130i32)
+                        v1 = move v0
+                        v2 = const (-71671763i64, 0i32)
+                        v3 = move v2
+                        v4 = copy v1
+                        v5 = getfield v4.0
+                        v6 = getfield v4.1
+                        v7 = copy v3
+                        v8 = getfield v7.0
+                        v9 = getfield v7.1
+                        v11 = const 1000000000i32
+                        v12 = add.wrap v6, v9
+                        v13, v14 = div.checked v12, v11
+                        v15 = mul.wrap v13, v11
+                        v16 = sub.wrap v12, v15
+                        v17 = widen_fixed v13
+                        v18, v19 = add.checked v5, v8
+                        v20 = add.wrap v5, v8
+                        v21, v22 = add.checked v20, v17
+                        v23 = add.wrap v20, v17
+                        v24 = logic_xor v19, v22
+                        v25 = pack tuple/2 {v23, v16}
+                        v10 = move v25
+                        branch v24, block2, block1
+                    block1:
+                        v29 = call m0.u229(v10)
+                        v28 = some v29
+                        return v28
+                    block2:
+                        v26 = none
+                        return v26
+                """,
+            ),
+            output: "",
+        ),
+        SectionResult(
+            section_type: "scriptunit-fragment",
+            name: None,
+            typecheck: TypecheckResult(
+                status: "Success",
+            ),
+            ownership: OwnershipResult(
+                status: "Success",
+            ),
+            lowering: LoweringResult(
+                status: "Success",
+                ir: """
+                    scriptunit:
+                    block0:
+                        v0 = call m2.u0()
+                        debuglog v0
+                        drop v0
+                        v1 = call m2.u1()
+                        debuglog v1
+                        drop v1
+                        unit_end
+                """,
+            ),
+            output: "(fragment executed)",
+            debug_output: Some("ok \"PT89242H0.563344555S\"\nsome \"-PT116650H45M56.57500587S\"\n"),
+        ),
+    ],
+)
