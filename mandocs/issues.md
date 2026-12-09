@@ -1,3 +1,20 @@
+## 2026/12/08 consider exponentiation ops and bitops
+
+## 2026/12/08 consider remainder ops
+
+%? and %!
+
+syntactic collision but not ambiguity with %{ },
+although interactively it could be nice to parse % and suggest or auto-insert %?/%!
+
+
+## 2026/12/08 reconsider non-short-circuiting boolean ops
+
+and/or do not short-circuit,
+but the rhs can early return,
+which is surprising.
+
+
 ## 2026/12/07 temporal types etc don't roundtrip
 
 Temporal types and probably others don't roundtrip
