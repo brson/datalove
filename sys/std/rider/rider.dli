@@ -176,6 +176,13 @@ native fun f64_pow(self: f64, exp: f64): f64
 native fun f64_cbrt(self: f64): f64
 native fun f64_hypot(self: f64, other: f64): f64
 native fun f64_rem(self: f64, other: f64): f64
+native fun f64_asinh(self: f64): f64
+native fun f64_acosh(self: f64): f64
+native fun f64_atanh(self: f64): f64
+native fun f64_exp_m1(self: f64): f64
+native fun f64_ln_1p(self: f64): f64
+native fun f64_mul_add(self: f64, a: f64, b: f64): f64
+native fun f64_powi(self: f64, n: i32): f64
 
 native fun f32_sin(self: f32): f32
 native fun f32_cos(self: f32): f32
@@ -197,6 +204,13 @@ native fun f32_pow(self: f32, exp: f32): f32
 native fun f32_cbrt(self: f32): f32
 native fun f32_hypot(self: f32, other: f32): f32
 native fun f32_rem(self: f32, other: f32): f32
+native fun f32_asinh(self: f32): f32
+native fun f32_acosh(self: f32): f32
+native fun f32_atanh(self: f32): f32
+native fun f32_exp_m1(self: f32): f32
+native fun f32_ln_1p(self: f32): f32
+native fun f32_mul_add(self: f32, a: f32, b: f32): f32
+native fun f32_powi(self: f32, n: i32): f32
 
 // Conversion between the integers and the floats. The language does not widen
 // between them - see botspec section 10 - so these are named conversions, and
@@ -215,6 +229,17 @@ native fun int_to_u64(ref n: int): ?u64
 native fun int_to_i64(ref n: int): ?i64
 native fun int_low_bits_u64(ref n: int): u64
 native fun int_low_bits_i64(ref n: int): i64
+
+// Bits and logarithms of the integers. The bitwise operations are on two's
+// complement with the sign extended forever, and a shift right rounds down.
+
+native fun int_bitand(ref self: int, ref other: int): int
+native fun int_bitor(ref self: int, ref other: int): int
+native fun int_bitxor(ref self: int, ref other: int): int
+native fun int_shift_left(ref self: int, n: index): int
+native fun int_shift_right(ref self: int, n: index): int
+native fun int_bit_length(ref self: int): index
+native fun int_decimal_digits_less_one(ref self: int): index
 
 // Float formatting and parsing.
 

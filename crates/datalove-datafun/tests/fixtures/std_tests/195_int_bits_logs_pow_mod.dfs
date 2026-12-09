@@ -1,0 +1,36 @@
+require module sys/std/int
+
+// The bitwise operations on bigints, which act on two's complement with the
+// sign extended forever, so negative operands and results are the cases to
+// get right, including where the answer needs a limb more than either operand.
+
+let big = int.pow(2, 100)
+let ands = (int.bitand(12, 10), int.bitand(-1, 12345), int.bitand(-12, 10), int.bitand(-12, -10),
+            int.bitand(big@ + 5, -2), int.bitand(-big@, big@ * 2 - 1))
+let ors = (int.bitor(12, 10), int.bitor(-12, 10), int.bitor(-12, -10), int.bitor(0, -1),
+           int.bitor(big@, 1))
+let xors = (int.bitxor(12, 10), int.bitxor(-12, 10), int.bitxor(-12, -10), int.bitxor(-1, -1),
+            int.bitxor(big@, -1))
+let nots = (int.bitnot(0), int.bitnot(-1), int.bitnot(5), int.bitnot(big@))
+
+// A shift right rounds down, so -1 stays -1 however far it goes.
+let shifts = (int.shift_left(3, 4), int.shift_left(-3, 70), int.shift_left(0, 1000),
+              int.shift_right(48, 4), int.shift_right(-7, 1), int.shift_right(-8, 1),
+              int.shift_right(-1, 500), int.shift_right(5, 500), int.shift_right(big@, 99),
+              int.shift_right(-big@ - 1, 100), int.shift_right(-big@, 100), int.shift_right(-big@, 32))
+
+let lengths = (int.bit_length(0), int.bit_length(1), int.bit_length(255), int.bit_length(256),
+               int.bit_length(-256), int.bit_length(big@))
+
+let logs = (int.ilog2(0), int.ilog2(-8), int.ilog2(1), int.ilog2(1023), int.ilog2(big@),
+            int.ilog10(0), int.ilog10(-10), int.ilog10(9), int.ilog10(10), int.ilog10(int.pow(10, 40)),
+            int.ilog10(int.pow(10, 40) - 1))
+
+let euclid = (int.div_euclid(-7, 2), int.div_euclid(7, -2), int.div_euclid(-7, -2), int.div_euclid(1, 0),
+              int.rem_euclid(-7, 2), int.rem_euclid(-7, -2), int.rem_euclid(7, -2), int.rem_euclid(1, 0))
+
+// pow_mod reduces as it goes, so an exponent of a hundred digits is cheap.
+let modular = (int.pow_mod(4, 13, 497), int.pow_mod(-4, 3, 7), int.pow_mod(2, 0, 1), int.pow_mod(5, 3, -7),
+               int.pow_mod(2, -1, 7), int.pow_mod(2, 5, 0), int.pow_mod(3, int.pow(10, 100), 1000000007))
+
+let output = (ands, ors, xors, nots, shifts, lengths, logs, euclid, modular)

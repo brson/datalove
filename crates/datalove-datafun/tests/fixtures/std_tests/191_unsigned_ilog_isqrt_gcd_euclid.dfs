@@ -1,0 +1,48 @@
+require module sys/std/u8
+require module sys/std/u16
+require module sys/std/u32
+require module sys/std/u64
+require module sys/std/index
+
+// Logarithms, square roots, gcd and lcm, Euclidean and ceiling division
+// on every unsigned width, at zero and the top of the range.
+
+let output = (
+  u8.ilog10(0), u8.ilog10(1), u8.ilog10(99), u8.ilog10(100),
+  u8.ilog10(255), u8.ilog(255, 3), u8.ilog(8, 1), u8.ilog(80, 9),
+  u8.isqrt(0), u8.isqrt(1), u8.isqrt(15), u8.isqrt(16),
+  u8.isqrt(255), u8.isqrt(254), u8.gcd(0, 0), u8.gcd(0, 12),
+  u8.gcd(48, 18), u8.gcd(255, 51), u8.gcd(64, 96), u8.lcm_checked(4, 6),
+  u8.lcm_checked(0, 7), u8.lcm_checked(255, 2), u8.lcm_checked(85, 3), u8.div_euclid(7, 2),
+  u8.div_euclid(7, 0), u8.rem_euclid(7, 2), u8.rem_euclid(7, 0), u8.div_ceil(7, 2),
+  u8.div_ceil(8, 2), u8.div_ceil(0, 3), u8.div_ceil(255, 2), u8.div_ceil(1, 0),
+  u16.ilog10(0), u16.ilog10(1), u16.ilog10(99), u16.ilog10(100),
+  u16.ilog10(65535), u16.ilog(65535, 3), u16.ilog(8, 1), u16.ilog(80, 9),
+  u16.isqrt(0), u16.isqrt(1), u16.isqrt(15), u16.isqrt(16),
+  u16.isqrt(65535), u16.isqrt(65534), u16.gcd(0, 0), u16.gcd(0, 12),
+  u16.gcd(48, 18), u16.gcd(65535, 13107), u16.gcd(64, 96), u16.lcm_checked(4, 6),
+  u16.lcm_checked(0, 7), u16.lcm_checked(65535, 2), u16.lcm_checked(21845, 3), u16.div_euclid(7, 2),
+  u16.div_euclid(7, 0), u16.rem_euclid(7, 2), u16.rem_euclid(7, 0), u16.div_ceil(7, 2),
+  u16.div_ceil(8, 2), u16.div_ceil(0, 3), u16.div_ceil(65535, 2), u16.div_ceil(1, 0),
+  u32.ilog10(0), u32.ilog10(1), u32.ilog10(99), u32.ilog10(100),
+  u32.ilog10(4294967295), u32.ilog(4294967295, 3), u32.ilog(8, 1), u32.ilog(80, 9),
+  u32.isqrt(0), u32.isqrt(1), u32.isqrt(15), u32.isqrt(16),
+  u32.isqrt(4294967295), u32.isqrt(4294967294), u32.gcd(0, 0), u32.gcd(0, 12),
+  u32.gcd(48, 18), u32.gcd(4294967295, 858993459), u32.gcd(64, 96), u32.lcm_checked(4, 6),
+  u32.lcm_checked(0, 7), u32.lcm_checked(4294967295, 2), u32.lcm_checked(1431655765, 3), u32.div_euclid(7, 2),
+  u32.div_euclid(7, 0), u32.rem_euclid(7, 2), u32.rem_euclid(7, 0), u32.div_ceil(7, 2),
+  u32.div_ceil(8, 2), u32.div_ceil(0, 3), u32.div_ceil(4294967295, 2), u32.div_ceil(1, 0),
+  u64.ilog10(0), u64.ilog10(1), u64.ilog10(99), u64.ilog10(100),
+  u64.ilog10(18446744073709551615), u64.ilog(18446744073709551615, 3), u64.ilog(8, 1), u64.ilog(80, 9),
+  u64.isqrt(0), u64.isqrt(1), u64.isqrt(15), u64.isqrt(16),
+  u64.isqrt(18446744073709551615), u64.isqrt(18446744073709551614), u64.gcd(0, 0), u64.gcd(0, 12),
+  u64.gcd(48, 18), u64.gcd(18446744073709551615, 3689348814741910323), u64.gcd(64, 96), u64.lcm_checked(4, 6),
+  u64.lcm_checked(0, 7), u64.lcm_checked(18446744073709551615, 2), u64.lcm_checked(6148914691236517205, 3), u64.div_euclid(7, 2),
+  u64.div_euclid(7, 0), u64.rem_euclid(7, 2), u64.rem_euclid(7, 0), u64.div_ceil(7, 2),
+  u64.div_ceil(8, 2), u64.div_ceil(0, 3), u64.div_ceil(18446744073709551615, 2), u64.div_ceil(1, 0),
+  index.ilog10((: index / 0)), index.ilog10((: index / 1)), index.ilog10((: index / 99)), index.ilog10((: index / 100)),
+  index.ilog((: index / 8), (: index / 1)), index.ilog((: index / 80), (: index / 9)), index.isqrt((: index / 0)), index.isqrt((: index / 1)),
+  index.isqrt((: index / 15)), index.isqrt((: index / 16)), index.gcd((: index / 0), (: index / 0)), index.gcd((: index / 0), (: index / 12)),
+  index.gcd((: index / 48), (: index / 18)), index.gcd((: index / 64), (: index / 96)), index.lcm_checked((: index / 4), (: index / 6)), index.lcm_checked((: index / 0), (: index / 7)),
+  index.div_euclid((: index / 7), (: index / 2)), index.div_euclid((: index / 7), (: index / 0)), index.rem_euclid((: index / 7), (: index / 2)), index.rem_euclid((: index / 7), (: index / 0)),
+  index.div_ceil((: index / 7), (: index / 2)), index.div_ceil((: index / 8), (: index / 2)), index.div_ceil((: index / 0), (: index / 3)), index.div_ceil((: index / 1), (: index / 0)))

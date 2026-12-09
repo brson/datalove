@@ -13,12 +13,14 @@ default:
 LEAK_CHECK := "panic"
 
 # Run the tests, check benches compile since they are not tested, and check
-# the runtime interface is what `gen-rti` would write.
+# the runtime interface and the integer modules are what `gen-rti` and
+# `gen-std-int` would write.
 #
 # The check is clippy's, for the one lint that has to hold: no hash container
 # but `LookupMap` and `LookupSet`; see clippy.toml.
 test:
     uv run --no-project scripts/gen-rti.py --check
+    uv run --no-project scripts/gen-std-int.py --check
     cargo clippy --all --all-targets -- -A clippy::all -D clippy::disallowed_types -D clippy::disallowed_methods
     DATALOVE_LEAK_CHECK={{LEAK_CHECK}} cargo test --all --lib --bins --tests --examples
 
@@ -404,6 +406,10 @@ memo-table:
 # runs it with `--check`, which also holds each export to the rules it checks.
 gen-rti:
     uv run --no-project scripts/gen-rti.py
+
+# Regenerate the functions every fixed-width integer module in sys/std shares.
+gen-std-int:
+    uv run --no-project scripts/gen-std-int.py
 
 # Check that every crate would publish, without publishing any.
 #

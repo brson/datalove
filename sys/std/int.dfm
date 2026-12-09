@@ -1,10 +1,14 @@
 require rider std
-require module sys/std/index
 require module sys/std/mem
 import std.int_from_f64
 import std.int_from_f32
-import index.bitand
-import index.shift_right_wrapping
+import std.int_bitand
+import std.int_bitor
+import std.int_bitxor
+import std.int_shift_left
+import std.int_shift_right
+import std.int_bit_length
+import std.int_decimal_digits_less_one
 import mem.replace
 
 // Arbitrary-precision signed integers.
@@ -128,28 +132,78 @@ fun div_rem(self: int, other: int): ?(int, int)
   ret some (quotient, remainder)
 end fun
 
+// Euclidean division: the quotient that leaves rem_euclid's remainder. None
+// if other is zero.
+fun div_euclid(self: int, other: int): ?int
+  let quotient: int = self@ /? other@
+  let remainder: int = rem_checked(self, other@)?
+  if remainder < 0
+    if other > 0
+      ret some (quotient - 1)
+    else
+      ret some (quotient + 1)
+    end if
+  end if
+  ret some quotient
+end fun
+
+// Euclidean remainder, from zero up to the magnitude of other, where
+// rem_checked takes the sign of self. None if other is zero.
+fun rem_euclid(self: int, other: int): ?int
+  let remainder: int = rem_checked(self, other@)?
+  if remainder < 0
+    ret some (remainder + abs(other))
+  end if
+  ret some remainder
+end fun
+
 // Exponentiation.
 
 // Raises self to the power of exp.
 //
 // The exponent is an index because it counts repetitions, matching the other
 // repetition counts in the library. It is walked a bit at a time, so this
-// costs a multiplication per bit rather than one per repetition; the bit
-// operations are index's, since int has none of its own.
+// costs a multiplication per bit rather than one per repetition.
 fun pow(self: int, exp: index): int
   var acc: int = 1
   var base: int = self
   var rest: index = exp
   loop while rest > 0
-    if bitand(rest, 1) == 1
+    if icall bitand_index(rest, 1) == 1
       let factor: int = base@
       set acc = acc * factor
     end if
     let squared: int = base@
     set base = base * squared
-    set rest = shift_right_wrapping(rest, 1)
+    set rest = icall shr_index(rest, 1)
   end loop
   ret acc
+end fun
+
+// self to the power of exp, modulo the magnitude of modulus: from zero up to
+// that magnitude, as rem_euclid. None if exp is negative or modulus is zero.
+//
+// Reduced after every multiplication, so nothing grows past the square of the
+// modulus however large the exponent.
+fun pow_mod(self: int, exp: int, modulus: int): ?int
+  if exp < 0 or modulus == 0
+    ret none
+  end if
+  let m: int = abs(modulus)
+  var acc: int = rem_euclid(1, m@)?
+  var base: int = rem_euclid(self, m@)?
+  var rest: int = exp
+  loop while rest > 0
+    let low: int = bitand(rest@, 1)
+    if low == 1
+      let factor: int = base@
+      set acc = rem_euclid(acc * factor, m@)?
+    end if
+    let squared: int = base@
+    set base = rem_euclid(base * squared, m@)?
+    set rest = shift_right(rest, 1)
+  end loop
+  ret some acc
 end fun
 
 // Greatest common divisor of the magnitudes, by Euclid.
@@ -215,6 +269,69 @@ fun sqrt(self: int): ?int
       ret some x
     end if
   end if
+end fun
+
+// Bits.
+//
+// An int has no width, so these treat it as two's complement with the sign
+// bit extended forever: a negative value has infinitely many leading ones.
+// That is what makes bitand(-1, x) be x, and shift_right a division rounded
+// down rather than toward zero.
+
+fun bitand(self: int, other: int): int
+  inline
+  ret int_bitand(ref self, ref other)
+end fun
+
+fun bitor(self: int, other: int): int
+  inline
+  ret int_bitor(ref self, ref other)
+end fun
+
+fun bitxor(self: int, other: int): int
+  inline
+  ret int_bitxor(ref self, ref other)
+end fun
+
+// Every bit flipped, which is -self - 1.
+fun bitnot(self: int): int
+  inline
+  ret -self - 1
+end fun
+
+// self times two to the power of n.
+fun shift_left(self: int, n: index): int
+  inline
+  ret int_shift_left(ref self, n)
+end fun
+
+// self divided by two to the power of n, rounded down.
+fun shift_right(self: int, n: index): int
+  inline
+  ret int_shift_right(ref self, n)
+end fun
+
+// The number of bits in the magnitude, zero for zero.
+fun bit_length(self: int): index
+  inline
+  ret int_bit_length(ref self)
+end fun
+
+// The base-two logarithm, rounded down. None unless self is positive.
+fun ilog2(self: int): ?index
+  if self <= 0
+    ret none
+  end if
+  let one: index = 1
+  ret some (int_bit_length(ref self) -% one)
+end fun
+
+// The base-ten logarithm, rounded down. None unless self is positive.
+fun ilog10(self: int): ?index
+  if self <= 0
+    ret none
+  end if
+  ret some int_decimal_digits_less_one(ref self)
 end fun
 
 // Conversion from the floats.

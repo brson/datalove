@@ -19,6 +19,13 @@ import std.f64_log
 import std.f64_pow
 import std.f64_hypot
 import std.f64_rem
+import std.f64_asinh
+import std.f64_acosh
+import std.f64_atanh
+import std.f64_exp_m1
+import std.f64_ln_1p
+import std.f64_mul_add
+import std.f64_powi
 import std.f64_from_int
 
 // Constants.
@@ -164,6 +171,9 @@ fun ceil(self: f64): f64
   ret icall ceil_f64(self)
 end fun
 
+// Rounded to the nearest integer, a half going to the even neighbour, so
+// that round(2.5) is 2.0. This is not Rust's round, which takes a half away
+// from zero.
 fun round(self: f64): f64
   inline
   ret icall round_f64(self)
@@ -390,6 +400,81 @@ end fun
 fun rem(self: f64, other: f64): f64
   inline
   ret f64_rem(self, other)
+end fun
+
+// Inverse hyperbolic sine.
+fun asinh(self: f64): f64
+  inline
+  ret f64_asinh(self)
+end fun
+
+// Inverse hyperbolic cosine. Nan below one.
+fun acosh(self: f64): f64
+  inline
+  ret f64_acosh(self)
+end fun
+
+// Inverse hyperbolic tangent. Nan outside [-1, 1].
+fun atanh(self: f64): f64
+  inline
+  ret f64_atanh(self)
+end fun
+
+// e to the power of self, less one, accurate where self is near zero and
+// exp(self) - 1 would lose every digit to the subtraction.
+fun exp_m1(self: f64): f64
+  inline
+  ret f64_exp_m1(self)
+end fun
+
+// The natural logarithm of one more than self, accurate where self is near
+// zero and ln(1 + self) would lose every digit to the addition.
+fun ln_1p(self: f64): f64
+  inline
+  ret f64_ln_1p(self)
+end fun
+
+// self * a + b, rounded once rather than twice. A native call on every
+// engine, so every engine rounds it the same way.
+fun mul_add(self: f64, a: f64, b: f64): f64
+  inline
+  ret f64_mul_add(self, a, b)
+end fun
+
+// self raised to an integer power, faster than pow and less precise.
+fun powi(self: f64, n: i32): f64
+  inline
+  ret f64_powi(self, n)
+end fun
+
+// Euclidean division: the quotient, an integer, that leaves rem_euclid's
+// remainder.
+fun div_euclid(self: f64, other: f64): f64
+  let quotient = trunc(self / other)
+  if rem(self, other) < 0.0
+    if other > 0.0
+      ret quotient - 1.0
+    else
+      ret quotient + 1.0
+    end if
+  end if
+  ret quotient
+end fun
+
+// Euclidean remainder, from zero up to the magnitude of other, where rem
+// takes the sign of self.
+fun rem_euclid(self: f64, other: f64): f64
+  let remainder = rem(self, other)
+  if remainder < 0.0
+    ret remainder + abs(other)
+  end if
+  ret remainder
+end fun
+
+// The point the fraction t of the way from a to b.
+fun lerp(a: f64, b: f64, t: f64): f64
+  inline
+  ret a + (b - a) * t
 end fun
 
 // Constants.

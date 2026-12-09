@@ -1835,6 +1835,83 @@ pub unsafe extern "C-unwind" fn dlr_std__f32_rem(
     OK
 }
 
+// --- Floating point math added beside the libm calls above ---
+//
+// The same shape as those, one function per operation per width, so they are
+// stamped out rather than written twice.
+
+/// A `dlr_std__` function of one float argument.
+macro_rules! float_unary {
+    ($($name:ident: $ty:ty => $op:expr;)*) => {$(
+        #[no_mangle]
+        pub unsafe extern "C-unwind" fn $name(
+            _rt: LocalRtHandle,
+            x_ptr: &$ty, _x_td: &rtdt::TyDesc,
+            out: &mut MaybeUninit<$ty>, _out_td: &rtdt::TyDesc,
+        ) -> u8 {
+            let op: fn($ty) -> $ty = $op;
+            out.write(op(*x_ptr));
+            OK
+        }
+    )*};
+}
+
+float_unary! {
+    dlr_std__f64_asinh: f64 => f64::asinh;
+    dlr_std__f64_acosh: f64 => f64::acosh;
+    dlr_std__f64_atanh: f64 => f64::atanh;
+    dlr_std__f64_exp_m1: f64 => f64::exp_m1;
+    dlr_std__f64_ln_1p: f64 => f64::ln_1p;
+    dlr_std__f32_asinh: f32 => f32::asinh;
+    dlr_std__f32_acosh: f32 => f32::acosh;
+    dlr_std__f32_atanh: f32 => f32::atanh;
+    dlr_std__f32_exp_m1: f32 => f32::exp_m1;
+    dlr_std__f32_ln_1p: f32 => f32::ln_1p;
+}
+
+/// `x * a + b` with one rounding, as `mul_add`.
+macro_rules! float_mul_add {
+    ($($name:ident: $ty:ty;)*) => {$(
+        #[no_mangle]
+        pub unsafe extern "C-unwind" fn $name(
+            _rt: LocalRtHandle,
+            x_ptr: &$ty, _x_td: &rtdt::TyDesc,
+            a_ptr: &$ty, _a_td: &rtdt::TyDesc,
+            b_ptr: &$ty, _b_td: &rtdt::TyDesc,
+            out: &mut MaybeUninit<$ty>, _out_td: &rtdt::TyDesc,
+        ) -> u8 {
+            out.write(x_ptr.mul_add(*a_ptr, *b_ptr));
+            OK
+        }
+    )*};
+}
+
+float_mul_add! {
+    dlr_std__f64_mul_add: f64;
+    dlr_std__f32_mul_add: f32;
+}
+
+/// A float raised to an `i32` power, as `powi`.
+macro_rules! float_powi {
+    ($($name:ident: $ty:ty;)*) => {$(
+        #[no_mangle]
+        pub unsafe extern "C-unwind" fn $name(
+            _rt: LocalRtHandle,
+            x_ptr: &$ty, _x_td: &rtdt::TyDesc,
+            n_ptr: &i32, _n_td: &rtdt::TyDesc,
+            out: &mut MaybeUninit<$ty>, _out_td: &rtdt::TyDesc,
+        ) -> u8 {
+            out.write(x_ptr.powi(*n_ptr));
+            OK
+        }
+    )*};
+}
+
+float_powi! {
+    dlr_std__f64_powi: f64;
+    dlr_std__f32_powi: f32;
+}
+
 // --- Conversion between the integers and the floats ---
 //
 // A bigint travels as decimal text in both directions. The digits are exact
@@ -1976,6 +2053,222 @@ pub unsafe extern "C-unwind" fn dlr_std__int_from_f32(
             unsafe { rider_helpers::write_option_none(out) };
             OK
         }
+    }
+}
+
+// --- Bits and logarithms of bigints ---
+//
+// An int is a sign and a magnitude, but its bitwise operations are defined as
+// on two's complement with the sign bit extended forever, which is what makes
+// `bitand(-1, x)` be `x` and `shift_right` a floor division. So the operands
+// are put in two's complement, one limb wider than the wider of them to hold
+// the sign, and the result is taken back out of it.
+
+/// The limbs of `n` in two's complement, sign-extended to `len` limbs.
+///
+/// # Safety
+///
+/// `n` must be an int the runtime made, of at most `len - 1` limbs.
+unsafe fn twos_complement(n: &rtdt::Int, len: usize) -> Vec<u32> {
+    let magnitude = unsafe { n.limbs() };
+    let mut limbs = vec![0; len];
+    limbs[..magnitude.len()].copy_from_slice(magnitude);
+    if n.size_and_sign < 0 {
+        negate_limbs(&mut limbs);
+    }
+    limbs
+}
+
+/// Negate two's complement limbs in place: invert and add one.
+fn negate_limbs(limbs: &mut [u32]) {
+    let mut carry = true;
+    for limb in limbs {
+        let (sum, overflow) = (!*limb).overflowing_add(carry as u32);
+        *limb = sum;
+        carry = overflow;
+    }
+}
+
+/// Write a result given in two's complement, its top bit its sign.
+///
+/// # Safety
+///
+/// `rt` must be a live runtime handle and `out` the result of a native
+/// returning `int`.
+unsafe fn write_twos_complement(
+    rt: LocalRtHandle,
+    mut limbs: Vec<u32>,
+    out: &mut MaybeUninit<rtdt::Int>, out_td: &rtdt::TyDesc,
+) -> u8 {
+    let negative = limbs.last().is_some_and(|&top| top >> 31 == 1);
+    if negative {
+        negate_limbs(&mut limbs);
+    }
+    unsafe { write_int_result(rt, &limbs, negative, out, out_td) }
+}
+
+/// Write an int of the given magnitude, high zero limbs and all.
+///
+/// # Safety
+///
+/// `rt` must be a live runtime handle and `out` the result of a native
+/// returning `int`.
+unsafe fn write_int_result(
+    rt: LocalRtHandle,
+    magnitude: &[u32],
+    negative: bool,
+    out: &mut MaybeUninit<rtdt::Int>, out_td: &rtdt::TyDesc,
+) -> u8 {
+    let len = magnitude.iter().rposition(|&limb| limb != 0).map_or(0, |top| top + 1);
+    let Ok(count) = u32::try_from(len) else {
+        return unsafe { int_too_large(rt) };
+    };
+    unsafe {
+        datalove_rti::call::dtlv_rti_int_from_limbs(
+            rt, magnitude.as_ptr(), count, negative && len > 0, rtdt::AnyOut::from_uninit(out), out_td,
+        ) as u8
+    }
+}
+
+/// Fail the call for a result with more limbs than an int can be made of.
+///
+/// # Safety
+///
+/// `rt` must be a live runtime handle.
+unsafe fn int_too_large(rt: LocalRtHandle) -> u8 {
+    let message = "the result is larger than an int can hold";
+    unsafe { datalove_rti::call::dtlv_rti_fail(rt, message.as_ptr(), message.len()) as u8 }
+}
+
+/// A bitwise operation on two bigints, through two's complement.
+macro_rules! int_bitwise {
+    ($($name:ident => $op:expr;)*) => {$(
+        #[no_mangle]
+        pub unsafe extern "C-unwind" fn $name(
+            rt: LocalRtHandle,
+            a_ptr: &rtdt::Int, _a_td: &rtdt::TyDesc,
+            b_ptr: &rtdt::Int, _b_td: &rtdt::TyDesc,
+            out: &mut MaybeUninit<rtdt::Int>, out_td: &rtdt::TyDesc,
+        ) -> u8 {
+            let op: fn(u32, u32) -> u32 = $op;
+            let len = unsafe { a_ptr.limbs().len().max(b_ptr.limbs().len()) } + 1;
+            let a = unsafe { twos_complement(a_ptr, len) };
+            let b = unsafe { twos_complement(b_ptr, len) };
+            let limbs = a.iter().zip(&b).map(|(&x, &y)| op(x, y)).collect();
+            unsafe { write_twos_complement(rt, limbs, out, out_td) }
+        }
+    )*};
+}
+
+int_bitwise! {
+    dlr_std__int_bitand => |x, y| x & y;
+    dlr_std__int_bitor => |x, y| x | y;
+    dlr_std__int_bitxor => |x, y| x ^ y;
+}
+
+/// The bigint times two to the power of `n`.
+#[no_mangle]
+pub unsafe extern "C-unwind" fn dlr_std__int_shift_left(
+    rt: LocalRtHandle,
+    a_ptr: &rtdt::Int, _a_td: &rtdt::TyDesc,
+    n_ptr: &rtdt::Index, _n_td: &rtdt::TyDesc,
+    out: &mut MaybeUninit<rtdt::Int>, out_td: &rtdt::TyDesc,
+) -> u8 {
+    let magnitude = unsafe { a_ptr.limbs() };
+    if magnitude.is_empty() {
+        return unsafe { write_int_result(rt, &[], false, out, out_td) };
+    }
+    let n = n_ptr.as_usize();
+    let (whole, bits) = (n / 32, n % 32);
+    let len = whole + magnitude.len() + 1;
+    if len > rtdt::Int::MAX_LIMBS || u32::try_from(len).is_err() {
+        return unsafe { int_too_large(rt) };
+    }
+    let mut limbs = vec![0; len];
+    for (i, &limb) in magnitude.iter().enumerate() {
+        let wide = (limb as u64) << bits;
+        limbs[whole + i] |= wide as u32;
+        limbs[whole + i + 1] |= (wide >> 32) as u32;
+    }
+    unsafe { write_int_result(rt, &limbs, a_ptr.size_and_sign < 0, out, out_td) }
+}
+
+/// The bigint divided by two to the power of `n`, rounded down, which is an
+/// arithmetic shift of its two's complement.
+#[no_mangle]
+pub unsafe extern "C-unwind" fn dlr_std__int_shift_right(
+    rt: LocalRtHandle,
+    a_ptr: &rtdt::Int, _a_td: &rtdt::TyDesc,
+    n_ptr: &rtdt::Index, _n_td: &rtdt::TyDesc,
+    out: &mut MaybeUninit<rtdt::Int>, out_td: &rtdt::TyDesc,
+) -> u8 {
+    let magnitude = unsafe { a_ptr.limbs() };
+    let negative = a_ptr.size_and_sign < 0;
+    let n = n_ptr.as_usize();
+    let (whole, bits) = (n / 32, n % 32);
+    if whole >= magnitude.len() {
+        let limbs: &[u32] = if negative { &[1] } else { &[] };
+        return unsafe { write_int_result(rt, limbs, negative, out, out_td) };
+    }
+    // A negative value rounds down, away from zero, so its magnitude rounds
+    // up: one more if any bit shifted out was set.
+    let dropped = magnitude[..whole].iter().any(|&limb| limb != 0)
+        || magnitude[whole] & ((1u64 << bits) - 1) as u32 != 0;
+    let mut limbs: Vec<u32> = (whole..magnitude.len())
+        .map(|i| {
+            let high = magnitude.get(i + 1).copied().unwrap_or(0) as u64;
+            (((high << 32) | magnitude[i] as u64) >> bits) as u32
+        })
+        .collect();
+    limbs.push(0);
+    if negative && dropped {
+        for limb in &mut limbs {
+            let (sum, overflow) = limb.overflowing_add(1);
+            *limb = sum;
+            if !overflow {
+                break;
+            }
+        }
+    }
+    unsafe { write_int_result(rt, &limbs, negative, out, out_td) }
+}
+
+/// The number of bits in the bigint's magnitude, zero for zero.
+#[no_mangle]
+pub unsafe extern "C-unwind" fn dlr_std__int_bit_length(
+    rt: LocalRtHandle,
+    a_ptr: &rtdt::Int, _a_td: &rtdt::TyDesc,
+    out: &mut MaybeUninit<rtdt::Index>, _out_td: &rtdt::TyDesc,
+) -> u8 {
+    let magnitude = unsafe { a_ptr.limbs() };
+    let bits = match magnitude.last() {
+        Some(&top) => (magnitude.len() as u64 - 1) * 32 + (32 - top.leading_zeros()) as u64,
+        None => 0,
+    };
+    let Ok(bits) = rtdt::IndexRepr::try_from(bits) else {
+        let message = format!("{bits} bits is more than an index can count");
+        return unsafe { datalove_rti::call::dtlv_rti_fail(rt, message.as_ptr(), message.len()) as u8 };
+    };
+    out.write(rtdt::Index::new(bits));
+    OK
+}
+
+/// The number of decimal digits in the bigint's magnitude, less one, which
+/// for a positive value is its base-ten logarithm rounded down.
+#[no_mangle]
+pub unsafe extern "C-unwind" fn dlr_std__int_decimal_digits_less_one(
+    rt: LocalRtHandle,
+    a_ptr: &rtdt::Int, _a_td: &rtdt::TyDesc,
+    out: &mut MaybeUninit<rtdt::Index>, _out_td: &rtdt::TyDesc,
+) -> u8 {
+    let digits = unsafe { a_ptr.to_decimal_string() };
+    let count = digits.trim_start_matches('-').len() - 1;
+    match unsafe { rider_helpers::index_len(rt, count, "decimal digits") } {
+        Ok(count) => {
+            out.write(rtdt::Index::new(count));
+            OK
+        }
+        Err(status) => status as u8,
     }
 }
 

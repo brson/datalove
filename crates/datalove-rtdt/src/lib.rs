@@ -505,7 +505,7 @@ impl Int {
     /// # Safety
     ///
     /// `data` must point to `abs(size_and_sign)` readable limbs.
-    unsafe fn limbs(&self) -> &[u32] {
+    pub unsafe fn limbs(&self) -> &[u32] {
         let abs_size = self.size_and_sign.unsigned_abs() as usize;
         if abs_size == 0 {
             return &[];

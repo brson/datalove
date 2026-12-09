@@ -1,0 +1,29 @@
+require module sys/std/f64
+require module sys/std/f32
+
+// The float functions that are natives -- inverse hyperbolics, exp_m1 and
+// ln_1p, mul_add and powi -- and the Euclidean division and
+// lerp written in datalove, on both widths.
+
+let inverse = (f64.asinh(0.0), f64.acosh(1.0), f64.atanh(0.0), f64.is_nan(f64.acosh(0.5)),
+               f64.atanh(1.0), f32.asinh(0.0), f32.acosh(1.0), f32.is_nan(f32.atanh(2.0)))
+
+// Tiny arguments, where exp(x) - 1 and ln(1 + x) come out as exactly zero.
+let near_zero = (f64.exp_m1(0.000000000000000001) > 0.0, f64.exp(0.000000000000000001) - 1.0,
+                 f64.ln_1p(0.000000000000000001) > 0.0, f32.exp_m1(0.0), f32.ln_1p(0.0))
+
+// 0.1 * 10 - 1 is zero rounded twice but the error of 0.1 rounded once.
+let fused = (f64.mul_add(0.1, 10.0, -1.0) != 0.0, 0.1 * 10.0 - 1.0, f64.mul_add(2.0, 3.0, 4.0),
+             f32.mul_add(2.0, 3.0, 4.0))
+
+let powers = (f64.powi(2.0, 10), f64.powi(2.0, -2), f64.powi(-3.0, 3), f64.powi(5.0, 0),
+              f32.powi(2.0, 10))
+
+let euclid = (f64.div_euclid(7.0, 2.0), f64.div_euclid(-7.0, 2.0), f64.div_euclid(7.0, -2.0),
+              f64.div_euclid(-7.0, -2.0), f64.rem_euclid(7.0, 2.0), f64.rem_euclid(-7.0, 2.0),
+              f64.rem_euclid(7.0, -2.0), f64.rem_euclid(-7.0, -2.0), f64.rem_euclid(-6.0, 2.0),
+              f32.div_euclid(-7.0, 2.0), f32.rem_euclid(-7.0, 2.0), f64.is_nan(f64.rem_euclid(1.0, 0.0)))
+
+let lerps = (f64.lerp(0.0, 10.0, 0.25), f64.lerp(10.0, 20.0, 1.0), f32.lerp(-1.0, 1.0, 0.5))
+
+let output = (inverse, near_zero, fused, powers, euclid, lerps)
