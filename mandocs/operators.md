@@ -5,16 +5,17 @@
 
 ## Operator precedence
 
-| Level | Operators                                           | Description    |
-|-------|-----------------------------------------------------|----------------|
-| 1     | `()` `f()`                                          | Grouping, call |
-| 2     | `.field` `.0` `[i]` `?` `!` `@`                     | Postfix        |
-| 3     | `-` `-?` `-!` `not` `some` `ok` `er` `data` `error` | Unary prefix   |
-| 4     | `*` `/` `*!` `/!` `*?` `/?`                         | Multiplicative |
-| 5     | `+` `-` `+!` `-!` `+?` `-?`                         | Additive       |
-| 6     | `<` `>` `<=` `>=` `==` `!=`                         | Comparison     |
-| 7     | `and`                                               | Logical AND    |
-| 8     | `or` `xor`                                          | Logical OR/XOR |
+| Level | Operators                                            | Description    |
+|-------|------------------------------------------------------|----------------|
+| 1     | `()`                                                 | Grouping       |
+| 2     | `.field` `.0` `[i]` `f()` `?` `!` `@`                | Postfix        |
+| 3     | `-` `-?` `-!` `-%` `-\|` `not`                       | Unary prefix   |
+|       | `some` `ok` `er` `data` `error` `term Name` `: T /`  | Payload, hint  |
+| 4     | `*` `/` `*!` `/!` `*?` `/?` `*%` `*\|`               | Multiplicative |
+| 5     | `+` `-` `+!` `-!` `+?` `-?` `+%` `-%` `+\|` `-\|`    | Additive       |
+| 6     | `<` `>` `<=` `>=` `==` `!=`                          | Comparison     |
+| 7     | `and`                                                | Logical AND    |
+| 8     | `or` `xor`                                           | Logical OR/XOR |
 
 Binary operators are left-associative:
 `a - b - c` is `(a - b) - c`,
@@ -24,8 +25,18 @@ Comparisons do not chain: `a == b == c` is an error.
 Postfix operators bind tighter than prefix operators,
 so `-x?` is `-(x?)`, `not s.a` is `not (s.a)`,
 and `not list.is_empty(ref xs)` negates what the call returns.
-The payload keywords `some`, `ok`, `er`, `data` and `error`
+Postfix operators chain left to right: `a.b[0]?@` applies each in turn.
+
+The payload keywords `some`, `ok`, `er`, `data`, `error` and `term Name`
 take their payload the same way: `some x@` is `some (x@)`.
+But a binary operator straight after a payload is an error,
+whatever its precedence:
+`some a + b` is refused, and is written `some (a + b)` or `(some a) + b`.
+A payload on the right of an operator is fine: `x == some 1`.
+
+A type hint also takes one unary operand,
+so `: u32 / x + 1` is `(: u32 / x) + 1`,
+and `: u32 / (x + 1)` hints the sum.
 
 Spacing decides whether a sigil operator is prefix, infix or postfix
 before precedence is consulted.
