@@ -536,11 +536,10 @@ and does it _change_ the binding for the units after it?
 | revive    | no                  | yes                 | yes         |
 | none      | no                  | no                  | no          |
 
-We call an access that does changes but does not observe a binding an _establish_.
+We call an access that changes but does not observe a binding an _establish_.
 The _establisher_ of a binding, as a unit finds it,
 is the nearest unit before that one that sets it:
 its provider, or an overwrite or revive after that.
-
 _Observe_ and _change_ could be considered "read" and "write",
 but we introduce the terms to encapsulate the linear accesses
 of take and revive which don't strictly read and write their values.
