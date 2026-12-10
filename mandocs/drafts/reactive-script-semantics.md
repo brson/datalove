@@ -538,7 +538,7 @@ and does it _change_ the binding for the units after it?
 
 We call an access that changes but does not observe a binding an _establish_.
 The _establisher_ of a binding, as a unit finds it,
-is the nearest unit before that one that sets it:
+is the nearest unit before that one that establishes it:
 its provider, or an overwrite or revive after that.
 _Observe_ and _change_ could be considered "read" and "write",
 but we introduce the terms to encapsulate the linear accesses
@@ -556,8 +556,8 @@ A unit reruns for one of two reasons.
    or because it observes a value that was just computed anew.
    We'll call that a _recompute_.
 2. It may compute exactly what it computed last time,
-   only to put a binding back the way it was
-   for some other unit that will observe it.
+   only to put a binding back the way it should be
+   as if it were run fresh.
    We'll call that a _replay_.
    A replay runs the same code on the same inputs,
    so the units that observe what it changes don't need to rerun.
@@ -593,8 +593,8 @@ Those that don't are considered empty.
 A reorder is a delete and an add of the same unit,
 made in one step,
 so the session as it would stand between the two never runs.
-_A reorder is analyzed twice, in each place_.
-<!-- todo is that enough nuance to explain how the reorder analysis works? -->
+When the reordered unit's old version is analyzed
+it is done in the old place.
 
 
 ### The rules
@@ -608,16 +608,31 @@ The recompute pass is a single forward-only pass.
 The replay pass is backwards then forwards,
 and repeats until settled.
 
+Before this analysis all units are recompiled in turn,
+memoized such that the recompile is minimal.
+The recompile may cause units other units than the originally-modified
+unit to be broken or fixed, each another modification.
+As such, every analyzed unit must consider both its old and new versions.
+
+<!--
+
+The above glosses over the effect of early-returns,
+outside the scope of this blog post.
+
+-->
+
 
 **1. Recompute, going forward**
 
 The modified unit recomputes.
 Then, in order through the units after it,
-a unit recomputes if it **observe** a binding
-and the last unit before it that **changed** that binding recomputes.
+a unit recomputes if it **observes** or **establishes** a binding
+and the last unit before it that **changed** that binding recomputes,
+considering both old and new versions.
+
 One pass is enough,
 because everything a unit observes comes from before it.
-A set that is the same in both old and new versions ends the chain:
+An establish that is the same in both old and new versions ends the chain:
 it doesn't observe the binding,
 so a new value before it doesn't reach the units after it.
 
@@ -627,8 +642,8 @@ just leave it implicit to the phased algorithm? -->
 
 **2. Replay, backward and forward until settled**
 
-For each scheduled rerun unit we schedule replays
-to recreate the correct binding state.
+> For each scheduled rerun unit we schedule replays
+> to recreate the correct binding state.
 
 Backward:
 a rerunning unit finds each binding as subsequent units left it,
@@ -637,14 +652,19 @@ The two differ when the unit itself or a later unit
 **changed** the binding in the old version.
 So when
 
+<!--
+conservative version as implemented today
 - a rerunning unit **accesses** a binding in either version,
 - and its new version doesn't **establish** the binding,
 - and it or a later unit **changed** the binding in the old version,
 - then the binding's previous establisher replays.
+-->
 
-The old version is considered because its changes are still in the binding:
-if the old code updated a binding and the new code leaves it alone,
-the binding has to be rebuilt without that update.
+- a rerunning unit's new code does not **establish** the binding,
+- and either
+  - its old code **changed** the binding,
+  - or its new code **observes** the binding and a later unit **changed** it,
+- then the binding's previous establisher replays.
 
 <!-- todo do we need to mention old version / new version here
      or can we just say once that the observe/set/change sets contain
