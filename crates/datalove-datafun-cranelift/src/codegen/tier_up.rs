@@ -189,9 +189,9 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let flags = MemFlagsData::trusted();
         let counter = builder.ins().iconst(PTR_TYPE, tier_up.counter as i64);
         let count = builder.ins().load(cl_ir::types::I32, flags, counter, 0);
-        let left = builder.ins().iadd_imm(count, -1);
+        let left = builder.ins().iadd_imm_s(count, -1);
         builder.ins().store(flags, left, counter, 0);
-        let out = builder.ins().icmp_imm(cl_ir::condcodes::IntCC::SignedLessThanOrEqual, left, 0);
+        let out = builder.ins().icmp_imm_s(cl_ir::condcodes::IntCC::SignedLessThanOrEqual, left, 0);
         let hot = builder.create_block();
         let carry_on = builder.create_block();
         builder.ins().brif(out, hot, &[], carry_on, &[]);

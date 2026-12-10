@@ -16,10 +16,10 @@ datalove-datafun-cranelift.workspace = true
 datalove-rtdt.workspace = true
 datalove-rt.workspace = true
 
-cranelift-codegen = "0.135"
-cranelift-frontend = "0.135"
-cranelift-module = "0.135"
-cranelift-jit = "0.135"
+cranelift-codegen = "0.138"
+cranelift-frontend = "0.138"
+cranelift-module = "0.138"
+cranelift-jit = "0.138"
 target-lexicon = "0.13"
 
 [features]
