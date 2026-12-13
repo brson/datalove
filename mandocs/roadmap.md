@@ -46,6 +46,7 @@ Focus on ergonomic scripting experience and the REPL.
 
 - io pipelines
 - reactive algorithm documentation
+- allocator optimizations
 
 
 ## On deck
