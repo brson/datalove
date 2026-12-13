@@ -1,0 +1,174 @@
+// Maps benchmark - large maps and sets, mostly looked up: one keyed by
+// integers, one keyed by strings, and a set of integers.
+//
+// Written for benchvs, which had no program whose maps or sets were large or
+// hot, to measure the runtime's B-trees. Each round fills each collection
+// with INSERTS keys drawn from RANGE, so that about 40% of RANGE is present,
+// probes it with four times as many draws, removes a quarter as many, and
+// sums what is left. The string keys are the names of the integer keys, made
+// once: each of a key's base-16 digits a syllable, three to five syllables
+// in all, so that every key is a short string. A probe borrows its key; an
+// insert copies one, since the map keeps it. The other implementations use
+// their language's own hash maps and sets, so the checksums do not depend on
+// order.
+//
+// Prints (entries left in the integer map, the string map and the set, and a
+// checksum of what each probe found and what each walk summed).
+
+require module sys/std/list
+require module sys/std/map
+require module sys/std/set
+require module sys/std/string
+require module sys/std/index
+require module sys/std/u32
+
+const ROUNDS: u32 = 4
+const RANGE: u32 = 200000
+const INSERTS: u32 = 100000
+const PROBES: u32 = 400000
+const REMOVES: u32 = 25000
+
+// Advance the generator and return a key below RANGE.
+fun draw(mut state: u32): u32
+  set state = state *% 1664525 +% 1013904223
+  if u32.rem_checked(u32.shift_right_wrapping(state, 8), RANGE) |key|
+    ret key
+  end if
+  ret 0
+end fun
+
+// A key's name: a syllable for each of its base-16 digits, least significant
+// first, and at least three.
+fun name(key: u32, ref syllables: [string]): !string
+  var s = string.new()
+  var rest = key
+  var digits: u32 = 0
+  loop while rest > 0 or digits < 3
+    call string.push_str(mut s, ref syllables[index.from_u32(u32.bitand(rest, 15))]!)
+    set rest = u32.shift_right_wrapping(rest, 4)
+    set digits +%= 1
+  end loop
+  ret ok s
+end fun
+
+fun names(): ![string]
+  let syllables: [string] = ["ka", "lo", "mi", "ra", "te", "su", "no", "vi",
+                             "de", "pa", "zu", "ri", "go", "ne", "ba", "to"]
+  var all: [string] = []
+  var key: u32 = 0
+  loop while key < RANGE
+    call list.push(mut all, name(key, ref syllables)!)
+    set key +%= 1
+  end loop
+  ret ok all
+end fun
+
+fun int_map(mut state: u32): (index, u32)
+  var m: %{u32 -> u32} = %{}
+  var i: u32 = 0
+  loop while i < INSERTS
+    call map.insert(mut m, draw(mut state), i)
+    set i +%= 1
+  end loop
+  var sum: u32 = 0
+  set i = 0
+  loop while i < PROBES
+    if map.get(ref m, ref draw(mut state)) |v|
+      set sum +%= v +% 1
+    end if
+    set i +%= 1
+  end loop
+  set i = 0
+  loop while i < REMOVES
+    let removed = map.remove(mut m, ref draw(mut state))
+    set i +%= 1
+  end loop
+  for k, v in ref m
+    set sum +%= k *% 31 +% v
+  end for
+  ret (map.len(ref m), sum)
+end fun
+
+fun string_map(mut state: u32, ref names: [string]): !(index, u32)
+  var m: %{string -> u32} = %{}
+  var i: u32 = 0
+  loop while i < INSERTS
+    call map.insert(mut m, names[index.from_u32(draw(mut state))]!@, i)
+    set i +%= 1
+  end loop
+  var sum: u32 = 0
+  set i = 0
+  loop while i < PROBES
+    if map.get(ref m, ref names[index.from_u32(draw(mut state))]!) |v|
+      set sum +%= v +% 1
+    end if
+    set i +%= 1
+  end loop
+  set i = 0
+  loop while i < REMOVES
+    let removed = map.remove(mut m, ref names[index.from_u32(draw(mut state))]!)
+    set i +%= 1
+  end loop
+  for k, v in ref m
+    if u32.from_index(string.len(ref k)) |len|
+      set sum +%= len *% 31 +% v
+    end if
+  end for
+  ret ok (map.len(ref m), sum)
+end fun
+
+fun int_set(mut state: u32): (index, u32)
+  var s: #{u32} = #{}
+  var i: u32 = 0
+  loop while i < INSERTS
+    let added = set.insert(mut s, draw(mut state))
+    set i +%= 1
+  end loop
+  var sum: u32 = 0
+  set i = 0
+  loop while i < PROBES
+    if set.contains(ref s, ref draw(mut state))
+      set sum +%= 1
+    end if
+    set i +%= 1
+  end loop
+  set i = 0
+  loop while i < REMOVES
+    let removed = set.remove(mut s, ref draw(mut state))
+    set i +%= 1
+  end loop
+  for k in ref s
+    set sum +%= k
+  end for
+  ret (set.len(ref s), sum)
+end fun
+
+fun run(): !(index, index, index, u32)
+  let all = names()!
+  var state: u32 = 12345
+  var ints: index = 0
+  var strings: index = 0
+  var elems: index = 0
+  var sum: u32 = 0
+  var r: u32 = 0
+  loop while r < ROUNDS
+    let (n, s) = int_map(mut state)
+    set ints = n
+    set sum +%= s
+    let (n, s) = string_map(mut state, ref all)!
+    set strings = n
+    set sum +%= s
+    let (n, s) = int_set(mut state)
+    set elems = n
+    set sum +%= s
+    set r +%= 1
+  end loop
+  ret ok (ints, strings, elems, sum)
+end fun
+
+let result = run()
+if result |summary|
+  debuglog(summary)
+else |err|
+  debuglog(err)
+end if

@@ -314,9 +314,13 @@ demo of more orders, whose maps or sets are large and hot.
 
 ## Open questions
 
-- Which benchmark measures maps and sets? None in `benchvs` makes more than
-  a few thousand nodes. Find or write one, large and lookup-heavy, with
-  string keys and with integer keys, before tuning nodes further.
+- Which benchmark measures maps and sets? `benchvs/maps`, written for it:
+  a `{u32 -> u32}`, a `{string -> u32}` and a `#{u32}` of about 70K entries
+  each, probed 400K times a round. It makes 109K nodes, and under the JIT
+  spends about 70% of its time in `find_leaf_for_key`, `KeyOrd::cmp` and
+  the lookup entry points. December 2026, JIT 2.2 s, AOT 2.2 s, interpreter
+  3.2 s, against V8 0.6 s, Java 0.7 s, Julia 1.4 s and Python 3.2 s, whose
+  maps hash. Node tuning should be measured on it from here on.
 - The store demo's 11.5K short-lived string clones are the program's own
   `Clone` instructions, not the runtime's. `db.dfm`'s accessors return
   owned strings (`ret ok products[...]!.category@`), since a function cannot

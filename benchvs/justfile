@@ -18,7 +18,7 @@ javadir := aotdir / "java"
 
 # A bench is in every language but where it says otherwise: `generic` is
 # datalove's alone, since it measures datalove's specialization of generics.
-benches := "fib sum primes wordfreq sieve mandelbrot nbody ordered storage towers json generic"
+benches := "fib sum primes wordfreq sieve mandelbrot nbody ordered storage towers json maps generic"
 
 # Build datalove CLI in release mode, AOT-compile every bench, and compile
 # the Java ones.
