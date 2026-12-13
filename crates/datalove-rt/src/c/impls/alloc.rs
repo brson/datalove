@@ -134,6 +134,9 @@ mod unix_impl {
         active_allocations: FxHashMap<*mut u8, AllocationInfo>,
         /// Leak detection mode.
         leak_check_mode: LeakCheckMode,
+        /// A census of allocations by site, if asked for.
+        #[cfg(feature = "alloc-census")]
+        census: Option<crate::c::impls::census::Census>,
     }
 
     impl AllocLocal {
@@ -146,6 +149,8 @@ mod unix_impl {
                 large_cache: Vec::new(),
                 active_allocations: FxHashMap::default(),
                 leak_check_mode: LeakCheckMode::from_env(),
+                #[cfg(feature = "alloc-census")]
+                census: crate::c::impls::census::Census::from_env(),
             }
         }
 
@@ -159,6 +164,8 @@ mod unix_impl {
                 large_cache: Vec::new(),
                 active_allocations: FxHashMap::default(),
                 leak_check_mode: mode,
+                #[cfg(feature = "alloc-census")]
+                census: None,
             }
         }
 
@@ -177,7 +184,18 @@ mod unix_impl {
         /// out of line, a call cost more in saving and restoring the registers
         /// its slow paths needed than the allocation itself did.
         #[inline(always)]
+        #[cfg_attr(feature = "alloc-census", track_caller)]
         pub unsafe fn alloc(&mut self, size: u32, align: u32, count: IndexRepr) -> *mut u8 {
+            let ptr = unsafe { self.alloc_inner(size, align, count) };
+            #[cfg(feature = "alloc-census")]
+            if let Some(census) = &mut self.census {
+                census.alloc(std::panic::Location::caller(), ptr, size, align, count as u64);
+            }
+            ptr
+        }
+
+        #[inline(always)]
+        unsafe fn alloc_inner(&mut self, size: u32, align: u32, count: IndexRepr) -> *mut u8 {
             // `count` bounded first, so that the product cannot overflow.
             let block = ((size as usize) * (count as usize).min(MAX_SMALL_SIZE + 1)).max(align as usize);
             if block <= MAX_SMALL_SIZE && (align as usize) <= PAGE_SIZE && (count as usize) <= MAX_SMALL_SIZE
@@ -241,6 +259,10 @@ mod unix_impl {
         /// Inlined as far as pushing onto a free list; see `alloc`.
         #[inline(always)]
         pub unsafe fn free(&mut self, size: u32, align: u32, count: IndexRepr, ptr: *mut u8) {
+            #[cfg(feature = "alloc-census")]
+            if let Some(census) = &mut self.census {
+                census.free(ptr);
+            }
             let block = ((size as usize) * (count as usize).min(MAX_SMALL_SIZE + 1)).max(align as usize);
             if !ptr.is_null() && block <= MAX_SMALL_SIZE && (align as usize) <= PAGE_SIZE && (count as usize) <= MAX_SMALL_SIZE
                 && self.leak_check_mode == LeakCheckMode::Ignore
@@ -447,9 +469,17 @@ mod unix_impl {
             }
             self.free_lists = [ptr::null_mut(); NUM_SIZE_CLASSES];
             self.active_allocations.clear();
+            #[cfg(feature = "alloc-census")]
+            if let Some(census) = &mut self.census {
+                census.discard();
+            }
         }
 
         pub unsafe fn shutdown(mut self) {
+            #[cfg(feature = "alloc-census")]
+            if let Some(census) = &self.census {
+                census.report();
+            }
             // Capture leak information before cleanup.
             let leak_report = if !self.active_allocations.is_empty() && self.leak_check_mode != LeakCheckMode::Ignore {
                 let leaked_count = self.active_allocations.len();

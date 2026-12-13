@@ -110,6 +110,7 @@ impl RtLocal {
     /// Allocate as `AllocLocal::alloc` does, failing the call under way if
     /// the memory cannot be had.
     #[inline(always)]
+    #[cfg_attr(feature = "alloc-census", track_caller)]
     pub unsafe fn try_alloc(&mut self, size: u32, align: u32, count: rtdt::IndexRepr) -> RtResult<*mut u8> {
         let ptr = unsafe { self.alloc.alloc(size, align, count) };
         match ptr.is_null() {

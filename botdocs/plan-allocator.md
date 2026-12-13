@@ -2,7 +2,8 @@
 
 Written December 2026 from a read of the runtime allocator and the
 collections. Phase 1, leaves fitted to their blocks, is done; see
-[As built](#as-built). Nothing else is implemented.
+[As built](#as-built). A census of what the benchmarks allocate reordered the
+rest; see [What the programs allocate](#what-the-programs-allocate).
 
 The runtime allocator (`crates/datalove-rt/src/c/impls/alloc.rs`) is
 told the type of everything it allocates, and the compiler knows where every
@@ -23,6 +24,7 @@ memory a value is about to give up.
 - [The collections, one by one](#the-collections-one-by-one)
 - [Scope-directed changes](#scope-directed-changes)
 - [As built](#as-built)
+- [What the programs allocate](#what-the-programs-allocate)
 - [Phases](#phases)
 - [Open questions](#open-questions)
 
@@ -232,18 +234,74 @@ ten leaves of eleven and a leaf of one. It now shares the entries evenly
 (`split_evenly`), and `test_btreeset_built_set_is_balanced` builds every size
 to 1500 and checks the minimum holds.
 
+## What the programs allocate
+
+The ideas above were ranked by guesswork about which allocations matter. A
+census says. Built with the `alloc-census` feature of `datalove-rt`
+(`crates/datalove-rt/src/c/impls/census.rs`), the runtime records every
+allocation against the line of the runtime that asked for it, and with
+`DATALOVE_ALLOC_CENSUS` set reports at shutdown: counts, bytes asked for and
+lost to rounding, and how many allocations each block lived through. The
+CLI does not depend on `datalove-rt` directly, so the feature is named with
+the package beside it:
+
+```
+CARGO_TARGET_DIR=target/census cargo build --release -p datalove-cli -p datalove-rt --features datalove-rt/alloc-census
+DATALOVE_ALLOC_CENSUS=1 target/census/release/datalove script benchvs/json.dfs
+```
+
+Over `benchvs` and the store demo, December 2026:
+
+| Program | Allocations | What dominates |
+|---|---|---|
+| storage | 43.7M | each tree node's list buffer (`list.rs` `reserve`), 133 B, 24% rounding |
+| sum | 30.0M | a limb for every addition: `int_from_fixed` widens the `u32` addend to an `int`, freed at once |
+| json | 7.9M | 5.3M strings from `string_from_bytes` of 6 B on average; 2.6M list buffers |
+| wordfreq | 6.3M | 6.2M strings of 4 B, two thirds freed within 16 allocations |
+| ordered | 0.8M | strings of 8 B from `string_push_bytes` |
+| towers | 135K | list buffers of 94 B |
+| store demo | 38K | 20K small strings, and 11.7K string clones 98% freed within 16 allocations |
+| the rest | 10K or fewer | |
+
+Four things follow, and they reorder the phases:
+
+- **Most allocations are short strings,** 4 to 8 bytes, each in a block of 8
+  or 16. A string of up to 15 bytes kept in its own 16-byte header would need
+  no allocation at all. That is a change of representation, which compiled
+  code and riders see, but nothing in this plan saves as many.
+- **`sum` allocates to add.** Adding a fixed-width integer to an `int` first
+  makes an `int` of it. Adding the fixed-width value directly saves all 30M.
+- **Rounding wastes a quarter of list bytes** in `storage`, `towers` and
+  `json`, which is what rounding capacities up to the class recovers.
+- **Scratch collections in loops are rare.** `sieve` makes one 5 KB list an
+  iteration, 10K in all. Buffer reuse across iterations has nothing here to
+  win.
+
+Maps and sets do not show: no program made more than 2.5K nodes. Phase 1 was
+measured on the divan bench alone; it needs a `benchvs` program, or a store
+demo of more orders, whose maps or sets are large and hot.
+
 ## Phases
 
 1. **Leaf capacity per type.** Done; see [As built](#as-built).
-2. **List and string capacity rounded to the class**, and one copy per column
-   in `table_grow`.
-3. **Buffer reuse across loop iterations.**
-4. **One allocation per tensor**; chunked tables if a benchmark asks.
+2. **Adding a fixed-width integer to an `int` without making one of it.**
+3. **List capacity rounded to the class** (strings already double from 8
+   bytes), and one copy per column in `table_grow`.
+4. **Short strings kept in their header.**
 5. **Reuse of dropped values in place.**
-6. **Finer classes with indexes in the descriptors; the header bit for
+6. **One allocation per tensor**; chunked tables if a benchmark asks.
+7. **Buffer reuse across loop iterations**, if a program turns up that
+   wants it.
+8. **Finer classes with indexes in the descriptors; the header bit for
    containers on the shadow stack.**
 
 ## Open questions
+
+- Which benchmark measures maps and sets? None in `benchvs` makes more than
+  a few thousand nodes. Find or write one, large and lookup-heavy, with
+  string keys and with integer keys, before tuning nodes further.
+- Why does the store demo clone strings it drops at once? A clone freed
+  within a few allocations may be a copy where a move or borrow would do.
 
 - Would bisecting the keys of a wide internal node let it be fitted too? The
   scan was kept over bisection for its branch prediction at eleven keys

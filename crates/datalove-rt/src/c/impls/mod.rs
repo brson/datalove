@@ -23,3 +23,5 @@ pub(crate) mod table;
 pub(crate) mod instantiate;
 pub(crate) mod shadow;
 pub(crate) mod cursor;
+#[cfg(all(feature = "alloc-census", not(target_arch = "wasm32")))]
+pub(crate) mod census;

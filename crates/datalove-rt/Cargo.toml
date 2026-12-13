@@ -12,6 +12,9 @@ crate-type = ["lib", "staticlib"]
 
 [features]
 slow_tests = []
+# A census of allocations by the runtime line that made them, reported at
+# shutdown when DATALOVE_ALLOC_CENSUS is set; see `c/impls/census.rs`.
+alloc-census = []
 index-64 = ["datalove-rtdt/index-64", "datalove-rti/index-64"]
 
 [dependencies]
