@@ -25,6 +25,7 @@ memory a value is about to give up.
 - [Scope-directed changes](#scope-directed-changes)
 - [As built](#as-built)
 - [What the programs allocate](#what-the-programs-allocate)
+- [What strings cost](#what-strings-cost)
 - [Phases](#phases)
 - [Open questions](#open-questions)
 
@@ -281,6 +282,37 @@ Maps and sets do not show: no program made more than 2.5K nodes. Phase 1 was
 measured on the divan bench alone; it needs a `benchvs` program, or a store
 demo of more orders, whose maps or sets are large and hot.
 
+## What strings cost
+
+Before changing how strings are laid out, a profile of what they cost, by
+source file, from a release build with line tables
+(`CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`), since the allocator is
+inlined into its callers and a profile by function hides it. Under the JIT,
+December 2026:
+
+| Program | `alloc.rs` | `cmp.rs` | libc (mostly `memcmp`) |
+|---|---|---|---|
+| wordfreq | 1.8% | 14.4% | 12.0% |
+| json | 1.5% | 1.7% | 2.3% |
+| ordered | under 0.5% | 15.7% | 6.6% |
+| maps | under 0.5% | 29.8% | 13.5% |
+
+The allocator is cheap. Allocating and freeing 6M short strings is under 2%
+of wordfreq and json, so not allocating them would save little in itself.
+
+Comparing them is not. `maps`' string-keyed phase alone runs at 0.78
+instructions a cycle, with 55M L2 misses in 2.1M map operations: about 26 an
+operation, which is about one for every key a search compares, since a
+string key's bytes are in a block of their own, away from the node. 70K
+keys of 16-byte blocks and their nodes do not fit the 1 MiB L2. In
+wordfreq, whose 4096 keys do, comparison is work rather than waiting.
+
+So short strings held in their header would pay through the B-trees more
+than through the allocator: a node's keys would carry their bytes, and a
+search would read only the node. The prefix-key idea in `issues.md` gets
+the same for maps without changing the string type. Either should be
+measured on `maps`' string phase.
+
 ## Phases
 
 1. **Leaf capacity per type.** Done; see [As built](#as-built).
@@ -304,7 +336,10 @@ demo of more orders, whose maps or sets are large and hot.
    as many after as before. `table_grow` copied a row at a time and found
    each row's place by building a `Vec` of the columns' sizes, twice a row;
    it now copies each column once.
-4. **Short strings kept in their header.**
+4. **Short strings kept in their header.** Worth it for what it saves
+   searches rather than allocations; see
+   [What strings cost](#what-strings-cost). Weigh against prefixes in the
+   B-tree nodes first, which touch less.
 5. **Reuse of dropped values in place.**
 6. **One allocation per tensor**; chunked tables if a benchmark asks.
 7. **Buffer reuse across loop iterations**, if a program turns up that
