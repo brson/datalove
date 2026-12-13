@@ -70,6 +70,7 @@ script, so it stays true by running.
 - [Tables: What the Type System Is Missing](design-table-rows.md)
 - [Wrapping and Saturating Operators](plan-wrapping-saturating.md)
 - [Temporal Types](plan-temporal-types.md)
+- [Allocation Directed by Types and Scopes](plan-allocator.md)
 
 ---
 
