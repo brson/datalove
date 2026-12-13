@@ -22,7 +22,7 @@ use std::ptr;
 use rmx::rustc_hash::FxHashMap;
 
 #[cfg(not(target_arch = "wasm32"))]
-const PAGE_SIZE: usize = 4096;
+const PAGE_SIZE: usize = datalove_rtdt::layout::ALLOC_PAGE_SIZE as usize;
 /// The size classes: the powers of two from 8 bytes to 128 KiB.
 ///
 /// The top class is where mainstream allocators stop using size classes:
@@ -36,8 +36,10 @@ const SIZE_CLASSES: &[usize] = &[
     8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096,
     8192, 16384, 32768, 65536, 131072,
 ];
+/// The largest of the classes, which the layouts fit their nodes to
+/// (`rtdt::layout::alloc_block_size`).
 #[cfg(not(target_arch = "wasm32"))]
-const MAX_SMALL_SIZE: usize = 128 * 1024;
+const MAX_SMALL_SIZE: usize = datalove_rtdt::layout::ALLOC_MAX_CLASS as usize;
 #[cfg(not(target_arch = "wasm32"))]
 const NUM_SIZE_CLASSES: usize = SIZE_CLASSES.len();
 /// How many bytes of freed large mappings are kept for reuse.
@@ -1007,6 +1009,21 @@ mod tests {
         for size in 1..=MAX_SMALL_SIZE {
             let expected = SIZE_CLASSES.iter().position(|&class| size <= class).X();
             assert_eq!(unix_impl::size_to_class_index(size), expected, "size {size}");
+        }
+    }
+
+    /// The layouts fit map and set nodes to the blocks the classes give.
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    fn test_layouts_know_the_classes() {
+        assert_eq!(*SIZE_CLASSES.last().X(), MAX_SMALL_SIZE);
+        for size in 0..=MAX_SMALL_SIZE + 2 * PAGE_SIZE {
+            let expected = match SIZE_CLASSES.iter().find(|&&class| size <= class) {
+                Some(&class) => class,
+                None => size.next_multiple_of(PAGE_SIZE),
+            };
+            let got = datalove_rtdt::layout::alloc_block_size(size as u32, 8);
+            assert_eq!(got, expected as u64, "size {size}");
         }
     }
 

@@ -1,6 +1,8 @@
 //! Runtime implementation of BTreeMap (ordered map).
 //!
-//! Uses a B+tree structure with fixed-capacity nodes aligned to allocator size classes.
+//! A B+tree of nodes with room for eleven entries or, in a leaf, as many more
+//! as fit in the allocator block eleven take: a capacity each node layout
+//! carries.
 
 use crate::c::impls::rt_local::RtResult;
 use rmx::prelude::*;
@@ -8,9 +10,6 @@ use crate::c::impls::rt_local::RtLocal;
 use datalove_rtdt as rtdt;
 use datalove_rtdt::*;
 use crate::rust::AlignedBuffer;
-
-// B-tree constants.
-const MAP_NODE_B: u32 = rtdt::MAP_NODE_B;
 
 // Offset constants for MapNode header fields.
 const TAG_OFFSET: u32 = 0;
@@ -45,7 +44,7 @@ impl<'a> MapTy<'a> {
 /// The nodes from a tree's root down to a leaf, for an insert to split back up.
 ///
 /// On the stack: it was a `Vec`, allocated by every insert. A non-root node has
-/// at least `MAP_NODE_B` children, and a set's the same, so a tree of as many
+/// at least `node_min_len(NODE_BASE_CAPACITY) + 1` children, and a set's the same, so a tree of as many
 /// entries as an index can count is well under this deep.
 pub(crate) struct NodePath<N> {
     nodes: [*mut N; 32],
@@ -74,8 +73,8 @@ impl<N> std::ops::Deref for NodePath<N> {
 /// Where `key` falls among the first `len` keys at `keys`: `Ok` with the
 /// position of the one equal to it, or `Err` with the position it would go at.
 ///
-/// In order, not by bisection. Bisecting compared fewer keys -- a node holds up
-/// to eleven -- but its branches go either way at random where a scan's go one
+/// In order, not by bisection. Bisecting compared fewer keys -- a node holds
+/// eleven, or a leaf a few more -- but its branches go either way at random where a scan's go one
 /// way until they stop, and on the store demo and `benchvs/wordfreq` the
 /// mispredictions cost more cycles than the comparisons saved. Bisecting only
 /// string keys, where a comparison costs most, did no better: `wordfreq` ran
@@ -110,6 +109,17 @@ unsafe fn child_index(keys: *const u8, len: usize, key: *const u8, ty: MapTy) ->
             Err(i) => i,
         }
     }
+}
+
+/// The sizes of `parts` runs that `n` items split into, as even as they go: the
+/// first `n % parts` one larger than the rest.
+///
+/// A bulk build fills its nodes by this. Filling each but the last to the same
+/// size left the last whatever remained: of 111 entries, ten leaves of eleven
+/// and one of a single entry, far under the least a node may hold.
+pub(crate) fn split_evenly(n: usize, parts: usize) -> impl Iterator<Item = usize> {
+    let (each, larger) = (n / parts, n % parts);
+    (0..parts).map(move |i| each + usize::from(i < larger))
 }
 
 /// Allocate and initialize a new internal node.
@@ -472,9 +482,8 @@ unsafe fn leaf_insert_or_update(
 ) -> LeafInsertResult {
     unsafe {
         let len = read_node_len(leaf);
-        let capacity = rtdt::MAP_NODE_CAPACITY;
 
-        if len >= capacity {
+        if len >= ty.leaf.capacity {
             return LeafInsertResult::NeedsSplit;
         }
 
@@ -535,7 +544,7 @@ unsafe fn split_leaf(
         // Allocate a new sibling leaf.
         let new_leaf = alloc_leaf_node(rt, ty)?;
 
-        let capacity = rtdt::MAP_NODE_CAPACITY;
+        let capacity = ty.leaf.capacity;
         let split_point = (capacity / 2) as usize;
 
         let keys_ptr = leaf_keys_ptr(leaf, ty);
@@ -617,9 +626,8 @@ unsafe fn insert_into_internal(
 ) -> RtResult<core::option::Option<SplitInfo>> {
     unsafe {
         let len = read_node_len(node);
-        let capacity = rtdt::MAP_NODE_CAPACITY;
 
-        if len >= capacity {
+        if len >= ty.internal.capacity {
             // Node is full, need to split.
             return Ok(core::option::Option::Some(split_internal_node(rt, node, separator_key, right_child, ty)?));
         }
@@ -687,7 +695,7 @@ unsafe fn split_internal_node(
         // Allocate a new sibling internal node.
         let new_node = alloc_internal_node(rt, ty)?;
 
-        let capacity = rtdt::MAP_NODE_CAPACITY;
+        let capacity = ty.internal.capacity;
         let split_point = (capacity / 2) as usize;
 
         let keys_ptr = internal_keys_ptr(node, ty);
@@ -1313,8 +1321,25 @@ pub unsafe fn btreemap_set_value_impl(
     }
 }
 
-/// Minimum number of keys a non-root node must have.
-const MIN_KEYS: u32 = MAP_NODE_B - 1;
+impl MapTy<'_> {
+    /// The fewest entries a leaf other than the root holds.
+    fn leaf_min_len(&self) -> u32 {
+        rtdt::node_min_len(self.leaf.capacity)
+    }
+
+    /// The fewest keys an internal node other than the root holds.
+    fn internal_min_len(&self) -> u32 {
+        rtdt::node_min_len(self.internal.capacity)
+    }
+
+    /// The fewest a node other than the root of the kind `tag` holds.
+    fn min_len(&self, tag: &MapNodeTag) -> u32 {
+        match tag {
+            MapNodeTag::Leaf => self.leaf_min_len(),
+            MapNodeTag::Internal => self.internal_min_len(),
+        }
+    }
+}
 
 /// Result of removing from a node.
 #[derive(Debug, PartialEq, Eq)]
@@ -1364,7 +1389,7 @@ unsafe fn leaf_remove(
             write_node_len(leaf, len - 1);
 
             // Check if the leaf underflows.
-            if len - 1 < MIN_KEYS {
+            if len - 1 < ty.leaf_min_len() {
                 return RemoveResult::Underflow;
             } else {
                 return RemoveResult::Removed;
@@ -1756,7 +1781,7 @@ unsafe fn fix_underflow(
             let left = *children_ptr.add(child_idx - 1);
             let left_len = read_node_len(left);
 
-            if left_len > MIN_KEYS {
+            if left_len > ty.min_len(&child_tag) {
                 match child_tag {
                     MapNodeTag::Leaf => {
                         borrow_from_left_leaf(
@@ -1788,7 +1813,7 @@ unsafe fn fix_underflow(
             let right = *children_ptr.add(child_idx + 1);
             let right_len = read_node_len(right);
 
-            if right_len > MIN_KEYS {
+            if right_len > ty.min_len(&child_tag) {
                 match child_tag {
                     MapNodeTag::Leaf => {
                         borrow_from_right_leaf(
@@ -1848,7 +1873,7 @@ unsafe fn fix_underflow(
 
         // Check if parent underflows.
         let new_parent_len = read_node_len(parent);
-        if new_parent_len < MIN_KEYS {
+        if new_parent_len < ty.internal_min_len() {
             Ok(RemoveResult::Underflow)
         } else {
             Ok(RemoveResult::Removed)
@@ -2094,14 +2119,12 @@ pub unsafe fn btreemap_build_from_sorted_slices(
 
         // Step 1: Build all leaf nodes.
         let num_entries_usize = num_entries as usize;
-        let num_leaves = (num_entries_usize + MAP_NODE_CAPACITY as usize - 1) / MAP_NODE_CAPACITY as usize;
+        let num_leaves = num_entries_usize.div_ceil(leaf_layout.capacity as usize);
         let mut leaves: Vec<*mut MapNode> = Vec::with_capacity(num_leaves);
 
-        let entries_per_leaf = (num_entries_usize + num_leaves - 1) / num_leaves;
         let mut entry_idx = 0usize;
 
-        for _ in 0..num_leaves {
-            let leaf_entries = entries_per_leaf.min(num_entries_usize - entry_idx);
+        for leaf_entries in split_evenly(num_entries_usize, num_leaves) {
 
             // Allocate leaf node.
             let leaf_node = rt.try_alloc(leaf_layout.size, leaf_layout.align, 1)?;
@@ -2157,15 +2180,12 @@ pub unsafe fn btreemap_build_from_sorted_slices(
             }
 
             // Build next level of internal nodes.
-            let capacity_plus_one = (MAP_NODE_CAPACITY + 1) as usize;
-            let num_parents = (num_nodes + capacity_plus_one - 1) / capacity_plus_one;
+            let num_parents = num_nodes.div_ceil(internal_layout.capacity as usize + 1);
             let mut parents: Vec<*mut MapNode> = Vec::with_capacity(num_parents);
 
-            let children_per_parent = (num_nodes + num_parents - 1) / num_parents;
             let mut child_idx = 0usize;
 
-            for _ in 0..num_parents {
-                let num_children = children_per_parent.min(num_nodes - child_idx);
+            for num_children in split_evenly(num_nodes, num_parents) {
 
                 // Allocate internal node.
                 let internal_node = rt.try_alloc(internal_layout.size, internal_layout.align, 1)?;

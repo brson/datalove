@@ -3387,28 +3387,25 @@ fn test_btreeset_full_index_refuses_insert() -> AnyResult<()> {
 
 // ==================== Shape After Removal ====================
 
-/// The fewest elements a non-root node holds once inserts and removals have
-/// had their way with it, as the runtime keeps it.
-const SET_MIN_KEYS: u32 = rtdt::SET_NODE_B - 1;
-
 /// A set's node layouts, for walking its tree from outside the runtime.
 struct SetShape {
     leaf: rtdt::SetNodeLeafLayout,
     internal: rtdt::SetNodeInternalLayout,
     size: usize,
-    min: u32,
+    leaf_min: u32,
+    internal_min: u32,
 }
 
 impl SetShape {
-    unsafe fn of(set_tydesc: *const rtdt::TyDesc, min: u32) -> SetShape {
+    /// The shape of a set of the type `set_tydesc`, whose non-root nodes hold
+    /// no fewer than `rtdt::node_min_len` of their capacity, as the runtime
+    /// keeps them.
+    unsafe fn of(set_tydesc: *const rtdt::TyDesc) -> SetShape {
         unsafe {
             let td = rtdt::TyDescRef::from_ptr(set_tydesc);
-            SetShape {
-                leaf: *td.set_leaf_layout(),
-                internal: *td.set_internal_layout(),
-                size: td.set_element_ty().size() as usize,
-                min,
-            }
+            let (leaf, internal) = (*td.set_leaf_layout(), *td.set_internal_layout());
+            let (leaf_min, internal_min) = (rtdt::node_min_len(leaf.capacity), rtdt::node_min_len(internal.capacity));
+            SetShape { leaf, internal, size: td.set_element_ty().size() as usize, leaf_min, internal_min }
         }
     }
 
@@ -3434,7 +3431,7 @@ impl SetShape {
             let in_bounds = |k: &K| lo.is_none_or(|lo| lo <= k) && hi.is_none_or(|hi| k < hi);
             match (*node).tag {
                 rtdt::SetNodeTag::Leaf => {
-                    assert!(is_root || len >= self.min.max(1), "a non-root leaf holds {len}");
+                    assert!(is_root || len >= self.leaf_min.max(1), "a non-root leaf holds {len}");
                     assert_eq!(*leaf_depth.get_or_insert(depth), depth, "leaves at different depths");
                     let keys = (node as *const u8).add(self.leaf.keys_offset as usize);
                     for i in 0..len as usize {
@@ -3444,7 +3441,7 @@ impl SetShape {
                     leaves.push(node);
                 }
                 rtdt::SetNodeTag::Internal => {
-                    assert!(is_root || len >= self.min, "a non-root internal node holds {len}");
+                    assert!(is_root || len >= self.internal_min, "a non-root internal node holds {len}");
                     assert!(len >= 1, "an internal node with no separator");
                     let keys = (node as *const u8).add(self.internal.keys_offset as usize);
                     let children = (node as *const u8).add(self.internal.child_ptrs_offset as usize)
@@ -3468,13 +3465,12 @@ impl SetShape {
 }
 
 /// Checks a set's tree: leaves all at one depth, every non-root node holding
-/// at least `min` and every non-root leaf something, separators bounding
-/// their subtrees, and the leaf chain linking exactly the tree's leaves, in
+/// at least the minimum for its capacity and every leaf something,
+/// separators bounding their subtrees, and the leaf chain linking exactly the tree's leaves, in
 /// order. Returns the elements as the chain visits them.
 unsafe fn check_set_shape<K: Ord + std::fmt::Debug>(
     set: &rtdt::Set,
     set_tydesc: *const rtdt::TyDesc,
-    min: u32,
     read: &dyn Fn(*const u8) -> K,
 ) -> Vec<K> {
     unsafe {
@@ -3482,7 +3478,7 @@ unsafe fn check_set_shape<K: Ord + std::fmt::Debug>(
             assert_eq!(set.len, rtdt::Index::ZERO);
             return Vec::new();
         }
-        let shape = SetShape::of(set_tydesc, min);
+        let shape = SetShape::of(set_tydesc);
 
         let mut leaves = Vec::new();
         shape.walk(set.root, 0, None, None, true, read, &mut leaves, &mut None);
@@ -3549,24 +3545,24 @@ fn test_btreeset_remove_rebalances() -> AnyResult<()> {
         assert_eq!(unsafe { insert_u32(rt, &mut set, set_td, elem_td, x) }, 1);
         expected.insert(x);
     }
-    unsafe { check_set_shape(&set, set_td, SET_MIN_KEYS, &read) };
+    unsafe { check_set_shape(&set, set_td, &read) };
 
     // Remove three quarters, then put some back, then remove everything.
     for x in shuffled(datalove_rt_tests::size(2000), 2).into_iter().filter(|x| x % 4 != 0) {
         assert_eq!(unsafe { remove_u32(rt, &mut set, set_td, elem_td, x) }, 1);
         expected.remove(&x);
-        let got = unsafe { check_set_shape(&set, set_td, SET_MIN_KEYS, &read) };
+        let got = unsafe { check_set_shape(&set, set_td, &read) };
         assert!(got.iter().eq(expected.iter()));
     }
     for x in shuffled(datalove_rt_tests::size(2000), 3).into_iter().filter(|x| x % 3 == 0) {
         let inserted = unsafe { insert_u32(rt, &mut set, set_td, elem_td, x) };
         assert_eq!(inserted == 1, expected.insert(x));
     }
-    unsafe { check_set_shape(&set, set_td, SET_MIN_KEYS, &read) };
+    unsafe { check_set_shape(&set, set_td, &read) };
     for x in shuffled(datalove_rt_tests::size(2000), 4) {
         let removed = unsafe { remove_u32(rt, &mut set, set_td, elem_td, x) };
         assert_eq!(removed == 1, expected.remove(&x));
-        let got = unsafe { check_set_shape(&set, set_td, SET_MIN_KEYS, &read) };
+        let got = unsafe { check_set_shape(&set, set_td, &read) };
         assert!(got.iter().eq(expected.iter()));
     }
     assert!(set.root.is_null());
@@ -3578,9 +3574,33 @@ fn test_btreeset_remove_rebalances() -> AnyResult<()> {
     Ok(())
 }
 
-/// A set built in bulk from a sorted slice may start with nodes below the
-/// minimum; removal still never leaves an empty leaf in the chain or loses an
-/// element.
+/// A set built in bulk from a sorted slice is as balanced as one built by
+/// inserting, however many elements it has: its nodes share them evenly. The
+/// last leaf used to take what the others left, as little as one element.
+#[test]
+fn test_btreeset_built_set_is_balanced() -> AnyResult<()> {
+    let rt = datalove_rt::c::dtlv_rti_init();
+    let arena = TyDescArena::new();
+    let (set_td, elem_td) = create_set_u32_tydesc(&arena);
+    let read = |p: *const u8| unsafe { *(p as *const u32) };
+    for n in 1..=datalove_rt_tests::size(1500) {
+        let mut set = rtdt::Set { root: ptr::null(), len: rtdt::Index::ZERO };
+        let mut slice: Vec<u32> = (0..n).collect();
+        unsafe {
+            assert_eq!(datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
+                rt, rtdt::AnyOut::new(&mut set as *mut rtdt::Set as *mut u8), &*elem_td, slice.as_mut_ptr() as *mut u8, n.into(),
+            ), datalove_rt::c::RtStatus::Ok)
+        };
+        let got = unsafe { check_set_shape(&set, set_td, &read) };
+        assert!(got.iter().eq(slice.iter()), "n = {n}");
+        unsafe { datalove_rt::c::dtlv_rti_btreeset_destroy_local(rt, rtdt::AnyOwned::new(&mut set as *mut rtdt::Set as *mut u8), &*set_td) };
+    }
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
+    Ok(())
+}
+
+/// Removal from a set built in bulk never leaves an empty leaf in the chain,
+/// an underfull node, or loses an element.
 #[test]
 fn test_btreeset_remove_from_built_set() -> AnyResult<()> {
     for n in datalove_rt_tests::sizes([1u32, 11, 12, 13, 50, 133, 144, 145, 300, 1000, 2000]) {
@@ -3605,13 +3625,13 @@ fn test_btreeset_remove_from_built_set() -> AnyResult<()> {
             }
             assert_eq!(contains, 1, "n = {n}: {x} is missing from a built set");
         }
-        unsafe { check_set_shape(&set, set_td, 0, &read) };
+        unsafe { check_set_shape(&set, set_td, &read) };
 
         let mut expected: std::collections::BTreeSet<u32> = slice.iter().copied().collect();
         for x in shuffled(n, n as u64) {
             assert_eq!(unsafe { remove_u32(rt, &mut set, set_td, elem_td, x) }, 1);
             expected.remove(&x);
-            let got = unsafe { check_set_shape(&set, set_td, 0, &read) };
+            let got = unsafe { check_set_shape(&set, set_td, &read) };
             assert!(got.iter().eq(expected.iter()), "n = {n}");
         }
         assert!(set.root.is_null());
@@ -3661,7 +3681,7 @@ fn test_btreeset_string_remove_rebalances() -> AnyResult<()> {
         };
         assert_eq!(removed, 1);
         unsafe { datalove_rt::c::dtlv_rti_string_destroy_local(rt, rtdt::AnyOwned::new(&mut s as *mut rtdt::String as *mut u8), &*elem_td) };
-        let got = unsafe { check_set_shape(&set, set_td, SET_MIN_KEYS, &read) };
+        let got = unsafe { check_set_shape(&set, set_td, &read) };
         assert_eq!(got.len(), datalove_rt_tests::size(600) as usize - k - 1);
     }
     assert!(set.root.is_null());

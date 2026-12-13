@@ -383,9 +383,9 @@ impl CAotCompiler {
         // A map's and a set's node layouts, which their descriptors carry
         // (`rtdt::MapNodeLeafLayout` and the rest). The two internal layouts
         // have the same fields.
-        writeln!(out, "typedef struct {{ uint32_t size; uint32_t align; uint32_t next_leaf_offset; uint32_t keys_offset; uint32_t values_offset; }} dtlv_map_leaf_layout_t;").X();
-        writeln!(out, "typedef struct {{ uint32_t size; uint32_t align; uint32_t next_leaf_offset; uint32_t keys_offset; }} dtlv_set_leaf_layout_t;").X();
-        writeln!(out, "typedef struct {{ uint32_t size; uint32_t align; uint32_t keys_offset; uint32_t child_ptrs_offset; }} dtlv_node_internal_layout_t;").X();
+        writeln!(out, "typedef struct {{ uint32_t size; uint32_t align; uint32_t next_leaf_offset; uint32_t keys_offset; uint32_t values_offset; uint32_t capacity; }} dtlv_map_leaf_layout_t;").X();
+        writeln!(out, "typedef struct {{ uint32_t size; uint32_t align; uint32_t next_leaf_offset; uint32_t keys_offset; uint32_t capacity; }} dtlv_set_leaf_layout_t;").X();
+        writeln!(out, "typedef struct {{ uint32_t size; uint32_t align; uint32_t keys_offset; uint32_t child_ptrs_offset; uint32_t capacity; }} dtlv_node_internal_layout_t;").X();
         writeln!(out).X();
 
         // Dangling pointer macro for empty arrays (Rust expects aligned non-NULL pointer).

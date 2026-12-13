@@ -137,12 +137,14 @@ fn put_map_layouts(bytes: &mut [u8], key: TypeLayout, val: TypeLayout) {
     put_u32(bytes, at + offset_of!(L, next_leaf_offset), leaf.next_leaf_offset);
     put_u32(bytes, at + offset_of!(L, keys_offset), leaf.keys_offset);
     put_u32(bytes, at + offset_of!(L, values_offset), leaf.values_offset);
+    put_u32(bytes, at + offset_of!(L, capacity), leaf.capacity);
     let internal = datalove_rtdt::layout::map_internal_node_layout(key_size, key_align);
     let at = OFFSET_TYPE_INFO + offset_of!(TyInfoMap, internal);
     put_u32(bytes, at + offset_of!(I, size), internal.size);
     put_u32(bytes, at + offset_of!(I, align), internal.align);
     put_u32(bytes, at + offset_of!(I, keys_offset), internal.keys_offset);
     put_u32(bytes, at + offset_of!(I, child_ptrs_offset), internal.child_ptrs_offset);
+    put_u32(bytes, at + offset_of!(I, capacity), internal.capacity);
 }
 
 /// Write a set's node layouts into its descriptor bytes.
@@ -155,12 +157,14 @@ fn put_set_layouts(bytes: &mut [u8], elem: TypeLayout) {
     put_u32(bytes, at + offset_of!(L, align), leaf.align);
     put_u32(bytes, at + offset_of!(L, next_leaf_offset), leaf.next_leaf_offset);
     put_u32(bytes, at + offset_of!(L, keys_offset), leaf.keys_offset);
+    put_u32(bytes, at + offset_of!(L, capacity), leaf.capacity);
     let internal = datalove_rtdt::layout::set_internal_node_layout(size, align);
     let at = OFFSET_TYPE_INFO + offset_of!(TyInfoSet, internal);
     put_u32(bytes, at + offset_of!(I, size), internal.size);
     put_u32(bytes, at + offset_of!(I, align), internal.align);
     put_u32(bytes, at + offset_of!(I, keys_offset), internal.keys_offset);
     put_u32(bytes, at + offset_of!(I, child_ptrs_offset), internal.child_ptrs_offset);
+    put_u32(bytes, at + offset_of!(I, capacity), internal.capacity);
 }
 
 /// Emitter for TyDesc static data.

@@ -2268,7 +2268,7 @@ fn test_btreemap_remove_with_rebalancing() -> AnyResult<()> {
     };
 
     // Insert 100 sequential keys to create a multi-level tree.
-    // With MAP_NODE_B=6, capacity is 11 and MIN_KEYS is 5.
+    // A `{u32: u32}` leaf has room for 14 and holds at least 6.
     for i in 0u32..100 {
         let mut key = i;
         let mut value = i * 10;

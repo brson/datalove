@@ -683,16 +683,30 @@ pub struct Map {
     pub len: Index,
 }
 
-/// B-tree order parameter for Map nodes.
+/// The fewest entries a map or set node has room for.
 ///
-/// Following Rust's BTreeMap design with B = 6.
-pub const MAP_NODE_B: u32 = 6;
+/// Rust's `BTreeMap` holds eleven. An internal node has room for this many; a
+/// leaf for this or more, as many as fit in the allocator block eleven would
+/// take (`layout::fill_block`). A node's layout carries the capacity it was
+/// given.
+pub const NODE_BASE_CAPACITY: u32 = 11;
 
-/// Node capacity for Map nodes.
+/// The most entries a map or set node is given room for.
 ///
-/// All Map nodes use this fixed capacity: CAPACITY = 2 * B - 1 = 11.
-/// Nodes allocate space for CAPACITY elements but only use `len` elements.
-pub const MAP_NODE_CAPACITY: u32 = 2 * MAP_NODE_B - 1;
+/// Bounds the capacity of a node whose entries take no bytes, which any
+/// number fit in.
+pub const NODE_MAX_CAPACITY: u32 = 32;
+
+/// The fewest entries a node other than the root holds, given its capacity.
+///
+/// Half the capacity, rounded down, less one at even capacities: an internal
+/// node that splits keeps that many on its smaller side, having passed one
+/// key up. Two siblings at the minimum, one of them a key short and the
+/// separator between them, then always fit in one node, which is what lets
+/// a remove merge them.
+pub const fn node_min_len(capacity: u32) -> u32 {
+    (capacity - 1) / 2
+}
 
 /// B+tree node with fixed-capacity variable-sized data following the fixed header.
 ///
@@ -701,7 +715,7 @@ pub const MAP_NODE_CAPACITY: u32 = 2 * MAP_NODE_B - 1;
 /// - Leaf nodes: CAPACITY keys → CAPACITY values (matching key-value pairs)
 ///
 /// Arrays are not interleaved for cache locality and alignment efficiency.
-/// All nodes use MAP_NODE_CAPACITY = 11 elements.
+/// Each node has room for its layout's `capacity` entries.
 #[repr(C)]
 pub struct MapNode {
     pub tag: MapNodeTag,
@@ -723,17 +737,6 @@ pub struct Set {
     pub len: Index,
 }
 
-/// B-tree order parameter for Set nodes.
-///
-/// Following Rust's BTreeMap design with B = 6.
-pub const SET_NODE_B: u32 = 6;
-
-/// Node capacity for Set nodes.
-///
-/// All Set nodes use this fixed capacity: CAPACITY = 2 * B - 1 = 11.
-/// Nodes allocate space for CAPACITY elements but only use `len` elements.
-pub const SET_NODE_CAPACITY: u32 = 2 * SET_NODE_B - 1;
-
 /// B+tree node with fixed-capacity variable-sized data following the fixed header.
 ///
 /// Memory layout depends on node type:
@@ -741,7 +744,7 @@ pub const SET_NODE_CAPACITY: u32 = 2 * SET_NODE_B - 1;
 /// - Leaf nodes: CAPACITY keys (set elements stored as keys)
 ///
 /// Arrays are not interleaved for cache locality and alignment efficiency.
-/// All nodes use SET_NODE_CAPACITY = 11 elements.
+/// Each node has room for its layout's `capacity` entries.
 #[repr(C)]
 pub struct SetNode {
     pub tag: SetNodeTag,
@@ -765,6 +768,8 @@ pub struct MapNodeInternalLayout {
     pub align: u32,
     pub keys_offset: u32,
     pub child_ptrs_offset: u32,
+    /// How many entries the node has room for.
+    pub capacity: u32,
 }
 
 /// Computed layout information for a Map leaf node.
@@ -776,6 +781,8 @@ pub struct MapNodeLeafLayout {
     pub next_leaf_offset: u32,
     pub keys_offset: u32,
     pub values_offset: u32,
+    /// How many entries the node has room for.
+    pub capacity: u32,
 }
 
 /// Computed layout information for a Set internal node.
@@ -786,6 +793,8 @@ pub struct SetNodeInternalLayout {
     pub align: u32,
     pub keys_offset: u32,
     pub child_ptrs_offset: u32,
+    /// How many entries the node has room for.
+    pub capacity: u32,
 }
 
 /// Computed layout information for a Set leaf node.
@@ -796,6 +805,8 @@ pub struct SetNodeLeafLayout {
     pub align: u32,
     pub next_leaf_offset: u32,
     pub keys_offset: u32,
+    /// How many entries the node has room for.
+    pub capacity: u32,
 }
 
 /// Heap-allocated strided multidimensional array.

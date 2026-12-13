@@ -140,17 +140,17 @@ impl tygraph::Emit for FileTydescs<'_> {
                 let e = facts.parts[0];
                 let leaf = datalove_rtdt::layout::set_leaf_node_layout(e.size, e.align);
                 let internal = datalove_rtdt::layout::set_internal_node_layout(e.size, e.align);
-                plain(out, 0x53, &format!(".set = {{ .element_tydesc = &{}, .leaf = {{ {}, {}, {}, {} }}, .internal = {{ {}, {}, {}, {} }} }}",
-                    part(0), leaf.size, leaf.align, leaf.next_leaf_offset, leaf.keys_offset,
-                    internal.size, internal.align, internal.keys_offset, internal.child_ptrs_offset));
+                plain(out, 0x53, &format!(".set = {{ .element_tydesc = &{}, .leaf = {{ {}, {}, {}, {}, {} }}, .internal = {{ {}, {}, {}, {}, {} }} }}",
+                    part(0), leaf.size, leaf.align, leaf.next_leaf_offset, leaf.keys_offset, leaf.capacity,
+                    internal.size, internal.align, internal.keys_offset, internal.child_ptrs_offset, internal.capacity));
             }
             TyNode::Map(..) => {
                 let (k, v) = (facts.parts[0], facts.parts[1]);
                 let leaf = datalove_rtdt::layout::map_leaf_node_layout(k.size, k.align, v.size, v.align);
                 let internal = datalove_rtdt::layout::map_internal_node_layout(k.size, k.align);
-                plain(out, 0x52, &format!(".map = {{ .key_tydesc = &{}, .value_tydesc = &{}, .leaf = {{ {}, {}, {}, {}, {} }}, .internal = {{ {}, {}, {}, {} }} }}",
-                    part(0), part(1), leaf.size, leaf.align, leaf.next_leaf_offset, leaf.keys_offset, leaf.values_offset,
-                    internal.size, internal.align, internal.keys_offset, internal.child_ptrs_offset));
+                plain(out, 0x52, &format!(".map = {{ .key_tydesc = &{}, .value_tydesc = &{}, .leaf = {{ {}, {}, {}, {}, {}, {} }}, .internal = {{ {}, {}, {}, {}, {} }} }}",
+                    part(0), part(1), leaf.size, leaf.align, leaf.next_leaf_offset, leaf.keys_offset, leaf.values_offset, leaf.capacity,
+                    internal.size, internal.align, internal.keys_offset, internal.child_ptrs_offset, internal.capacity));
             }
             TyNode::Tensor(_, rank) => plain(out, 0x54, &format!(".tensor = {{ .element_tydesc = &{}, .rank = {rank} }}", part(0))),
             TyNode::Option(_) => plain(out, 0x60, &format!(".option = {{ .inner_tydesc = &{} }}", part(0))),

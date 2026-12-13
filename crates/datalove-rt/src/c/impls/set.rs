@@ -2,7 +2,8 @@
 
 use crate::c::impls::rt_local::RtResult;
 use datalove_rtdt as rtdt;
-use datalove_rtdt::{TyDesc, Set, SetNode, SetNodeTag, SET_NODE_B, SET_NODE_CAPACITY};
+use datalove_rtdt::{TyDesc, Set, SetNode, SetNodeTag};
+use crate::c::impls::btreemap::split_evenly;
 use crate::c::impls::rt_local::RtLocal;
 use crate::rust::AlignedBuffer;
 
@@ -371,14 +372,12 @@ pub unsafe fn btreeset_build_from_sorted_slice(
 
         // Step 1: Build all leaf nodes.
         let num_elements_usize = num_elements as usize;
-        let num_leaves = (num_elements_usize + SET_NODE_CAPACITY as usize - 1) / SET_NODE_CAPACITY as usize;
+        let num_leaves = num_elements_usize.div_ceil(leaf_layout.capacity as usize);
         let mut leaves: Vec<*mut SetNode> = Vec::with_capacity(num_leaves);
 
-        let elements_per_leaf = (num_elements_usize + num_leaves - 1) / num_leaves;
         let mut element_idx = 0usize;
 
-        for _ in 0..num_leaves {
-            let leaf_elements = elements_per_leaf.min(num_elements_usize - element_idx);
+        for leaf_elements in split_evenly(num_elements_usize, num_leaves) {
 
             // Allocate leaf node.
             let leaf_node = rt.try_alloc(leaf_layout.size, leaf_layout.align, 1)?;
@@ -429,15 +428,12 @@ pub unsafe fn btreeset_build_from_sorted_slice(
             }
 
             // Build next level of internal nodes.
-            let capacity_plus_one = (SET_NODE_CAPACITY + 1) as usize;
-            let num_parents = (num_nodes + capacity_plus_one - 1) / capacity_plus_one;
+            let num_parents = num_nodes.div_ceil(internal_layout.capacity as usize + 1);
             let mut parents: Vec<*mut SetNode> = Vec::with_capacity(num_parents);
 
-            let children_per_parent = (num_nodes + num_parents - 1) / num_parents;
             let mut child_idx = 0usize;
 
-            for _ in 0..num_parents {
-                let num_children = children_per_parent.min(num_nodes - child_idx);
+            for num_children in split_evenly(num_nodes, num_parents) {
 
                 // Allocate internal node.
                 let internal_node = rt.try_alloc(internal_layout.size, internal_layout.align, 1)?;
@@ -617,9 +613,8 @@ unsafe fn leaf_insert_element(
 ) -> LeafInsertResult {
     unsafe {
         let len = read_node_len(leaf);
-        let capacity = SET_NODE_CAPACITY;
 
-        if len >= capacity {
+        if len >= ty.leaf.capacity {
             return LeafInsertResult::NeedsSplit;
         }
 
@@ -663,7 +658,7 @@ unsafe fn split_leaf(
         // Allocate a new sibling leaf.
         let new_leaf = alloc_leaf_node(rt, ty)?;
 
-        let capacity = SET_NODE_CAPACITY;
+        let capacity = ty.leaf.capacity;
         let split_point = (capacity / 2) as usize;
 
         let keys_ptr = leaf_keys_ptr(leaf, ty);
@@ -761,9 +756,8 @@ unsafe fn insert_into_internal(
 ) -> RtResult<core::option::Option<SplitInfo>> {
     unsafe {
         let len = read_node_len(node);
-        let capacity = SET_NODE_CAPACITY;
 
-        if len >= capacity {
+        if len >= ty.internal.capacity {
             return Ok(core::option::Option::Some(split_internal_node(rt, node, separator_key, right_child, ty)?));
         }
 
@@ -828,7 +822,7 @@ unsafe fn split_internal_node(
     unsafe {
         let new_internal = alloc_internal_node(rt, ty)?;
 
-        let capacity = SET_NODE_CAPACITY;
+        let capacity = ty.internal.capacity;
         let split_point = (capacity / 2) as usize;
 
         let keys_ptr = internal_keys_ptr(node, ty);
@@ -1105,8 +1099,25 @@ pub unsafe fn btreeset_clone_from_slice_impl(
     Ok(())
 }
 
-/// The fewest elements a node other than the root holds after a removal.
-const MIN_KEYS: u32 = SET_NODE_B - 1;
+impl SetTy<'_> {
+    /// The fewest elements a leaf other than the root holds.
+    fn leaf_min_len(&self) -> u32 {
+        rtdt::node_min_len(self.leaf.capacity)
+    }
+
+    /// The fewest keys an internal node other than the root holds.
+    fn internal_min_len(&self) -> u32 {
+        rtdt::node_min_len(self.internal.capacity)
+    }
+
+    /// The fewest a node other than the root of the kind `tag` holds.
+    fn min_len(&self, tag: &SetNodeTag) -> u32 {
+        match tag {
+            SetNodeTag::Leaf => self.leaf_min_len(),
+            SetNodeTag::Internal => self.internal_min_len(),
+        }
+    }
+}
 
 /// What removing from a subtree did.
 #[derive(Debug, PartialEq, Eq)]
@@ -1144,7 +1155,7 @@ unsafe fn leaf_remove(
 
         write_node_len(leaf, len - 1);
 
-        if len - 1 < MIN_KEYS {
+        if len - 1 < ty.leaf_min_len() {
             RemoveResult::Underflow
         } else {
             RemoveResult::Removed
@@ -1401,7 +1412,7 @@ unsafe fn fix_underflow(
 
         if child_idx > 0 {
             let left = *children_ptr.add(child_idx - 1);
-            if read_node_len(left) > MIN_KEYS {
+            if read_node_len(left) > ty.min_len(&child_tag) {
                 match child_tag {
                     SetNodeTag::Leaf => borrow_from_left_leaf(rt, parent, child_idx - 1, left, child, ty)?,
                     SetNodeTag::Internal => borrow_from_left_internal(parent, child_idx - 1, left, child, ty),
@@ -1412,7 +1423,7 @@ unsafe fn fix_underflow(
 
         if child_idx < parent_len as usize {
             let right = *children_ptr.add(child_idx + 1);
-            if read_node_len(right) > MIN_KEYS {
+            if read_node_len(right) > ty.min_len(&child_tag) {
                 match child_tag {
                     SetNodeTag::Leaf => borrow_from_right_leaf(rt, parent, child_idx, child, right, ty)?,
                     SetNodeTag::Internal => borrow_from_right_internal(parent, child_idx, child, right, ty),
@@ -1440,7 +1451,7 @@ unsafe fn fix_underflow(
         };
         internal_remove_key(rt, parent, left_idx, moved_out, ty);
 
-        if read_node_len(parent) < MIN_KEYS {
+        if read_node_len(parent) < ty.internal_min_len() {
             Ok(RemoveResult::Underflow)
         } else {
             Ok(RemoveResult::Removed)

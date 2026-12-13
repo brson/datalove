@@ -6,7 +6,7 @@ use std::option::Option;
 /// Align a value up to the given alignment.
 ///
 /// Alignment must be a power of 2. Panics if the result does not fit a
-/// `u32`, as every layout function here does: see `add_bytes`.
+/// `u32`, as every layout function here does: see `mul_bytes`.
 #[inline]
 pub fn align_up(value: u32, align: u32) -> u32 {
     checked_align_up(value, align).unwrap_or_else(|| too_large())
@@ -18,17 +18,11 @@ pub fn checked_align_up(value: u32, align: u32) -> Option<u32> {
     Some(value.checked_add(align - 1)? & !(align - 1))
 }
 
-/// Add two byte counts of a layout, panicking past `u32::MAX`.
+/// Multiply two byte counts of a layout, panicking past `u32::MAX`.
 ///
 /// Sizes and offsets are `u32`s, so a value or node larger than that cannot
 /// be laid out at all. Wrapping instead would lay it out short, and a write
 /// to its last part would land past its end.
-#[inline]
-fn add_bytes(a: u32, b: u32) -> u32 {
-    a.checked_add(b).unwrap_or_else(|| too_large())
-}
-
-/// Multiply two byte counts of a layout, panicking past `u32::MAX`.
 #[inline]
 fn mul_bytes(a: u32, b: u32) -> u32 {
     a.checked_mul(b).unwrap_or_else(|| too_large())
@@ -226,19 +220,87 @@ pub fn compute_result_layout(tydesc: TyDescRef) -> ResultLayout {
     ResultLayout { size: layout.size, align: layout.align, tag_size: TAG_SIZE, payload_offset }
 }
 
+/// The largest request the runtime allocator serves from its size classes.
+///
+/// The classes are the powers of two from 8 bytes to this; anything larger,
+/// or aligned past a page, is mapped on its own. The allocator
+/// (`datalove-rt/src/c/impls/alloc.rs`) takes its classes from here, so that
+/// `alloc_block_size` and it agree.
+pub const ALLOC_MAX_CLASS: u32 = 128 * 1024;
+
+/// The page size the runtime allocator maps by.
+pub const ALLOC_PAGE_SIZE: u32 = 4096;
+
+/// How many bytes the runtime allocator sets aside for a request of `size`
+/// bytes aligned to `align`: the request's size class, or for a request too
+/// large for the classes, its size to the next page.
+///
+/// A request aligned past a page is given only what it asked for here. The
+/// allocator maps more than that, to find an aligned address within it, but
+/// how much of the excess follows that address depends on where the mapping
+/// landed.
+pub fn alloc_block_size(size: u32, align: u32) -> u64 {
+    let request = size.max(align).max(8);
+    if align > ALLOC_PAGE_SIZE {
+        size as u64
+    } else if request <= ALLOC_MAX_CLASS {
+        request.next_power_of_two() as u64
+    } else {
+        (size as u64).next_multiple_of(ALLOC_PAGE_SIZE as u64)
+    }
+}
+
+/// A leaf layout's size and alignment, for `fill_block` to fit it by.
+trait NodeLayout: Copy {
+    fn size_align(&self) -> (u32, u32);
+}
+
+impl NodeLayout for MapNodeLeafLayout {
+    fn size_align(&self) -> (u32, u32) { (self.size, self.align) }
+}
+
+impl NodeLayout for SetNodeLeafLayout {
+    fn size_align(&self) -> (u32, u32) { (self.size, self.align) }
+}
+
+/// The layout of the leaf with the most room, no fewer than
+/// `NODE_BASE_CAPACITY` entries and no more than `NODE_MAX_CAPACITY`, that
+/// fits in the allocator block a leaf of `NODE_BASE_CAPACITY` takes.
+///
+/// Eleven entries rarely fill their block: a `#{string}`'s leaf of eleven is
+/// 192 bytes, in a block of 256, which holds fifteen. Growing a node only into
+/// room it already had costs no memory, and a set of them takes fewer.
+///
+/// Only leaves are fitted; see `map_internal_node_layout`.
+///
+/// `at` lays out a node of the given capacity, or gives `None` if that does
+/// not fit a `u32`. Panics if the base capacity does not.
+fn fill_block<L: NodeLayout>(at: impl Fn(u32) -> Option<L>) -> L {
+    let base = at(NODE_BASE_CAPACITY).unwrap_or_else(|| too_large());
+    let (size, align) = base.size_align();
+    let block = alloc_block_size(size, align);
+    let mut best = base;
+    for capacity in NODE_BASE_CAPACITY + 1..=NODE_MAX_CAPACITY {
+        match at(capacity) {
+            Some(layout) if layout.size_align().0 as u64 <= block => best = layout,
+            _ => break,
+        }
+    }
+    best
+}
+
 /// Compute the memory layout for a Map internal node.
 ///
 /// Internal node layout:
 /// 1. tag (u8) - MapNodeTag::Internal
 /// 2. padding to align len
-/// 3. len (u32) - actual keys currently stored (0 <= len <= CAPACITY)
+/// 3. len (u32) - actual keys currently stored (0 <= len <= capacity)
 /// 4. padding to align keys array
-/// 5. keys[CAPACITY] array - space for MAP_NODE_CAPACITY = 11 keys
+/// 5. keys[capacity] array
 /// 6. padding to align child_ptrs array
-/// 7. child_ptrs[CAPACITY+1] array - 12 child pointers
+/// 7. child_ptrs[capacity+1] array
 ///
-/// # Parameters
-/// - `key_tydesc`: Type descriptor for the key type
+/// The capacity is `NODE_BASE_CAPACITY`; see `map_internal_node_layout`.
 pub fn compute_map_internal_node_layout(
     key_tydesc: TyDescRef,
 ) -> MapNodeInternalLayout {
@@ -247,42 +309,21 @@ pub fn compute_map_internal_node_layout(
 
 /// The same, from the key's size and alignment, for a producer that writes
 /// descriptors out rather than holding them.
+///
+/// An internal node is not fitted to its block as a leaf is. A lookup scans
+/// the keys of every internal node on its way down, and twenty `string` keys
+/// where there were eleven cost `benchvs/wordfreq` 4% of its cycles under the
+/// JIT. Internal nodes are a tenth of a tree's nodes or fewer, so filling
+/// them saved little memory to pay that for.
 pub fn map_internal_node_layout(key_size: u32, key_align: u32) -> MapNodeInternalLayout {
+    map_internal_node_layout_at(NODE_BASE_CAPACITY, key_size, key_align).unwrap_or_else(|| too_large())
+}
 
-    let tag_size = 1u32; // u8
-    let ptr_size = std::mem::size_of::<*const MapNode>() as u32;
-    let ptr_align = std::mem::align_of::<*const MapNode>() as u32;
-
-    // Start after tag.
-    let mut offset = tag_size;
-
-    // len (u32) at 4-byte aligned offset.
-    offset = align_up(offset, 4);
-    offset = add_bytes(offset, 4); // sizeof(u32)
-
-    // keys array at key-aligned offset.
-    offset = align_up(offset, key_align);
-    let keys_offset = offset;
-    offset = add_bytes(offset, mul_bytes(key_size, MAP_NODE_CAPACITY));
-
-    // child_ptrs array at pointer-aligned offset.
-    // Internal nodes have CAPACITY+1 child pointers.
-    offset = align_up(offset, ptr_align);
-    let child_ptrs_offset = offset;
-    offset = add_bytes(offset, mul_bytes(ptr_size, MAP_NODE_CAPACITY + 1));
-
-    // Overall alignment is max of all components.
-    let overall_align = 1u32.max(4).max(key_align).max(ptr_align);
-
-    // Total size aligned to overall alignment.
-    let total_size = align_up(offset, overall_align);
-
-    MapNodeInternalLayout {
-        size: total_size,
-        align: overall_align,
-        keys_offset,
-        child_ptrs_offset,
-    }
+/// A map's internal node with room for `capacity` keys, or `None` if it is
+/// larger than a `u32` can say.
+pub fn map_internal_node_layout_at(capacity: u32, key_size: u32, key_align: u32) -> Option<MapNodeInternalLayout> {
+    let (keys_offset, child_ptrs_offset, size, align) = internal_node_parts(capacity, key_size, key_align)?;
+    Some(MapNodeInternalLayout { size, align, keys_offset, child_ptrs_offset, capacity })
 }
 
 /// Compute the memory layout for a Map leaf node.
@@ -290,16 +331,14 @@ pub fn map_internal_node_layout(key_size: u32, key_align: u32) -> MapNodeInterna
 /// Leaf node layout:
 /// 1. tag (u8) - MapNodeTag::Leaf
 /// 2. padding to align len
-/// 3. len (u32) - actual key-value pairs currently stored (0 <= len <= CAPACITY)
+/// 3. len (u32) - actual key-value pairs currently stored (0 <= len <= capacity)
 /// 4. next_leaf (*const MapNode) - pointer to next leaf in chain
 /// 5. padding to align keys array
-/// 6. keys[CAPACITY] array - space for MAP_NODE_CAPACITY = 11 keys
+/// 6. keys[capacity] array
 /// 7. padding to align values array
-/// 8. values[CAPACITY] array - space for MAP_NODE_CAPACITY = 11 values
+/// 8. values[capacity] array
 ///
-/// # Parameters
-/// - `key_tydesc`: Type descriptor for the key type
-/// - `value_tydesc`: Type descriptor for the value type
+/// The capacity is as `fill_block` chooses.
 pub fn compute_map_leaf_node_layout(
     key_tydesc: TyDescRef,
     value_tydesc: TyDescRef,
@@ -309,61 +348,31 @@ pub fn compute_map_leaf_node_layout(
 
 /// The same, from sizes and alignments.
 pub fn map_leaf_node_layout(key_size: u32, key_align: u32, value_size: u32, value_align: u32) -> MapNodeLeafLayout {
-
-    let tag_size = 1u32; // u8
-    let ptr_size = std::mem::size_of::<*const MapNode>() as u32;
-    let ptr_align = std::mem::align_of::<*const MapNode>() as u32;
-
-    // Start after tag.
-    let mut offset = tag_size;
-
-    // len (u32) at 4-byte aligned offset.
-    offset = align_up(offset, 4);
-    offset = add_bytes(offset, 4); // sizeof(u32)
-
-    // next_leaf pointer at pointer-aligned offset.
-    offset = align_up(offset, ptr_align);
-    let next_leaf_offset = offset;
-    offset = add_bytes(offset, ptr_size);
-
-    // keys array at key-aligned offset.
-    offset = align_up(offset, key_align);
-    let keys_offset = offset;
-    offset = add_bytes(offset, mul_bytes(key_size, MAP_NODE_CAPACITY));
-
-    // values array at value-aligned offset.
-    offset = align_up(offset, value_align);
-    let values_offset = offset;
-    offset = add_bytes(offset, mul_bytes(value_size, MAP_NODE_CAPACITY));
-
-    // Overall alignment is max of all components.
-    let overall_align = 1u32.max(4).max(ptr_align).max(key_align).max(value_align);
-
-    // Total size aligned to overall alignment.
-    let total_size = align_up(offset, overall_align);
-
-    MapNodeLeafLayout {
-        size: total_size,
-        align: overall_align,
-        next_leaf_offset,
-        keys_offset,
-        values_offset,
-    }
+    fill_block(|capacity| map_leaf_node_layout_at(capacity, key_size, key_align, value_size, value_align))
 }
 
-/// Compute the memory layout for a Set internal node.
-///
-/// Internal node layout:
-/// 1. tag (u8) - SetNodeTag::Internal
-/// 2. padding to align len
-/// 3. len (u32) - actual keys currently stored (0 <= len <= CAPACITY)
-/// 4. padding to align keys array
-/// 5. keys[CAPACITY] array - space for SET_NODE_CAPACITY = 11 keys
-/// 6. padding to align child_ptrs array
-/// 7. child_ptrs[CAPACITY+1] array - 12 child pointers
-///
-/// # Parameters
-/// - `key_tydesc`: Type descriptor for the element type
+/// A map's leaf node with room for `capacity` entries, or `None` if it is
+/// larger than a `u32` can say.
+pub fn map_leaf_node_layout_at(
+    capacity: u32,
+    key_size: u32,
+    key_align: u32,
+    value_size: u32,
+    value_align: u32,
+) -> Option<MapNodeLeafLayout> {
+    let (next_leaf_offset, keys_offset, keys_end) = leaf_node_keys(capacity, key_size, key_align)?;
+
+    let values_offset = checked_align_up(keys_end, value_align)?;
+    let values_end = values_offset.checked_add(value_size.checked_mul(capacity)?)?;
+
+    let align = NODE_HEADER_ALIGN.max(key_align).max(value_align);
+    let size = checked_align_up(values_end, align)?;
+
+    Some(MapNodeLeafLayout { size, align, next_leaf_offset, keys_offset, values_offset, capacity })
+}
+
+/// Compute the memory layout for a Set internal node, which is laid out as a
+/// map's, and as a map's is given `NODE_BASE_CAPACITY` keys.
 pub fn compute_set_internal_node_layout(
     key_tydesc: TyDescRef,
 ) -> SetNodeInternalLayout {
@@ -372,41 +381,14 @@ pub fn compute_set_internal_node_layout(
 
 /// The same, from the element's size and alignment.
 pub fn set_internal_node_layout(key_size: u32, key_align: u32) -> SetNodeInternalLayout {
+    set_internal_node_layout_at(NODE_BASE_CAPACITY, key_size, key_align).unwrap_or_else(|| too_large())
+}
 
-    let tag_size = 1u32; // u8
-    let ptr_size = std::mem::size_of::<*const SetNode>() as u32;
-    let ptr_align = std::mem::align_of::<*const SetNode>() as u32;
-
-    // Start after tag.
-    let mut offset = tag_size;
-
-    // len (u32) at 4-byte aligned offset.
-    offset = align_up(offset, 4);
-    offset = add_bytes(offset, 4); // sizeof(u32)
-
-    // keys array at key-aligned offset.
-    offset = align_up(offset, key_align);
-    let keys_offset = offset;
-    offset = add_bytes(offset, mul_bytes(key_size, SET_NODE_CAPACITY));
-
-    // child_ptrs array at pointer-aligned offset.
-    // Internal nodes have CAPACITY+1 child pointers.
-    offset = align_up(offset, ptr_align);
-    let child_ptrs_offset = offset;
-    offset = add_bytes(offset, mul_bytes(ptr_size, SET_NODE_CAPACITY + 1));
-
-    // Overall alignment is max of all components.
-    let overall_align = 1u32.max(4).max(key_align).max(ptr_align);
-
-    // Total size aligned to overall alignment.
-    let total_size = align_up(offset, overall_align);
-
-    SetNodeInternalLayout {
-        size: total_size,
-        align: overall_align,
-        keys_offset,
-        child_ptrs_offset,
-    }
+/// A set's internal node with room for `capacity` keys, or `None` if it is
+/// larger than a `u32` can say.
+pub fn set_internal_node_layout_at(capacity: u32, key_size: u32, key_align: u32) -> Option<SetNodeInternalLayout> {
+    let (keys_offset, child_ptrs_offset, size, align) = internal_node_parts(capacity, key_size, key_align)?;
+    Some(SetNodeInternalLayout { size, align, keys_offset, child_ptrs_offset, capacity })
 }
 
 /// Compute the memory layout for a Set leaf node.
@@ -414,13 +396,12 @@ pub fn set_internal_node_layout(key_size: u32, key_align: u32) -> SetNodeInterna
 /// Leaf node layout:
 /// 1. tag (u8) - SetNodeTag::Leaf
 /// 2. padding to align len
-/// 3. len (u32) - actual elements currently stored (0 <= len <= CAPACITY)
+/// 3. len (u32) - actual elements currently stored (0 <= len <= capacity)
 /// 4. next_leaf (*const SetNode) - pointer to next leaf in chain
 /// 5. padding to align keys array
-/// 6. keys[CAPACITY] array - space for SET_NODE_CAPACITY = 11 keys (set elements)
+/// 6. keys[capacity] array (set elements)
 ///
-/// # Parameters
-/// - `key_tydesc`: Type descriptor for the element type
+/// The capacity is as `fill_block` chooses.
 pub fn compute_set_leaf_node_layout(
     key_tydesc: TyDescRef,
 ) -> SetNodeLeafLayout {
@@ -429,40 +410,51 @@ pub fn compute_set_leaf_node_layout(
 
 /// The same, from the element's size and alignment.
 pub fn set_leaf_node_layout(key_size: u32, key_align: u32) -> SetNodeLeafLayout {
+    fill_block(|capacity| set_leaf_node_layout_at(capacity, key_size, key_align))
+}
 
-    let tag_size = 1u32; // u8
-    let ptr_size = std::mem::size_of::<*const SetNode>() as u32;
-    let ptr_align = std::mem::align_of::<*const SetNode>() as u32;
+/// A set's leaf node with room for `capacity` elements, or `None` if it is
+/// larger than a `u32` can say.
+pub fn set_leaf_node_layout_at(capacity: u32, key_size: u32, key_align: u32) -> Option<SetNodeLeafLayout> {
+    let (next_leaf_offset, keys_offset, keys_end) = leaf_node_keys(capacity, key_size, key_align)?;
+    let align = NODE_HEADER_ALIGN.max(key_align);
+    let size = checked_align_up(keys_end, align)?;
+    Some(SetNodeLeafLayout { size, align, next_leaf_offset, keys_offset, capacity })
+}
 
-    // Start after tag.
-    let mut offset = tag_size;
+/// The alignment of a node's header: the pointers in it, which are aligned
+/// at least as much as its `u32` length.
+const NODE_HEADER_ALIGN: u32 = std::mem::align_of::<*const u8>() as u32;
 
-    // len (u32) at 4-byte aligned offset.
-    offset = align_up(offset, 4);
-    offset = add_bytes(offset, 4); // sizeof(u32)
+/// Where a node's keys start: after the tag (u8) and the length (u32 at a
+/// 4-byte offset), which a node of either kind begins with.
+const NODE_LEN_END: u32 = 8;
 
-    // next_leaf pointer at pointer-aligned offset.
-    offset = align_up(offset, ptr_align);
-    let next_leaf_offset = offset;
-    offset = add_bytes(offset, ptr_size);
+/// An internal node's keys and children, of either collection: the keys'
+/// offset, the children's offset, and the node's size and alignment.
+fn internal_node_parts(capacity: u32, key_size: u32, key_align: u32) -> Option<(u32, u32, u32, u32)> {
+    let ptr_size = std::mem::size_of::<*const u8>() as u32;
 
-    // keys array at key-aligned offset.
-    offset = align_up(offset, key_align);
-    let keys_offset = offset;
-    offset = add_bytes(offset, mul_bytes(key_size, SET_NODE_CAPACITY));
+    let keys_offset = checked_align_up(NODE_LEN_END, key_align)?;
+    let keys_end = keys_offset.checked_add(key_size.checked_mul(capacity)?)?;
 
-    // Overall alignment is max of all components.
-    let overall_align = 1u32.max(4).max(ptr_align).max(key_align);
+    // One more child than keys.
+    let child_ptrs_offset = checked_align_up(keys_end, NODE_HEADER_ALIGN)?;
+    let children_end = child_ptrs_offset.checked_add(ptr_size.checked_mul(capacity.checked_add(1)?)?)?;
 
-    // Total size aligned to overall alignment.
-    let total_size = align_up(offset, overall_align);
+    let align = NODE_HEADER_ALIGN.max(key_align);
+    let size = checked_align_up(children_end, align)?;
+    Some((keys_offset, child_ptrs_offset, size, align))
+}
 
-    SetNodeLeafLayout {
-        size: total_size,
-        align: overall_align,
-        next_leaf_offset,
-        keys_offset,
-    }
+/// A leaf's next-leaf pointer and keys, of either collection: the pointer's
+/// offset, the keys' offset, and where the keys end.
+fn leaf_node_keys(capacity: u32, key_size: u32, key_align: u32) -> Option<(u32, u32, u32)> {
+    let ptr_size = std::mem::size_of::<*const u8>() as u32;
+    let next_leaf_offset = checked_align_up(NODE_LEN_END, NODE_HEADER_ALIGN)?;
+    let keys_offset = checked_align_up(next_leaf_offset + ptr_size, key_align)?;
+    let keys_end = keys_offset.checked_add(key_size.checked_mul(capacity)?)?;
+    Some((next_leaf_offset, keys_offset, keys_end))
 }
 
 /// Align a usize value up to the given alignment.
@@ -698,6 +690,64 @@ mod tests {
         map_leaf_node_layout(1 << 30, 8, 8, 8);
     }
 
+    /// Every leaf fills the block a leaf of the base capacity would take,
+    /// with room for no fewer entries and no more than fit. Internal nodes
+    /// keep the base capacity.
+    #[test]
+    fn nodes_fill_their_block() {
+        let fields = [(0, 1), (1, 1), (2, 2), (4, 4), (8, 8), (12, 4), (16, 8), (24, 8), (40, 8),
+            (64, 16), (100, 4), (1000, 8), (4096, 4096), (20000, 8)];
+        let check = |capacity: u32, size: u32, align: u32, base: (u32, u32), next: core::option::Option<u32>| {
+            let block = alloc_block_size(base.0, base.1);
+            assert!((NODE_BASE_CAPACITY..=NODE_MAX_CAPACITY).contains(&capacity));
+            assert!(size as u64 <= block, "a node of {size} bytes in a block of {block}");
+            if capacity < NODE_MAX_CAPACITY {
+                let next = next.expect("one more entry fits a u32");
+                assert!(next as u64 > block, "a capacity of {capacity} where one more fits in {block}");
+            }
+            assert_eq!(alloc_block_size(size, align), block, "a wider node in a larger block");
+        };
+        for (ks, ka) in fields {
+            let l = set_leaf_node_layout(ks, ka);
+            let base = set_leaf_node_layout_at(NODE_BASE_CAPACITY, ks, ka).unwrap();
+            check(l.capacity, l.size, l.align, (base.size, base.align), set_leaf_node_layout_at(l.capacity + 1, ks, ka).map(|l| l.size));
+            assert_eq!(set_leaf_node_layout_at(l.capacity, ks, ka), Some(l));
+
+            assert_eq!(set_internal_node_layout(ks, ka), set_internal_node_layout_at(NODE_BASE_CAPACITY, ks, ka).unwrap());
+            assert_eq!(map_internal_node_layout(ks, ka), map_internal_node_layout_at(NODE_BASE_CAPACITY, ks, ka).unwrap());
+
+            for (vs, va) in fields {
+                let l = map_leaf_node_layout(ks, ka, vs, va);
+                let base = map_leaf_node_layout_at(NODE_BASE_CAPACITY, ks, ka, vs, va).unwrap();
+                check(l.capacity, l.size, l.align, (base.size, base.align),
+                    map_leaf_node_layout_at(l.capacity + 1, ks, ka, vs, va).map(|l| l.size));
+            }
+        }
+    }
+
+    /// The capacities botdocs/plan-allocator.md reports.
+    #[test]
+    fn node_capacities_of_common_maps() {
+        let u32_leaf = map_leaf_node_layout(4, 4, 4, 4);
+        assert_eq!((u32_leaf.capacity, u32_leaf.size), (14, 128));
+        let string_leaf = map_leaf_node_layout(16, 8, 4, 4);
+        assert_eq!((string_leaf.capacity, string_leaf.size), (12, 256));
+        let string_set_leaf = set_leaf_node_layout(16, 8);
+        assert_eq!((string_set_leaf.capacity, string_set_leaf.size), (15, 256));
+        // Entries that take no bytes fit any number.
+        assert_eq!(set_leaf_node_layout(0, 1).capacity, NODE_MAX_CAPACITY);
+    }
+
+    #[test]
+    fn alloc_block_sizes() {
+        assert_eq!(alloc_block_size(0, 1), 8);
+        assert_eq!(alloc_block_size(9, 8), 16);
+        assert_eq!(alloc_block_size(152, 8), 256);
+        assert_eq!(alloc_block_size(ALLOC_MAX_CLASS, 8), ALLOC_MAX_CLASS as u64);
+        assert_eq!(alloc_block_size(ALLOC_MAX_CLASS + 1, 8), (ALLOC_MAX_CLASS + ALLOC_PAGE_SIZE) as u64);
+        assert_eq!(alloc_block_size(100, 8192), 100);
+    }
+
     #[test]
     fn test_table_data_alignment_empty() {
         let tydescs: Vec<&TyDesc> = vec![];
@@ -928,17 +978,27 @@ mod kani_proofs {
         follows(end, sum.layout.size, align);
     }
 
+    /// A node capacity `fill_block` may choose.
+    fn any_capacity() -> u32 {
+        let capacity: u32 = kani::any();
+        kani::assume((NODE_BASE_CAPACITY..=NODE_MAX_CAPACITY).contains(&capacity));
+        capacity
+    }
+
     /// The map's internal node: tag, length, keys, then children, each part
-    /// after the last and the whole sized to its alignment.
+    /// after the last and the whole sized to its alignment, at any capacity a
+    /// node may be given.
     #[kani::proof]
     fn map_internal_node_pads_minimally() {
         let key_align = any_align();
         let key_size = any_size(key_align);
-        let l = map_internal_node_layout(key_size, key_align);
+        let capacity = any_capacity();
+        let l = map_internal_node_layout_at(capacity, key_size, key_align).expect("a node of a megabyte keys fits");
+        assert!(l.capacity == capacity);
         follows(8, l.keys_offset, key_align);
-        let keys_end = l.keys_offset + key_size * MAP_NODE_CAPACITY;
+        let keys_end = l.keys_offset + key_size * capacity;
         follows(keys_end, l.child_ptrs_offset, PTR);
-        let children_end = l.child_ptrs_offset + PTR * (MAP_NODE_CAPACITY + 1);
+        let children_end = l.child_ptrs_offset + PTR * (capacity + 1);
         assert!(l.align == key_align.max(PTR));
         follows(children_end, l.size, l.align);
     }
@@ -950,12 +1010,15 @@ mod kani_proofs {
         let key_size = any_size(key_align);
         let value_align = any_align();
         let value_size = any_size(value_align);
-        let l = map_leaf_node_layout(key_size, key_align, value_size, value_align);
+        let capacity = any_capacity();
+        let l = map_leaf_node_layout_at(capacity, key_size, key_align, value_size, value_align)
+            .expect("a node of megabyte entries fits");
+        assert!(l.capacity == capacity);
         follows(8, l.next_leaf_offset, PTR);
         follows(l.next_leaf_offset + PTR, l.keys_offset, key_align);
-        let keys_end = l.keys_offset + key_size * MAP_NODE_CAPACITY;
+        let keys_end = l.keys_offset + key_size * capacity;
         follows(keys_end, l.values_offset, value_align);
-        let values_end = l.values_offset + value_size * MAP_NODE_CAPACITY;
+        let values_end = l.values_offset + value_size * capacity;
         assert!(l.align == key_align.max(value_align).max(PTR));
         follows(values_end, l.size, l.align);
     }
@@ -965,11 +1028,13 @@ mod kani_proofs {
     fn set_internal_node_pads_minimally() {
         let key_align = any_align();
         let key_size = any_size(key_align);
-        let l = set_internal_node_layout(key_size, key_align);
+        let capacity = any_capacity();
+        let l = set_internal_node_layout_at(capacity, key_size, key_align).expect("a node of a megabyte keys fits");
+        assert!(l.capacity == capacity);
         follows(8, l.keys_offset, key_align);
-        let keys_end = l.keys_offset + key_size * SET_NODE_CAPACITY;
+        let keys_end = l.keys_offset + key_size * capacity;
         follows(keys_end, l.child_ptrs_offset, PTR);
-        let children_end = l.child_ptrs_offset + PTR * (SET_NODE_CAPACITY + 1);
+        let children_end = l.child_ptrs_offset + PTR * (capacity + 1);
         assert!(l.align == key_align.max(PTR));
         follows(children_end, l.size, l.align);
     }
@@ -979,10 +1044,12 @@ mod kani_proofs {
     fn set_leaf_node_pads_minimally() {
         let key_align = any_align();
         let key_size = any_size(key_align);
-        let l = set_leaf_node_layout(key_size, key_align);
+        let capacity = any_capacity();
+        let l = set_leaf_node_layout_at(capacity, key_size, key_align).expect("a node of a megabyte keys fits");
+        assert!(l.capacity == capacity);
         follows(8, l.next_leaf_offset, PTR);
         follows(l.next_leaf_offset + PTR, l.keys_offset, key_align);
-        let keys_end = l.keys_offset + key_size * SET_NODE_CAPACITY;
+        let keys_end = l.keys_offset + key_size * capacity;
         assert!(l.align == key_align.max(PTR));
         follows(keys_end, l.size, l.align);
     }

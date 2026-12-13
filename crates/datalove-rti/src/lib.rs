@@ -91,6 +91,15 @@ const fn abi_version() -> u64 {
     let hash = mix(hash, offset_of!(rtdt::TyInfoSet, internal) as u64);
     let hash = mix(hash, size_of::<rtdt::MapNodeLeafLayout>() as u64);
     let hash = mix(hash, size_of::<rtdt::SetNodeLeafLayout>() as u64);
+    let hash = mix(hash, size_of::<rtdt::MapNodeInternalLayout>() as u64);
+    let hash = mix(hash, size_of::<rtdt::SetNodeInternalLayout>() as u64);
+    let hash = mix(hash, offset_of!(rtdt::MapNodeLeafLayout, capacity) as u64);
+    let hash = mix(hash, offset_of!(rtdt::MapNodeInternalLayout, capacity) as u64);
+    // A node's capacity is chosen to fill a block of the allocator's, so two
+    // that disagree on the classes disagree on every node.
+    let hash = mix(hash, rtdt::layout::ALLOC_MAX_CLASS as u64);
+    let hash = mix(hash, rtdt::NODE_BASE_CAPACITY as u64);
+    let hash = mix(hash, rtdt::NODE_MAX_CAPACITY as u64);
 
     // Which is `index-64`, the one feature that moves layout.
     mix(hash, size_of::<rtdt::IndexRepr>() as u64)
