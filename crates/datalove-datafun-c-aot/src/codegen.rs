@@ -1802,7 +1802,9 @@ impl<'a> FunctionCodegenContext<'a> {
                 _ => panic!("{:?} on an `int` place, which the typechecker refuses", op),
             };
             let tydesc = self.tydesc_name(&IrType::Int);
-            writeln!(out, "    if ({func}(rt, {place_addr}, &{tydesc}, {rhs_addr}, &{tydesc}) != 1) dtlv_rti_fatal(rt);").X();
+            // An `int`, or a fixed-width integer the runtime reads as one.
+            let rhs_tydesc = self.tydesc_name(&self.operand_type(rhs).C());
+            writeln!(out, "    if ({func}(rt, {place_addr}, &{tydesc}, {rhs_addr}, &{rhs_tydesc}) != 1) dtlv_rti_fatal(rt);").X();
             return Ok(());
         }
         if op.is_wrap_or_sat() {

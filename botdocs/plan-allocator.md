@@ -285,6 +285,14 @@ demo of more orders, whose maps or sets are large and hot.
 
 1. **Leaf capacity per type.** Done; see [As built](#as-built).
 2. **Adding a fixed-width integer to an `int` without making one of it.**
+   Done. `OpAssign`'s `rhs` may be fixed-width where its place is an `int`
+   (add, subtract, multiply); the runtime reads the fixed-width value as a
+   one- or two-limb `int` on its stack (`with_int_operand`). An IR pass in
+   `optimize::finish`, `fuse_widened_operands`, removes the `Widen` before
+   such an update and the `Drop` after it. On `sum`, by `perf stat`: the
+   interpreter from 15.2G instructions to 9.6G and 3.5G cycles to 2.7G; the
+   JIT from 7.3G to 4.6G and 1.5G cycles to 0.9G. Only the shape `set x += y@`
+   lowers to is caught; `x + y@` as an expression still widens.
 3. **List capacity rounded to the class** (strings already double from 8
    bytes), and one copy per column in `table_grow`.
 4. **Short strings kept in their header.**

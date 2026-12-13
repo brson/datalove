@@ -21,6 +21,7 @@ pub mod list_access;
 pub mod params;
 pub mod registry;
 pub mod simplify;
+pub mod widened_operands;
 
 pub use display::expand_ir_strings;
 pub use params::{
@@ -1417,6 +1418,10 @@ pub enum Instruction {
     /// is a slot, a parameter, an earlier unit's slot, or a reference to the
     /// place, as for `RefStore`. Its type is `f32`, `f64` or `int`, never
     /// dynamic: a type parameter's arithmetic is a store of a `BinOp`'s result.
+    ///
+    /// An `int` place's `rhs` is an `int` or, for `Add`, `Sub` and `Mul`, a
+    /// fixed-width integer, which the runtime reads as the `int` it widens to;
+    /// see `widened_operands`. Any other place's `rhs` is of its type.
     ///
     /// The place's value is replaced where it is. For an `int` that can mean
     /// reusing its buffer, so for one `rhs` is never rooted where the place

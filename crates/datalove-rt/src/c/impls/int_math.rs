@@ -957,19 +957,33 @@ pub(crate) unsafe fn int_cmp_impl(
     }
 }
 
-/// Widen a fixed-width integer to Int.
-pub(crate) unsafe fn int_from_fixed_impl(
-    rt: &mut RtLocal,
-    src_in: *const u8,
-    src_tydesc: &rtdt::TyDesc,
-    result_out: *mut u8,
-) -> RtResult {
+/// Call `f` with `src_in` as an `int`: as it is if it is one, and if it is a
+/// fixed-width integer as the `int` it widens to, in limbs on the stack.
+///
+/// What `int_from_fixed_impl` would make and the caller drop, without
+/// allocating: `set total += i@` in a loop widened `i` to a new `int` every
+/// iteration, which was most of `benchvs/sum`'s 30M allocations.
+pub(crate) unsafe fn with_int_operand<R>(src_in: *const u8, src_tydesc: &rtdt::TyDesc, f: impl FnOnce(*const u8) -> R) -> R {
     unsafe {
-        let type_tag = src_tydesc.type_tag;
-        let result = &mut *(result_out as *mut rtdt::Int);
+        if src_tydesc.type_tag == rtdt::TyTag::Int {
+            return f(src_in);
+        }
+        let (magnitude, is_negative) = fixed_magnitude(src_in, src_tydesc);
+        let limbs = [magnitude as u32, (magnitude >> 32) as u32];
+        let len = if magnitude == 0 { 0 } else if magnitude <= u32::MAX as u64 { 1 } else { 2 };
+        let int = rtdt::Int {
+            data: if len == 0 { std::ptr::null() } else { limbs.as_ptr() },
+            size_and_sign: if is_negative { -len } else { len },
+            capacity: rtdt::Index(len as rtdt::IndexRepr),
+        };
+        f(&int as *const rtdt::Int as *const u8)
+    }
+}
 
-        // Extract magnitude and sign from the fixed-width integer.
-        let (magnitude, is_negative): (u64, bool) = match type_tag {
+/// A fixed-width integer's magnitude, and whether it is negative.
+unsafe fn fixed_magnitude(src_in: *const u8, src_tydesc: &rtdt::TyDesc) -> (u64, bool) {
+    unsafe {
+        match src_tydesc.type_tag {
             rtdt::TyTag::U8 => (*(src_in as *const u8) as u64, false),
             rtdt::TyTag::U16 => (*(src_in as *const u16) as u64, false),
             rtdt::TyTag::U32 => (*(src_in as *const u32) as u64, false),
@@ -998,7 +1012,20 @@ pub(crate) unsafe fn int_from_fixed_impl(
                 (v.unsigned_abs(), v < 0)
             }
             other => panic!("widening {other:?}, which is not a fixed-width integer, to an int"),
-        };
+        }
+    }
+}
+
+/// Widen a fixed-width integer to Int.
+pub(crate) unsafe fn int_from_fixed_impl(
+    rt: &mut RtLocal,
+    src_in: *const u8,
+    src_tydesc: &rtdt::TyDesc,
+    result_out: *mut u8,
+) -> RtResult {
+    unsafe {
+        let result = &mut *(result_out as *mut rtdt::Int);
+        let (magnitude, is_negative) = fixed_magnitude(src_in, src_tydesc);
 
         // Initialize the Int struct.
         if magnitude == 0 {

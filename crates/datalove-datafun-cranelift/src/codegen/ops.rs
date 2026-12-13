@@ -898,9 +898,12 @@ impl<'a, M: Module> FunctionCompiler<'a, M> {
         let rhs_ptr = self.get_operand_ptr(builder, rhs)?;
 
         let int_tydesc_ptr = self.tydesc_value(builder, &IrType::Int)?;
+        // An `int`, or a fixed-width integer the runtime reads as one.
+        let rhs_ty = self.get_operand_type(rhs)?;
+        let rhs_tydesc_ptr = self.tydesc_value(builder, &rhs_ty)?;
 
         let func_ref = self.module.declare_func_in_func(func_id, builder.func);
-        let mut args = vec![rt_handle, place_ptr, int_tydesc_ptr, rhs_ptr, int_tydesc_ptr];
+        let mut args = vec![rt_handle, place_ptr, int_tydesc_ptr, rhs_ptr, rhs_tydesc_ptr];
         args.extend_from_slice(extra);
         let call = builder.ins().call(func_ref, &args);
         if let Some(&status) = builder.inst_results(call).first() {

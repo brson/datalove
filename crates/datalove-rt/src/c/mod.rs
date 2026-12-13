@@ -539,7 +539,8 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_div_checked(
 
 /// Add a bigint into another in place: a = a + b.
 ///
-/// `b` must not overlap `a`, as no other value argument may overlap one that is
+/// `b` is an `int` or a fixed-width integer, which is read as the `int` it
+/// widens to without one being made. `b` must not overlap `a`, as no other value argument may overlap one that is
 /// changed (see `rtdt::any`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_int_add_assign(
@@ -559,13 +560,16 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_add_assign(
 
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
-        rt_local::status(crate::c::impls::int_math::int_add_assign_impl(rt_ref, a_mut.as_ptr(), b_in.as_ptr()))
+        crate::c::impls::int_math::with_int_operand(b_in.as_ptr(), b_tydesc, |b| {
+            rt_local::status(crate::c::impls::int_math::int_add_assign_impl(rt_ref, a_mut.as_ptr(), b))
+        })
     }
 }
 
 /// Subtract a bigint from another in place: a = a - b.
 ///
-/// `b` must not overlap `a`, as no other value argument may overlap one that is
+/// `b` is an `int` or a fixed-width integer, which is read as the `int` it
+/// widens to without one being made. `b` must not overlap `a`, as no other value argument may overlap one that is
 /// changed (see `rtdt::any`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_int_sub_assign(
@@ -585,13 +589,16 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_sub_assign(
 
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
-        rt_local::status(crate::c::impls::int_math::int_sub_assign_impl(rt_ref, a_mut.as_ptr(), b_in.as_ptr()))
+        crate::c::impls::int_math::with_int_operand(b_in.as_ptr(), b_tydesc, |b| {
+            rt_local::status(crate::c::impls::int_math::int_sub_assign_impl(rt_ref, a_mut.as_ptr(), b))
+        })
     }
 }
 
 /// Multiply a bigint by another in place: a = a * b.
 ///
-/// `b` must not overlap `a`, as no other value argument may overlap one that is
+/// `b` is an `int` or a fixed-width integer, which is read as the `int` it
+/// widens to without one being made. `b` must not overlap `a`, as no other value argument may overlap one that is
 /// changed (see `rtdt::any`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn dtlv_rti_int_mul_assign(
@@ -611,7 +618,9 @@ pub unsafe extern "C-unwind" fn dtlv_rti_int_mul_assign(
 
     unsafe {
         let rt_ref = rt_local::from_handle(rt);
-        rt_local::status(crate::c::impls::int_math::int_mul_assign_impl(rt_ref, a_mut.as_ptr(), b_in.as_ptr()))
+        crate::c::impls::int_math::with_int_operand(b_in.as_ptr(), b_tydesc, |b| {
+            rt_local::status(crate::c::impls::int_math::int_mul_assign_impl(rt_ref, a_mut.as_ptr(), b))
+        })
     }
 }
 

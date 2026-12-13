@@ -1,0 +1,21 @@
+// `set n op= x@` updates an int by a fixed-width integer the runtime reads
+// as an int, with no int made of it: zero, signed and unsigned, past 32 bits,
+// and taking an int across zero.
+fun update(n: int, a: u8, b: i32, c: u64, d: i64, e: index): int
+  var total: int = n@
+  set total += a@
+  set total -= b@
+  set total *= c@
+  set total += d@
+  set total -= e@
+  var i: u32 = 0
+  loop while i < 3
+    set total *= d@
+    set i +%= 1
+  end loop
+  ret total
+end fun
+
+debuglog update(0, 0, 0, 0, 0, (: index / 0))
+debuglog update(10, 255, -7, 18446744073709551615, -9223372036854775808, (: index / 3))
+debuglog update(-5, 1, 2147483647, 4294967296, 1, (: index / 1))
