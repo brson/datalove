@@ -551,7 +551,7 @@ unsafe fn reserve(
         return Ok(());
     }
     if list.capacity() == 0 {
-        let capacity = calculate_new_capacity(0, required);
+        let capacity = required.max(4);
         let data = unsafe { rt.try_alloc(element_ty.size(), element_ty.align(), capacity)? };
         list.set_data(data);
         list.set_capacity(capacity);
@@ -571,7 +571,7 @@ unsafe fn grow(
     required: rtdt::IndexRepr,
 ) -> RtResult {
     let capacity = unsafe { ListMut::new(list_ptr, element_ty) }.capacity();
-    let new_capacity = calculate_new_capacity(capacity, required);
+    let new_capacity = grown_capacity(capacity, required, element_ty);
     unsafe { grow_buffer(rt, list_ptr, element_ty, new_capacity)? }
     Ok(())
 }
@@ -665,13 +665,32 @@ pub unsafe fn list_extend_from_slice_impl(
 // Helper Functions (private)
 // ============================================================================
 
-/// Calculate the new capacity when growing.
+/// The capacity to grow a list with a buffer to.
 ///
-/// Follows Vec's growth strategy: double capacity or use required, whichever is larger.
+/// Double, or what is required if more, then as many more as the allocator's
+/// block for that many holds: eight 24-byte elements are 192 bytes in a block
+/// of 256, which holds ten. The room costs nothing, and a list that has grown
+/// once is likely to again. The allocator's classes are powers of two, so a
+/// list of elements of any other size wasted a quarter of its buffer on
+/// average.
+///
+/// A first buffer is not rounded, in `reserve`. It is more often the list's
+/// final size, from a `reserve` or a fill, and the rounding was a sixth of
+/// the run of Storage, whose every one of 44M lists is filled once.
 #[inline]
-fn calculate_new_capacity(current: rtdt::IndexRepr, required: rtdt::IndexRepr) -> rtdt::IndexRepr {
-    let doubled = current.saturating_mul(2);
-    doubled.max(required).max(4) // Minimum capacity of 4.
+fn grown_capacity(current: rtdt::IndexRepr, required: rtdt::IndexRepr, element_ty: rtdt::TyDescRef) -> rtdt::IndexRepr {
+    let capacity = current.saturating_mul(2).max(required);
+    let (size, align) = (element_ty.size(), element_ty.align());
+    // Bytes beyond a `u32` are left for the allocation to refuse.
+    let Some(bytes) = u32::try_from(capacity).ok().and_then(|c| c.checked_mul(size)) else {
+        return capacity;
+    };
+    // Less than a page, or less than the bytes, so it fits a `u32`.
+    let spare = (rtdt::layout::alloc_block_size(bytes, align) - bytes as u64) as u32;
+    if size == 0 || spare < size {
+        return capacity;
+    }
+    capacity.saturating_add(rtdt::IndexRepr::from(spare / size))
 }
 
 /// Grow the list buffer to accommodate at least `new_capacity` elements.

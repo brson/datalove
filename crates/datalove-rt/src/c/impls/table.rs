@@ -177,19 +177,13 @@ unsafe fn table_grow(
 
         let new_data = rt.try_alloc(new_alloc_size, alloc_align, 1)?;
 
-        // Copy existing data column by column if there was old data.
+        // A column's rows are contiguous, so each moves in one copy.
         if !table.data.is_null() {
-            if table.len > rtdt::Index::ZERO {
-                for col in 0..column_tydescs.len() {
-                    let col_tydesc = column_tydescs[col];
-                    let elem_size = col_tydesc.size as usize;
-
-                    for row in 0..table.len.0 {
-                        let src = element_ptr(table.data, column_tydescs, row, col, table.capacity.0);
-                        let dst = element_ptr_mut(new_data, column_tydescs, row, col, new_capacity);
-                        std::ptr::copy_nonoverlapping(src, dst, elem_size);
-                    }
-                }
+            let rows = table.len.0 as usize;
+            for (col, col_tydesc) in column_tydescs.iter().enumerate() {
+                let src = element_ptr(table.data, column_tydescs, 0, col, table.capacity.0);
+                let dst = element_ptr_mut(new_data, column_tydescs, 0, col, new_capacity);
+                std::ptr::copy_nonoverlapping(src, dst, rows * col_tydesc.size as usize);
             }
 
             // Freed whether or not there were rows to carry over: an empty

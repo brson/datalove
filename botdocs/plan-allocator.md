@@ -294,7 +294,16 @@ demo of more orders, whose maps or sets are large and hot.
    JIT from 7.3G to 4.6G and 1.5G cycles to 0.9G. Only the shape `set x += y@`
    lowers to is caught; `x + y@` as an expression still widens.
 3. **List capacity rounded to the class** (strings already double from 8
-   bytes), and one copy per column in `table_grow`.
+   bytes), and one copy per column in `table_grow`. Done, with nothing to
+   show in `benchvs`. A list's growth (`grown_capacity`) now takes what its
+   block holds, but its first buffer does not: rounding there cost Storage a
+   sixth of its run, about 25 cycles on each of 44M lists that are each
+   filled once and never grow. The quarter of bytes the census found lost
+   to rounding is in those first buffers, and is lost still; it costs memory
+   that no benchmark is short of, and nothing else. `json`'s 566K grows were
+   as many after as before. `table_grow` copied a row at a time and found
+   each row's place by building a `Vec` of the columns' sizes, twice a row;
+   it now copies each column once.
 4. **Short strings kept in their header.**
 5. **Reuse of dropped values in place.**
 6. **One allocation per tensor**; chunked tables if a benchmark asks.
@@ -308,8 +317,19 @@ demo of more orders, whose maps or sets are large and hot.
 - Which benchmark measures maps and sets? None in `benchvs` makes more than
   a few thousand nodes. Find or write one, large and lookup-heavy, with
   string keys and with integer keys, before tuning nodes further.
-- Why does the store demo clone strings it drops at once? A clone freed
-  within a few allocations may be a copy where a move or borrow would do.
+- The store demo's 11.5K short-lived string clones are the program's own
+  `Clone` instructions, not the runtime's. `db.dfm`'s accessors return
+  owned strings (`ret ok products[...]!.category@`), since a function cannot
+  return a borrow, and callers use the result only by `ref`, as a map key,
+  before dropping it: `sales.by_category` and `sales.returns_by_category`
+  call `db.product_category` for every order line, `people.by_country`
+  `db.customer_country` for every sale. Three ways out: short strings held
+  in their header (phase 4) make these copies free, since categories and
+  countries are under 16 bytes; inlining the accessor would let a pass see
+  the clone of constant data only borrowed, and borrow it instead; or the
+  demo could total by product id and name the categories at the end. The
+  first helps every program; the second is the general fix and the most
+  work.
 
 - Would bisecting the keys of a wide internal node let it be fitted too? The
   scan was kept over bisection for its branch prediction at eleven keys
