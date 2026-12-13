@@ -361,13 +361,17 @@ These are refinements, could be optional:
 - Takes and revives
 - Compile break/fix
 
-todo: put diffs of the changed examples side-by-side.
 -->
 
 
 
 
 ## Forward reruns
+
+Each unit defines a fresh binding.
+Edit unit 1:
+
+<div class="code-diff">
 
 ```datalove
 // unit 1
@@ -378,14 +382,8 @@ let b = 1
 let c = a + b
 ```
 
-Each unit defines a fresh binding.
-
-Fresh-run result: `c == 11`.
-
-Edit unit 1:
-
 ```datalove
-// edit unit 1
+// unit 1
 let a = 100
 // unit 2
 let b = 1
@@ -393,13 +391,21 @@ let b = 1
 let c = a + b
 ```
 
-Fresh-run result: `c == 101`.
+</div>
+
+Fresh-run result before: `c == 11`.
+After: `c == 101`.
 Unit 1, 3 rerun. Unit 2 does not rerun.
 
 
 
 
 ## Backward reruns
+
+This time unit 3 overwrites unit 2's binding `b`.
+Edit unit 3:
+
+<div class="code-diff">
 
 ```datalove
 // unit 1
@@ -410,22 +416,19 @@ var b = 100
 set b = a + b + 1
 ```
 
-This time unit 3 overwrites unit 2's binding `b`.
-
-Fresh-run result: `b == 1101`.
-
-Edit unit 3:
-
 ```datalove
 // unit 1
 let a = 1000
 // unit 2
 var b = 100
-// edit unit 3
+// unit 3
 set b = a + b + 10
 ```
 
-Fresh-run result: `b == 1110`.
+</div>
+
+Fresh-run result before: `b == 1101`.
+After: `b == 1110`.
 Unit 2, 3 rerun, unit 2 because 3 updated 2. Unit 1 does not rerurn.
 Without the backward rerun: `b == 2111`.
 <!-- a digit other than 1 or 0 in the result means something was counted twice -->
@@ -435,6 +438,12 @@ Without the backward rerun: `b == 2111`.
 
 ## Chained backwards rerun
 
+The same example as last time.
+Unit 3 overwrites unit 2's binding `b`.
+Edit unit 1:
+
+<div class="code-diff">
+
 ```datalove
 // unit 1
 let a = 1000
@@ -444,15 +453,8 @@ var b = 100
 set b = a + b + 1
 ```
 
-The same example as last time.
-Unit 3 overwrites unit 2's binding `b`.
-
-Fresh-run result: `b == 1101`.
-
-Edit unit 1:
-
 ```datalove
-// edit unit 1
+// unit 1
 let a = 10000
 // unit 2
 var b = 100
@@ -460,7 +462,10 @@ var b = 100
 set b = a + b + 1
 ```
 
-Fresh-run result: `b == 10101`.
+</div>
+
+Fresh-run result before: `b == 1101`.
+After: `b == 10101`.
 Unit 1, 2, 3 rerun.
 Unit 3 reruns because it reads `a`.
 Unit 2 reruns because unit 3 updates `b`.
@@ -470,6 +475,9 @@ Without the backward rerun: `b == 11102`.
 ## Edits that change what a unit accesses
 
 To start, unit 3 updates `a` and unit 4 reads `b`.
+Edit unit 3 to update `b` instead of `a`.
+
+<div class="code-diff">
 
 ```datalove
 // unit 1
@@ -482,22 +490,21 @@ set a = a + 1
 let c = b + 1000
 ```
 
-Fresh-run result: `a == 101`, `b == 10`, `c == 1010`.
-
-Edit unit 3 to update `b` instead of `a`.
-
 ```datalove
 // unit 1
 var a = 100
 // unit 2
 var b = 10
-// edit unit 3
+// unit 3
 set b = b + 1
 // unit 4
 let c = b + 1000
 ```
 
-Fresh-run result: `a == 100`, `b == 11`, `c == 1011`.
+</div>
+
+Fresh-run result before: `a == 101`, `b == 10`, `c == 1010`.
+After: `a == 100`, `b == 11`, `c == 1011`.
 Unit 1, 3, 4 rerun.
 Unit 1 reruns because _the old version of unit 3_ updated `a`.
 Unit 4 reruns because _the new version of unit 3_ updates `b`.

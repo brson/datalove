@@ -357,6 +357,85 @@ pre code {
     background: none;
 }
 
+/* Two versions of a code example side by side, from datalove-diff.js.
+ * The tints are translucent so they read over either theme's code
+ * background. */
+.code-diff.diff-rendered {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 1rem;
+    margin: var(--baseline) 0;
+}
+
+.diff-side {
+    min-width: 0;
+}
+
+.diff-label {
+    font-size: 0.85rem;
+    font-variant: small-caps;
+    letter-spacing: 0.05em;
+    opacity: 0.7;
+}
+
+.diff-side pre {
+    margin: 0;
+    padding-left: 1rem;
+}
+
+/* Wide enough for the longest line, so the tints reach across it
+ * when the column scrolls. */
+.diff-side pre code {
+    display: inline-block;
+    min-width: 100%;
+}
+
+.diff-line {
+    display: block;
+}
+
+.diff-del {
+    background: color-mix(in srgb, var(--cave-red) 12%, transparent);
+}
+
+.diff-add {
+    background: color-mix(in srgb, var(--heath-green) 16%, transparent);
+}
+
+.diff-word {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.diff-del .diff-word {
+    background: color-mix(in srgb, var(--cave-red) 32%, transparent);
+}
+
+.diff-add .diff-word {
+    background: color-mix(in srgb, var(--heath-green) 40%, transparent);
+}
+
+.diff-filler {
+    background: repeating-linear-gradient(
+        -45deg,
+        transparent 0 4px,
+        color-mix(in srgb, currentColor 8%, transparent) 4px 5px
+    );
+}
+
+/* Stacked on narrow screens, where the fillers that align the columns
+ * would only be gaps. */
+@media (max-width: 768px) {
+    .code-diff.diff-rendered {
+        grid-template-columns: 1fr;
+        row-gap: 0.5rem;
+    }
+
+    .diff-filler {
+        display: none;
+    }
+}
+
 blockquote {
     border-radius: 0;
     border: none;
