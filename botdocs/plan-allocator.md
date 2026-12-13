@@ -188,6 +188,27 @@ every internal node on its way down, `benchvs/wordfreq` under the JIT ran
 8.7% more instructions and 4% more cycles. Internal nodes are a tenth of a
 tree's nodes or fewer, so they hold little of the waste.
 
+Eleven was never tuned: it came with the first B-tree, from Rust's
+`BTreeMap`, and the in-order search of `search_keys` was tuned at that width.
+A scratch benchmark of shuffled inserts, rounds of lookups and removals, with
+only the internal capacity varied, found eleven about right. In billions of
+cycles:
+
+| Internal capacity | `u32`, 1k keys | `u32`, 1M | `string`, 1k | `string`, 1M |
+|---|---|---|---|---|
+| 5 | 0.617 | 13.07 | 1.001 | 21.9 |
+| 7 | 0.610 | 12.71 | 1.021 | 22.3 |
+| 11 | 0.604 | 9.73 | 1.084 | 22.7 |
+| 13 | 0.601 | 9.72 | 1.119 | 24.4 |
+| 20 | 0.602 | 10.11 | 1.167 | 23.5 |
+| 32 | 0.676 | 10.07 | 1.317 | 26.2 |
+
+Integer keys pay for depth and want eleven or more. String keys pay for every
+key passed, each a pointer to chase, and want fewer, but the gain at seven,
+1% to 2.5% of `wordfreq`'s instructions and no cycles beyond the noise, did
+not justify a width per key type. The cost behind it is in
+[issues.md](issues.md#every-string-key-a-search-passes-is-a-pointer-chased).
+
 Measured with `perf stat` against the parent commit, since wall time on a
 shared machine varied by more than the change. The divan bench
 (`crates/datalove-bench/benches/btree.rs`, string keys, shuffled inserts then
