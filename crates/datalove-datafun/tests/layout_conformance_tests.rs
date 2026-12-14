@@ -207,26 +207,30 @@ fn option_and_result_payload_offsets_agree() {
 ///
 /// A map's or set's descriptor carries its node layouts. The interpreter's
 /// table works them out from the element descriptors, and the AOT backends
-/// from the `IrType`'s size and alignment.
+/// from the `IrType`'s size and alignment and whether their type graph has
+/// it `key_prefixed`.
 #[test]
 fn map_and_set_node_layouts_agree() {
     let mut table = IrTyDescTable::new();
+    let mut graph = datalove_datafun_ir::tygraph::TyGraph::new();
     for ty in corpus() {
         let ir = ir_layout::layout_of(&ty);
+        let id = graph.intern(&ty);
+        let p = graph.key_prefixed(id);
 
         let set = IrType::Set(Box::new(ty.C()));
         let map = IrType::Map(Box::new(ty.C()), Box::new(IrType::U8));
         unsafe {
             let set_td = TyDescRef::from_ptr(table.get_or_create(&set));
-            assert_eq!(*set_td.set_leaf_layout(), rtdt::layout::set_leaf_node_layout(ir.size, ir.align),
+            assert_eq!(*set_td.set_leaf_layout(), rtdt::layout::set_leaf_node_layout(ir.size, ir.align, p),
                 "set leaf layout disagrees for {:?}", ty);
-            assert_eq!(*set_td.set_internal_layout(), rtdt::layout::set_internal_node_layout(ir.size, ir.align),
+            assert_eq!(*set_td.set_internal_layout(), rtdt::layout::set_internal_node_layout(ir.size, ir.align, p),
                 "set internal layout disagrees for {:?}", ty);
 
             let map_td = TyDescRef::from_ptr(table.get_or_create(&map));
-            assert_eq!(*map_td.map_leaf_layout(), rtdt::layout::map_leaf_node_layout(ir.size, ir.align, 1, 1),
+            assert_eq!(*map_td.map_leaf_layout(), rtdt::layout::map_leaf_node_layout(ir.size, ir.align, p, 1, 1),
                 "map leaf layout disagrees for {:?}", ty);
-            assert_eq!(*map_td.map_internal_layout(), rtdt::layout::map_internal_node_layout(ir.size, ir.align),
+            assert_eq!(*map_td.map_internal_layout(), rtdt::layout::map_internal_node_layout(ir.size, ir.align, p),
                 "map internal layout disagrees for {:?}", ty);
         }
     }

@@ -183,8 +183,12 @@ size from the same place, so the two cannot drift. Some capacities:
 | Leaf | Was | Now |
 |---|---|---|
 | `{u32: u32}` | 11, 104 B in 128 | 14, 128 B |
-| `{string: u32}` | 11, 240 B in 256 | 12, 256 B |
-| `#{string}` | 11, 192 B in 256 | 15, 256 B |
+| `{string: u32}` | 11, 240 B in 256 | 12, 256 B; 17, 496 B in 512 with prefixes |
+| `#{string}` | 11, 192 B in 256 | 15, 256 B; 20, 496 B in 512 with prefixes |
+
+A node of `string` keys has since kept an 8-byte prefix of each beside it,
+which puts eleven of them past 256 bytes; see
+[issues.md](issues.md#string-keys-that-share-their-first-eight-bytes-are-each-a-pointer-chased).
 
 Internal nodes keep eleven keys. Fitting them as well widened a `string`
 map's internal nodes to twenty keys, and since a lookup scans the keys of
@@ -211,7 +215,7 @@ Integer keys pay for depth and want eleven or more. String keys pay for every
 key passed, each a pointer to chase, and want fewer, but the gain at seven,
 1% to 2.5% of `wordfreq`'s instructions and no cycles beyond the noise, did
 not justify a width per key type. The cost behind it is in
-[issues.md](issues.md#every-string-key-a-search-passes-is-a-pointer-chased).
+[issues.md](issues.md#string-keys-that-share-their-first-eight-bytes-are-each-a-pointer-chased).
 
 Measured with `perf stat` against the parent commit, since wall time on a
 shared machine varied by more than the change. The divan bench
@@ -310,9 +314,10 @@ wordfreq, whose 4096 keys do, comparison is work rather than waiting.
 
 So short strings held in their header would pay through the B-trees more
 than through the allocator: a node's keys would carry their bytes, and a
-search would read only the node. The prefix-key idea in `issues.md` gets
-the same for maps without changing the string type. Either should be
-measured on `maps`' string phase.
+search would read only the node. Prefixes of the keys kept in the node get
+the same for maps without changing the string type, and are built: `maps`
+runs 34% fewer instructions and 16% fewer cycles for them; see
+[issues.md](issues.md#string-keys-that-share-their-first-eight-bytes-are-each-a-pointer-chased).
 
 ## Phases
 
@@ -339,8 +344,8 @@ measured on `maps`' string phase.
    it now copies each column once.
 4. **Short strings kept in their header.** Worth it for what it saves
    searches rather than allocations; see
-   [What strings cost](#what-strings-cost). Weigh against prefixes in the
-   B-tree nodes first, which touch less.
+   [What strings cost](#what-strings-cost). Prefixes in the B-tree nodes,
+   which touch less, took much of what it would have saved searches.
 5. **Reuse of dropped values in place.**
 6. **One allocation per tensor**; chunked tables if a benchmark asks.
 7. **Buffer reuse across loop iterations**, if a program turns up that

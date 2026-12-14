@@ -780,8 +780,9 @@ unsafe fn extract_set_elements(
     // The node layouts are the runtime's own, as a map's are.
     let element_size = size_of_ir_type(element_type);
     let element_align = align_of_ir_type(element_type);
-    let internal = datalove_rtdt::layout::set_internal_node_layout(element_size, element_align);
-    let leaf = datalove_rtdt::layout::set_leaf_node_layout(element_size, element_align);
+    let prefixed = matches!(element_type, IrType::String);
+    let internal = datalove_rtdt::layout::set_internal_node_layout(element_size, element_align, prefixed);
+    let leaf = datalove_rtdt::layout::set_leaf_node_layout(element_size, element_align, prefixed);
 
     // Find the leftmost leaf by descending through internal nodes.
     let mut node = root;
@@ -856,8 +857,9 @@ unsafe fn extract_map_entries(
     let key_align = align_of_ir_type(key_type);
     let value_size = size_of_ir_type(value_type);
     let value_align = align_of_ir_type(value_type);
-    let internal = datalove_rtdt::layout::map_internal_node_layout(key_size, key_align);
-    let leaf = datalove_rtdt::layout::map_leaf_node_layout(key_size, key_align, value_size, value_align);
+    let prefixed = matches!(key_type, IrType::String);
+    let internal = datalove_rtdt::layout::map_internal_node_layout(key_size, key_align, prefixed);
+    let leaf = datalove_rtdt::layout::map_leaf_node_layout(key_size, key_align, prefixed, value_size, value_align);
 
     // Find the leftmost leaf by descending through internal nodes.
     let mut node = root;

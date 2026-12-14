@@ -607,7 +607,7 @@ unsafe fn eq_value(
 /// Assumes both values have the same type (tydesc has already been checked).
 /// Two strings, by their bytes.
 #[inline]
-pub(crate) unsafe fn cmp_string(value_a: *const u8, value_b: *const u8) -> crate::c::RtOrdering {
+unsafe fn cmp_string(value_a: *const u8, value_b: *const u8) -> crate::c::RtOrdering {
     unsafe {
         let str_a = &*(value_a as *const rtdt::String);
         let str_b = &*(value_b as *const rtdt::String);

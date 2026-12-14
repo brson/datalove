@@ -3409,6 +3409,19 @@ impl SetShape {
         }
     }
 
+    /// Checks that the prefix a node keeps of its key `i`, if it keeps them,
+    /// is the key's: a node whose keys are strings keeps the first bytes of
+    /// each beside it for a search to compare.
+    unsafe fn check_prefix(node: *const rtdt::SetNode, prefixes_offset: u32, i: usize, key: *const u8) {
+        unsafe {
+            if prefixes_offset != 0 {
+                let prefix = *((node as *const u8).add(prefixes_offset as usize) as *const u64).add(i);
+                let key = &*(key as *const rtdt::String);
+                assert_eq!(prefix, key.prefix(), "the prefix of {:?} is not its own", key.as_str());
+            }
+        }
+    }
+
     unsafe fn next_leaf(&self, leaf: *const rtdt::SetNode) -> *const rtdt::SetNode {
         unsafe { *((leaf as *const u8).add(self.leaf.next_leaf_offset as usize) as *const *const rtdt::SetNode) }
     }
@@ -3437,6 +3450,7 @@ impl SetShape {
                     for i in 0..len as usize {
                         let k = read(keys.add(i * self.size));
                         assert!(in_bounds(&k), "leaf element {k:?} outside {lo:?}..{hi:?}");
+                        Self::check_prefix(node, self.leaf.prefixes_offset, i, keys.add(i * self.size));
                     }
                     leaves.push(node);
                 }
@@ -3447,6 +3461,9 @@ impl SetShape {
                     let children = (node as *const u8).add(self.internal.child_ptrs_offset as usize)
                         as *const *const rtdt::SetNode;
                     let seps: Vec<K> = (0..len as usize).map(|i| read(keys.add(i * self.size))).collect();
+                    for i in 0..len as usize {
+                        Self::check_prefix(node, self.internal.prefixes_offset, i, keys.add(i * self.size));
+                    }
                     for (i, sep) in seps.iter().enumerate() {
                         assert!(in_bounds(sep), "separator {sep:?} outside {lo:?}..{hi:?}");
                         if i > 0 {
@@ -3466,8 +3483,9 @@ impl SetShape {
 
 /// Checks a set's tree: leaves all at one depth, every non-root node holding
 /// at least the minimum for its capacity and every leaf something,
-/// separators bounding their subtrees, and the leaf chain linking exactly the tree's leaves, in
-/// order. Returns the elements as the chain visits them.
+/// separators bounding their subtrees, every key's prefix where a node keeps
+/// them, and the leaf chain linking exactly the tree's leaves, in order.
+/// Returns the elements as the chain visits them.
 unsafe fn check_set_shape<K: Ord + std::fmt::Debug>(
     set: &rtdt::Set,
     set_tydesc: *const rtdt::TyDesc,
@@ -3688,6 +3706,112 @@ fn test_btreeset_string_remove_rebalances() -> AnyResult<()> {
 
     unsafe {
         datalove_rt::c::dtlv_rti_btreeset_destroy_local(rt, rtdt::AnyOwned::new(set_ptr), &*set_td);
+        datalove_rt::c::dtlv_rti_shutdown(rt);
+    }
+    Ok(())
+}
+
+/// A name for `x`, among strings whose prefixes tie in each way a search
+/// has to break: short ones, ones that differ only in trailing zeros, and
+/// long ones that share their first eight bytes. Two `x`s may share a name.
+fn prefix_test_name(x: u32) -> std::string::String {
+    match x % 4 {
+        0 => format!("{:x}", x / 4),
+        1 => format!("key number {x:06}"),
+        2 => format!("{:x}{}", x / 16, "\0".repeat((x / 4 % 4) as usize)),
+        _ => format!("abcdefgh{}", x / 4),
+    }
+}
+
+/// A set of strings keeps each one's prefix beside it through inserts,
+/// splits, removals, merges and borrows, a clone and a bulk build, and finds
+/// what it holds by them, among strings whose prefixes tie.
+#[test]
+fn test_btreeset_string_prefixes_follow_their_keys() -> AnyResult<()> {
+    let rt = datalove_rt::c::dtlv_rti_init();
+    let arena = TyDescArena::new();
+    let (set_td, elem_td) = create_set_string_tydesc(&arena);
+    let read = |p: *const u8| unsafe { (*(p as *const rtdt::String)).as_bytes().to_vec() };
+    let string = |s: &str| unsafe { create_runtime_string(rt, s, elem_td) };
+    let destroy_string = |mut s: rtdt::String| unsafe {
+        datalove_rt::c::dtlv_rti_string_destroy_local(rt, rtdt::AnyOwned::new(&mut s as *mut rtdt::String as *mut u8), &*elem_td)
+    };
+    let contains = |set: &rtdt::Set, name: &str| {
+        let s = string(name);
+        let mut found = 0u8;
+        unsafe {
+            datalove_rt::c::dtlv_rti_btreeset_contains_local(
+                rt, rtdt::AnyRef::from_ref(set), &*set_td, rtdt::AnyRef::from_ref(&s), &*elem_td, rtdt::AnyOut::new(std::ptr::from_mut(&mut found).cast()),
+            );
+        }
+        destroy_string(s);
+        found == 1
+    };
+    let n = datalove_rt_tests::size(2000);
+
+    let mut set = rtdt::Set { root: ptr::null(), len: rtdt::Index::ZERO };
+    unsafe { datalove_rt::c::dtlv_rti_btreeset_create_local(rt, rtdt::AnyOut::new(&mut set as *mut rtdt::Set as *mut u8), &*set_td) };
+    let mut expected = std::collections::BTreeSet::new();
+    for x in shuffled(n, 5) {
+        let name = prefix_test_name(x);
+        let mut s = string(&name);
+        let mut inserted = 0u8;
+        assert_eq!(unsafe { datalove_rt::c::dtlv_rti_btreeset_insert_local(
+            rt, rtdt::AnyMut::new(&mut set as *mut rtdt::Set as *mut u8), &*set_td, rtdt::AnyOwned::new(&mut s as *mut rtdt::String as *mut u8), &*elem_td, rtdt::AnyOut::new(std::ptr::from_mut(&mut inserted).cast()),
+        ) }, datalove_rt::c::RtStatus::Ok);
+        assert_eq!(inserted == 1, expected.insert(name.into_bytes()));
+    }
+    let got = unsafe { check_set_shape(&set, set_td, &read) };
+    assert!(got.iter().eq(expected.iter()));
+    for x in 0..n + 400 {
+        let name = prefix_test_name(x);
+        assert_eq!(contains(&set, &name), expected.contains(name.as_bytes()), "{name:?}");
+    }
+
+    let mut copy = rtdt::Set { root: ptr::null(), len: rtdt::Index::ZERO };
+    unsafe {
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
+            rt, rtdt::AnyRef::from_ref(&set), &*set_td, rtdt::AnyOut::new(&mut copy as *mut rtdt::Set as *mut u8), &*set_td,
+        ), datalove_rt::c::RtStatus::Ok);
+        let got = check_set_shape(&copy, set_td, &read);
+        assert!(got.iter().eq(expected.iter()));
+        datalove_rt::c::dtlv_rti_btreeset_destroy_local(rt, rtdt::AnyOwned::new(&mut copy as *mut rtdt::Set as *mut u8), &*set_td);
+    }
+
+    for x in shuffled(n, 6).into_iter().filter(|x| x % 5 != 0) {
+        let name = prefix_test_name(x);
+        let s = string(&name);
+        let mut removed = 0u8;
+        assert_eq!(unsafe { datalove_rt::c::dtlv_rti_btreeset_remove_local(
+            rt, rtdt::AnyMut::new(&mut set as *mut rtdt::Set as *mut u8), &*set_td, rtdt::AnyRef::from_ref(&s), &*elem_td, rtdt::AnyOut::new(std::ptr::from_mut(&mut removed).cast()),
+        ) }, datalove_rt::c::RtStatus::Ok);
+        destroy_string(s);
+        assert_eq!(removed == 1, expected.remove(name.as_bytes()));
+        let got = unsafe { check_set_shape(&set, set_td, &read) };
+        assert!(got.iter().eq(expected.iter()));
+    }
+    for name in &expected {
+        assert!(contains(&set, std::str::from_utf8(name)?));
+    }
+    unsafe { datalove_rt::c::dtlv_rti_btreeset_destroy_local(rt, rtdt::AnyOwned::new(&mut set as *mut rtdt::Set as *mut u8), &*set_td) };
+
+    let sorted: std::collections::BTreeSet<Vec<u8>> = (0..n).map(|x| prefix_test_name(x).into_bytes()).collect();
+    let mut elements: Vec<rtdt::String> = sorted.iter().map(|name| string(std::str::from_utf8(name).unwrap())).collect();
+    let mut built = rtdt::Set { root: ptr::null(), len: rtdt::Index::ZERO };
+    unsafe {
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
+            rt, rtdt::AnyOut::new(&mut built as *mut rtdt::Set as *mut u8), &*elem_td, elements.as_mut_ptr() as *mut u8, (elements.len() as u32).into(),
+        ), datalove_rt::c::RtStatus::Ok);
+        // The set owns the strings now.
+        elements.set_len(0);
+        let got = check_set_shape(&built, set_td, &read);
+        assert!(got.iter().eq(sorted.iter()));
+    }
+    for name in &sorted {
+        assert!(contains(&built, std::str::from_utf8(name)?));
+    }
+    unsafe {
+        datalove_rt::c::dtlv_rti_btreeset_destroy_local(rt, rtdt::AnyOwned::new(&mut built as *mut rtdt::Set as *mut u8), &*set_td);
         datalove_rt::c::dtlv_rti_shutdown(rt);
     }
     Ok(())

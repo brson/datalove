@@ -70,6 +70,7 @@ impl<'a> MapTy<'a> {
                 align: leaf.align,
                 next_leaf_offset: leaf.next_leaf_offset,
                 keys_offset: leaf.keys_offset,
+                prefixes_offset: leaf.prefixes_offset,
                 values_offset: leaf.keys_offset,
                 capacity: leaf.capacity,
             },
@@ -77,6 +78,7 @@ impl<'a> MapTy<'a> {
                 size: internal.size,
                 align: internal.align,
                 keys_offset: internal.keys_offset,
+                prefixes_offset: internal.prefixes_offset,
                 child_ptrs_offset: internal.child_ptrs_offset,
                 capacity: internal.capacity,
             },
@@ -124,10 +126,12 @@ impl<N> std::ops::Deref for NodePath<N> {
 /// string keys, where a comparison costs most, did no better: `wordfreq` ran
 /// 10% fewer instructions and took 35% more mispredictions, which a branchless
 /// bisection didn't reduce, since they come from inside the string compare.
-/// Cycles came out between -4% and +1% across the engines.
+/// Cycles came out between -4% and +1% across the engines. A string key is
+/// the exception: its node keeps a prefix of each key, scanned in order, and
+/// only the keys whose prefixes tie with it are bisected, in `scan_prefixed`.
 ///
 /// The kind of key is matched once, and a fixed-width integer key compared in
-/// line, and a string key by the string comparison. Through `KeyOrd::cmp`,
+/// line, and a string key by its prefix. Through `KeyOrd::cmp`,
 /// which the compiler did not inline, every key was a call that matched on
 /// the kind again, and the scan's loop kept its state on the stack around it.
 /// Sets became maps without values and took the maps' scan, whose state is
@@ -149,7 +153,7 @@ unsafe fn search_keys(entries: Entries, len: usize, key: *const u8, ty: MapTy) -
             KeyOrd::I64 => scan_fixed::<i64>(entries, len, key),
             KeyOrd::Index => scan_fixed::<rtdt::IndexRepr>(entries, len, key),
             KeyOrd::Offset => scan_fixed::<rtdt::OffsetRepr>(entries, len, key),
-            KeyOrd::String => scan_by(entries, len, key, |a, b| super::cmp::cmp_string(a, b)),
+            KeyOrd::String => scan_prefixed(entries, len, key),
             KeyOrd::Other(_) => scan_by(entries, len, key, |a, b| ty.ord.cmp(a, b)),
         }
     }
@@ -173,6 +177,56 @@ unsafe fn scan_by(
             }
         }
         Err(len)
+    }
+}
+
+/// `search_keys` for string keys, by their prefixes, `rtdt::string_prefix`,
+/// which the node keeps beside them.
+///
+/// A key whose prefix differs from the probe's orders as its prefix does, so a
+/// scan of the prefixes, in the node, finds the run of keys whose prefixes tie
+/// with the probe's, and only those keys' bytes, which are elsewhere on the
+/// heap, are read. The run is bisected: where keys share their first eight
+/// bytes, as `key number 0000001234` do, it is the whole node, and a scan of
+/// it compared as many keys as a node without prefixes and read the prefixes
+/// besides. Where they do not, it is a key or none.
+#[inline(always)]
+unsafe fn scan_prefixed(entries: Entries, len: usize, key: *const u8) -> std::result::Result<usize, usize> {
+    unsafe {
+        debug_assert!(!entries.prefixes().is_null(), "a node of string keys keeps their prefixes");
+        let probe = &*(key as *const rtdt::String);
+        let prefix = probe.prefix();
+        let prefixes = entries.prefixes();
+        let mut lo = 0;
+        while lo < len && *prefixes.add(lo) < prefix {
+            lo += 1;
+        }
+        let mut hi = lo;
+        while hi < len && *prefixes.add(hi) == prefix {
+            hi += 1;
+        }
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            match cmp_tied(probe, &*(entries.key(mid) as *const rtdt::String)) {
+                std::cmp::Ordering::Less => hi = mid,
+                std::cmp::Ordering::Greater => lo = mid + 1,
+                std::cmp::Ordering::Equal => return Ok(mid),
+            }
+        }
+        Err(lo)
+    }
+}
+
+/// Two strings whose prefixes tie.
+///
+/// Two of eight bytes or fewer differ, if at all, only in how many zeros the
+/// shorter lacks, and so order by length without reading their bytes.
+#[inline(always)]
+fn cmp_tied(a: &rtdt::String, b: &rtdt::String) -> std::cmp::Ordering {
+    if a.len() <= 8 && b.len() <= 8 {
+        a.len().cmp(&b.len())
+    } else {
+        a.as_bytes().cmp(b.as_bytes())
     }
 }
 

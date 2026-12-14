@@ -586,6 +586,21 @@ pub struct String {
     capacity: Index,
 }
 
+/// The first eight bytes of a string, big-endian and padded with zeros, which
+/// a B-tree node whose keys are strings keeps beside them.
+///
+/// Two strings whose prefixes differ order as their prefixes do, so a search
+/// compares prefixes in line and reads a key's bytes only where they tie.
+/// Padding ties a string with its extension by zeros, as it does `"ab"` with
+/// `"ab\0"`, and so a tie says nothing.
+#[inline]
+pub fn string_prefix(bytes: &[u8]) -> u64 {
+    let mut prefix = [0u8; 8];
+    let n = bytes.len().min(8);
+    prefix[..n].copy_from_slice(&bytes[..n]);
+    u64::from_be_bytes(prefix)
+}
+
 impl String {
     /// Where each field is, for code that lays a string out without Rust's
     /// help: the compiled backends, and the ABI fingerprint.
@@ -620,6 +635,11 @@ impl String {
         }
         // SAFETY: the type's invariant.
         unsafe { std::slice::from_raw_parts(self.data, self.size.as_usize()) }
+    }
+
+    /// Its first eight bytes, as `string_prefix` reads them.
+    pub fn prefix(&self) -> u64 {
+        string_prefix(self.as_bytes())
     }
 
     /// Its length in bytes.
@@ -721,8 +741,8 @@ pub struct MapNode {
     pub tag: MapNodeTag,
     pub len: u32,
     // Variable-sized data follows (use compute_map_*_node_layout to determine offsets):
-    // Internal: padding, keys[CAPACITY], padding, child_ptrs[CAPACITY+1]
-    // Leaf: next_leaf (*const MapNode), padding, keys[CAPACITY], padding, values[CAPACITY]
+    // Internal: padding, [prefixes[CAPACITY]], keys[CAPACITY], padding, child_ptrs[CAPACITY+1]
+    // Leaf: next_leaf (*const MapNode), [prefixes[CAPACITY]], padding, keys[CAPACITY], padding, values[CAPACITY]
 }
 
 #[repr(u8)]
@@ -750,8 +770,8 @@ pub struct SetNode {
     pub tag: SetNodeTag,
     pub len: u32,
     // Variable-sized data follows (use compute_set_*_node_layout to determine offsets):
-    // Internal: padding, keys[CAPACITY], padding, child_ptrs[CAPACITY+1]
-    // Leaf: next_leaf (*const SetNode), padding, keys[CAPACITY]
+    // Internal: padding, [prefixes[CAPACITY]], keys[CAPACITY], padding, child_ptrs[CAPACITY+1]
+    // Leaf: next_leaf (*const SetNode), [prefixes[CAPACITY]], padding, keys[CAPACITY]
 }
 
 #[repr(u8)]
@@ -767,6 +787,9 @@ pub struct MapNodeInternalLayout {
     pub size: u32,
     pub align: u32,
     pub keys_offset: u32,
+    /// Where the keys' prefixes start, or 0 for a node without them; see
+    /// `layout::key_prefixed`.
+    pub prefixes_offset: u32,
     pub child_ptrs_offset: u32,
     /// How many entries the node has room for.
     pub capacity: u32,
@@ -780,6 +803,9 @@ pub struct MapNodeLeafLayout {
     pub align: u32,
     pub next_leaf_offset: u32,
     pub keys_offset: u32,
+    /// Where the keys' prefixes start, or 0 for a node without them; see
+    /// `layout::key_prefixed`.
+    pub prefixes_offset: u32,
     pub values_offset: u32,
     /// How many entries the node has room for.
     pub capacity: u32,
@@ -792,6 +818,9 @@ pub struct SetNodeInternalLayout {
     pub size: u32,
     pub align: u32,
     pub keys_offset: u32,
+    /// Where the keys' prefixes start, or 0 for a node without them; see
+    /// `layout::key_prefixed`.
+    pub prefixes_offset: u32,
     pub child_ptrs_offset: u32,
     /// How many entries the node has room for.
     pub capacity: u32,
@@ -805,6 +834,9 @@ pub struct SetNodeLeafLayout {
     pub align: u32,
     pub next_leaf_offset: u32,
     pub keys_offset: u32,
+    /// Where the keys' prefixes start, or 0 for a node without them; see
+    /// `layout::key_prefixed`.
+    pub prefixes_offset: u32,
     /// How many entries the node has room for.
     pub capacity: u32,
 }
@@ -1672,4 +1704,31 @@ pub struct TyInfoTerm {
 pub struct TyInfoParam {
     /// The parameter's position in the generic's declaration.
     pub index: u32,
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    //! Bounded proofs of what a B-tree node's string prefixes say of the
+    //! strings; see botdocs/kani.md.
+
+    use super::*;
+
+    /// Two strings whose prefixes differ order as their prefixes do, which
+    /// is what lets a search order a key by its prefix alone.
+    ///
+    /// Strings to nine bytes, one past a prefix, so that a byte a prefix
+    /// leaves out is among those that differ.
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn prefixes_order_as_their_strings() {
+        let a: [u8; 9] = kani::any();
+        let b: [u8; 9] = kani::any();
+        let a_len: usize = kani::any();
+        let b_len: usize = kani::any();
+        kani::assume(a_len <= 9 && b_len <= 9);
+        let (a, b) = (&a[..a_len], &b[..b_len]);
+        if string_prefix(a) < string_prefix(b) {
+            assert!(a < b);
+        }
+    }
 }

@@ -111,6 +111,12 @@ impl TyGraph {
         &self.nodes[id as usize]
     }
 
+    /// Whether a map's or set's nodes keep prefixes of keys of this type, as
+    /// `rtdt::layout::key_prefixed` decides from a descriptor.
+    pub fn key_prefixed(&self, id: TyId) -> bool {
+        matches!(self.node(id), TyNode::Leaf(IrType::String))
+    }
+
     /// Whether the type mentions a type parameter.
     pub fn is_dynamic(&self, id: TyId) -> bool {
         self.info[id as usize].dynamic

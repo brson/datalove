@@ -267,9 +267,9 @@ impl NodeLayout for SetNodeLeafLayout {
 /// `NODE_BASE_CAPACITY` entries and no more than `NODE_MAX_CAPACITY`, that
 /// fits in the allocator block a leaf of `NODE_BASE_CAPACITY` takes.
 ///
-/// Eleven entries rarely fill their block: a `#{string}`'s leaf of eleven is
-/// 192 bytes, in a block of 256, which holds fifteen. Growing a node only into
-/// room it already had costs no memory, and a set of them takes fewer.
+/// Eleven entries rarely fill their block: a `{u32: u32}`'s leaf of eleven is
+/// 104 bytes, in a block of 128, which holds fourteen. Growing a node only
+/// into room it already had costs no memory, and a map of them takes fewer.
 ///
 /// Only leaves are fitted; see `map_internal_node_layout`.
 ///
@@ -289,41 +289,54 @@ fn fill_block<L: NodeLayout>(at: impl Fn(u32) -> Option<L>) -> L {
     best
 }
 
+/// Whether a node keeps a prefix of each of its keys, `string_prefix`, in
+/// an array before them: when the keys are strings.
+///
+/// A string's bytes are out of line, and a search that compared them would
+/// load from another cache line for each key it passed. Comparing prefixes
+/// reads the node alone, and the bytes only where two prefixes tie.
+pub fn key_prefixed(key_tydesc: TyDescRef) -> bool {
+    key_tydesc.type_tag() == TyTag::String
+}
+
 /// Compute the memory layout for a Map internal node.
 ///
 /// Internal node layout:
 /// 1. tag (u8) - MapNodeTag::Internal
 /// 2. padding to align len
 /// 3. len (u32) - actual keys currently stored (0 <= len <= capacity)
-/// 4. padding to align keys array
-/// 5. keys[capacity] array
-/// 6. padding to align child_ptrs array
-/// 7. child_ptrs[capacity+1] array
+/// 4. prefixes[capacity] array, if `key_prefixed`
+/// 5. padding to align keys array
+/// 6. keys[capacity] array
+/// 7. padding to align child_ptrs array
+/// 8. child_ptrs[capacity+1] array
 ///
 /// The capacity is `NODE_BASE_CAPACITY`; see `map_internal_node_layout`.
 pub fn compute_map_internal_node_layout(
     key_tydesc: TyDescRef,
 ) -> MapNodeInternalLayout {
-    map_internal_node_layout(key_tydesc.size(), key_tydesc.align())
+    map_internal_node_layout(key_tydesc.size(), key_tydesc.align(), key_prefixed(key_tydesc))
 }
 
-/// The same, from the key's size and alignment, for a producer that writes
-/// descriptors out rather than holding them.
+/// The same, from the key's size and alignment and whether it is
+/// `key_prefixed`, for a producer that writes descriptors out rather than
+/// holding them.
 ///
 /// An internal node is not fitted to its block as a leaf is. A lookup scans
 /// the keys of every internal node on its way down, and twenty `string` keys
 /// where there were eleven cost `benchvs/wordfreq` 4% of its cycles under the
 /// JIT. Internal nodes are a tenth of a tree's nodes or fewer, so filling
 /// them saved little memory to pay that for.
-pub fn map_internal_node_layout(key_size: u32, key_align: u32) -> MapNodeInternalLayout {
-    map_internal_node_layout_at(NODE_BASE_CAPACITY, key_size, key_align).unwrap_or_else(|| too_large())
+pub fn map_internal_node_layout(key_size: u32, key_align: u32, prefixed: bool) -> MapNodeInternalLayout {
+    map_internal_node_layout_at(NODE_BASE_CAPACITY, key_size, key_align, prefixed).unwrap_or_else(|| too_large())
 }
 
 /// A map's internal node with room for `capacity` keys, or `None` if it is
 /// larger than a `u32` can say.
-pub fn map_internal_node_layout_at(capacity: u32, key_size: u32, key_align: u32) -> Option<MapNodeInternalLayout> {
-    let (keys_offset, child_ptrs_offset, size, align) = internal_node_parts(capacity, key_size, key_align)?;
-    Some(MapNodeInternalLayout { size, align, keys_offset, child_ptrs_offset, capacity })
+pub fn map_internal_node_layout_at(capacity: u32, key_size: u32, key_align: u32, prefixed: bool) -> Option<MapNodeInternalLayout> {
+    let InternalParts { prefixes_offset, keys_offset, child_ptrs_offset, size, align } =
+        internal_node_parts(capacity, key_size, key_align, prefixed)?;
+    Some(MapNodeInternalLayout { size, align, keys_offset, prefixes_offset, child_ptrs_offset, capacity })
 }
 
 /// Compute the memory layout for a Map leaf node.
@@ -333,22 +346,24 @@ pub fn map_internal_node_layout_at(capacity: u32, key_size: u32, key_align: u32)
 /// 2. padding to align len
 /// 3. len (u32) - actual key-value pairs currently stored (0 <= len <= capacity)
 /// 4. next_leaf (*const MapNode) - pointer to next leaf in chain
-/// 5. padding to align keys array
-/// 6. keys[capacity] array
-/// 7. padding to align values array
-/// 8. values[capacity] array
+/// 5. prefixes[capacity] array, if `key_prefixed`
+/// 6. padding to align keys array
+/// 7. keys[capacity] array
+/// 8. padding to align values array
+/// 9. values[capacity] array
 ///
 /// The capacity is as `fill_block` chooses.
 pub fn compute_map_leaf_node_layout(
     key_tydesc: TyDescRef,
     value_tydesc: TyDescRef,
 ) -> MapNodeLeafLayout {
-    map_leaf_node_layout(key_tydesc.size(), key_tydesc.align(), value_tydesc.size(), value_tydesc.align())
+    map_leaf_node_layout(
+        key_tydesc.size(), key_tydesc.align(), key_prefixed(key_tydesc), value_tydesc.size(), value_tydesc.align())
 }
 
-/// The same, from sizes and alignments.
-pub fn map_leaf_node_layout(key_size: u32, key_align: u32, value_size: u32, value_align: u32) -> MapNodeLeafLayout {
-    fill_block(|capacity| map_leaf_node_layout_at(capacity, key_size, key_align, value_size, value_align))
+/// The same, from sizes and alignments and whether the key is `key_prefixed`.
+pub fn map_leaf_node_layout(key_size: u32, key_align: u32, prefixed: bool, value_size: u32, value_align: u32) -> MapNodeLeafLayout {
+    fill_block(|capacity| map_leaf_node_layout_at(capacity, key_size, key_align, prefixed, value_size, value_align))
 }
 
 /// A map's leaf node with room for `capacity` entries, or `None` if it is
@@ -357,18 +372,20 @@ pub fn map_leaf_node_layout_at(
     capacity: u32,
     key_size: u32,
     key_align: u32,
+    prefixed: bool,
     value_size: u32,
     value_align: u32,
 ) -> Option<MapNodeLeafLayout> {
-    let (next_leaf_offset, keys_offset, keys_end) = leaf_node_keys(capacity, key_size, key_align)?;
+    let LeafKeys { next_leaf_offset, prefixes_offset, keys_offset, keys_end, align } =
+        leaf_node_keys(capacity, key_size, key_align, prefixed)?;
 
     let values_offset = checked_align_up(keys_end, value_align)?;
     let values_end = values_offset.checked_add(value_size.checked_mul(capacity)?)?;
 
-    let align = NODE_HEADER_ALIGN.max(key_align).max(value_align);
+    let align = align.max(value_align);
     let size = checked_align_up(values_end, align)?;
 
-    Some(MapNodeLeafLayout { size, align, next_leaf_offset, keys_offset, values_offset, capacity })
+    Some(MapNodeLeafLayout { size, align, next_leaf_offset, keys_offset, prefixes_offset, values_offset, capacity })
 }
 
 /// Compute the memory layout for a Set internal node, which is laid out as a
@@ -376,19 +393,21 @@ pub fn map_leaf_node_layout_at(
 pub fn compute_set_internal_node_layout(
     key_tydesc: TyDescRef,
 ) -> SetNodeInternalLayout {
-    set_internal_node_layout(key_tydesc.size(), key_tydesc.align())
+    set_internal_node_layout(key_tydesc.size(), key_tydesc.align(), key_prefixed(key_tydesc))
 }
 
-/// The same, from the element's size and alignment.
-pub fn set_internal_node_layout(key_size: u32, key_align: u32) -> SetNodeInternalLayout {
-    set_internal_node_layout_at(NODE_BASE_CAPACITY, key_size, key_align).unwrap_or_else(|| too_large())
+/// The same, from the element's size and alignment and whether it is
+/// `key_prefixed`.
+pub fn set_internal_node_layout(key_size: u32, key_align: u32, prefixed: bool) -> SetNodeInternalLayout {
+    set_internal_node_layout_at(NODE_BASE_CAPACITY, key_size, key_align, prefixed).unwrap_or_else(|| too_large())
 }
 
 /// A set's internal node with room for `capacity` keys, or `None` if it is
 /// larger than a `u32` can say.
-pub fn set_internal_node_layout_at(capacity: u32, key_size: u32, key_align: u32) -> Option<SetNodeInternalLayout> {
-    let (keys_offset, child_ptrs_offset, size, align) = internal_node_parts(capacity, key_size, key_align)?;
-    Some(SetNodeInternalLayout { size, align, keys_offset, child_ptrs_offset, capacity })
+pub fn set_internal_node_layout_at(capacity: u32, key_size: u32, key_align: u32, prefixed: bool) -> Option<SetNodeInternalLayout> {
+    let InternalParts { prefixes_offset, keys_offset, child_ptrs_offset, size, align } =
+        internal_node_parts(capacity, key_size, key_align, prefixed)?;
+    Some(SetNodeInternalLayout { size, align, keys_offset, prefixes_offset, child_ptrs_offset, capacity })
 }
 
 /// Compute the memory layout for a Set leaf node.
@@ -398,28 +417,30 @@ pub fn set_internal_node_layout_at(capacity: u32, key_size: u32, key_align: u32)
 /// 2. padding to align len
 /// 3. len (u32) - actual elements currently stored (0 <= len <= capacity)
 /// 4. next_leaf (*const SetNode) - pointer to next leaf in chain
-/// 5. padding to align keys array
-/// 6. keys[capacity] array (set elements)
+/// 5. prefixes[capacity] array, if `key_prefixed`
+/// 6. padding to align keys array
+/// 7. keys[capacity] array (set elements)
 ///
 /// The capacity is as `fill_block` chooses.
 pub fn compute_set_leaf_node_layout(
     key_tydesc: TyDescRef,
 ) -> SetNodeLeafLayout {
-    set_leaf_node_layout(key_tydesc.size(), key_tydesc.align())
+    set_leaf_node_layout(key_tydesc.size(), key_tydesc.align(), key_prefixed(key_tydesc))
 }
 
-/// The same, from the element's size and alignment.
-pub fn set_leaf_node_layout(key_size: u32, key_align: u32) -> SetNodeLeafLayout {
-    fill_block(|capacity| set_leaf_node_layout_at(capacity, key_size, key_align))
+/// The same, from the element's size and alignment and whether it is
+/// `key_prefixed`.
+pub fn set_leaf_node_layout(key_size: u32, key_align: u32, prefixed: bool) -> SetNodeLeafLayout {
+    fill_block(|capacity| set_leaf_node_layout_at(capacity, key_size, key_align, prefixed))
 }
 
 /// A set's leaf node with room for `capacity` elements, or `None` if it is
 /// larger than a `u32` can say.
-pub fn set_leaf_node_layout_at(capacity: u32, key_size: u32, key_align: u32) -> Option<SetNodeLeafLayout> {
-    let (next_leaf_offset, keys_offset, keys_end) = leaf_node_keys(capacity, key_size, key_align)?;
-    let align = NODE_HEADER_ALIGN.max(key_align);
+pub fn set_leaf_node_layout_at(capacity: u32, key_size: u32, key_align: u32, prefixed: bool) -> Option<SetNodeLeafLayout> {
+    let LeafKeys { next_leaf_offset, prefixes_offset, keys_offset, keys_end, align } =
+        leaf_node_keys(capacity, key_size, key_align, prefixed)?;
     let size = checked_align_up(keys_end, align)?;
-    Some(SetNodeLeafLayout { size, align, next_leaf_offset, keys_offset, capacity })
+    Some(SetNodeLeafLayout { size, align, next_leaf_offset, keys_offset, prefixes_offset, capacity })
 }
 
 /// The alignment of a node's header: the pointers in it, which are aligned
@@ -430,31 +451,66 @@ const NODE_HEADER_ALIGN: u32 = std::mem::align_of::<*const u8>() as u32;
 /// 4-byte offset), which a node of either kind begins with.
 const NODE_LEN_END: u32 = 8;
 
-/// An internal node's keys and children, of either collection: the keys'
-/// offset, the children's offset, and the node's size and alignment.
-fn internal_node_parts(capacity: u32, key_size: u32, key_align: u32) -> Option<(u32, u32, u32, u32)> {
+/// The size and alignment of one of a node's key prefixes, a `u64`.
+const PREFIX_SIZE: u32 = 8;
+
+/// An internal node's parts, of either collection.
+struct InternalParts {
+    prefixes_offset: u32,
+    keys_offset: u32,
+    child_ptrs_offset: u32,
+    size: u32,
+    align: u32,
+}
+
+/// Where an internal node's prefixes, keys and children go, of either
+/// collection.
+fn internal_node_parts(capacity: u32, key_size: u32, key_align: u32, prefixed: bool) -> Option<InternalParts> {
     let ptr_size = std::mem::size_of::<*const u8>() as u32;
 
-    let keys_offset = checked_align_up(NODE_LEN_END, key_align)?;
+    let (prefixes_offset, prefixes_end, align) = node_prefixes(NODE_LEN_END, capacity, prefixed)?;
+    let keys_offset = checked_align_up(prefixes_end, key_align)?;
     let keys_end = keys_offset.checked_add(key_size.checked_mul(capacity)?)?;
 
     // One more child than keys.
     let child_ptrs_offset = checked_align_up(keys_end, NODE_HEADER_ALIGN)?;
     let children_end = child_ptrs_offset.checked_add(ptr_size.checked_mul(capacity.checked_add(1)?)?)?;
 
-    let align = NODE_HEADER_ALIGN.max(key_align);
+    let align = align.max(key_align);
     let size = checked_align_up(children_end, align)?;
-    Some((keys_offset, child_ptrs_offset, size, align))
+    Some(InternalParts { prefixes_offset, keys_offset, child_ptrs_offset, size, align })
 }
 
-/// A leaf's next-leaf pointer and keys, of either collection: the pointer's
-/// offset, the keys' offset, and where the keys end.
-fn leaf_node_keys(capacity: u32, key_size: u32, key_align: u32) -> Option<(u32, u32, u32)> {
+/// A leaf's next-leaf pointer, prefixes and keys, of either collection, and
+/// the alignment they need.
+struct LeafKeys {
+    next_leaf_offset: u32,
+    prefixes_offset: u32,
+    keys_offset: u32,
+    keys_end: u32,
+    align: u32,
+}
+
+/// Where a leaf's next-leaf pointer, prefixes and keys go.
+fn leaf_node_keys(capacity: u32, key_size: u32, key_align: u32, prefixed: bool) -> Option<LeafKeys> {
     let ptr_size = std::mem::size_of::<*const u8>() as u32;
     let next_leaf_offset = checked_align_up(NODE_LEN_END, NODE_HEADER_ALIGN)?;
-    let keys_offset = checked_align_up(next_leaf_offset + ptr_size, key_align)?;
+    let (prefixes_offset, prefixes_end, align) = node_prefixes(next_leaf_offset + ptr_size, capacity, prefixed)?;
+    let keys_offset = checked_align_up(prefixes_end, key_align)?;
     let keys_end = keys_offset.checked_add(key_size.checked_mul(capacity)?)?;
-    Some((next_leaf_offset, keys_offset, keys_end))
+    Some(LeafKeys { next_leaf_offset, prefixes_offset, keys_offset, keys_end, align: align.max(key_align) })
+}
+
+/// A node's prefixes, after its header ends at `header_end`: their offset,
+/// or 0 for a node without them, where they end, and the alignment the
+/// header and they need.
+fn node_prefixes(header_end: u32, capacity: u32, prefixed: bool) -> Option<(u32, u32, u32)> {
+    if !prefixed {
+        return Some((0, header_end, NODE_HEADER_ALIGN));
+    }
+    let offset = checked_align_up(header_end, PREFIX_SIZE)?;
+    let end = offset.checked_add(PREFIX_SIZE.checked_mul(capacity)?)?;
+    Some((offset, end, NODE_HEADER_ALIGN.max(PREFIX_SIZE)))
 }
 
 /// Align a usize value up to the given alignment.
@@ -687,7 +743,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "a layout larger than")]
     fn a_node_past_u32_panics() {
-        map_leaf_node_layout(1 << 30, 8, 8, 8);
+        map_leaf_node_layout(1 << 30, 8, false, 8, 8);
     }
 
     /// Every leaf fills the block a leaf of the base capacity would take,
@@ -708,19 +764,21 @@ mod tests {
             assert_eq!(alloc_block_size(size, align), block, "a wider node in a larger block");
         };
         for (ks, ka) in fields {
-            let l = set_leaf_node_layout(ks, ka);
-            let base = set_leaf_node_layout_at(NODE_BASE_CAPACITY, ks, ka).unwrap();
-            check(l.capacity, l.size, l.align, (base.size, base.align), set_leaf_node_layout_at(l.capacity + 1, ks, ka).map(|l| l.size));
-            assert_eq!(set_leaf_node_layout_at(l.capacity, ks, ka), Some(l));
+            for p in [false, true] {
+                let l = set_leaf_node_layout(ks, ka, p);
+                let base = set_leaf_node_layout_at(NODE_BASE_CAPACITY, ks, ka, p).unwrap();
+                check(l.capacity, l.size, l.align, (base.size, base.align), set_leaf_node_layout_at(l.capacity + 1, ks, ka, p).map(|l| l.size));
+                assert_eq!(set_leaf_node_layout_at(l.capacity, ks, ka, p), Some(l));
 
-            assert_eq!(set_internal_node_layout(ks, ka), set_internal_node_layout_at(NODE_BASE_CAPACITY, ks, ka).unwrap());
-            assert_eq!(map_internal_node_layout(ks, ka), map_internal_node_layout_at(NODE_BASE_CAPACITY, ks, ka).unwrap());
+                assert_eq!(set_internal_node_layout(ks, ka, p), set_internal_node_layout_at(NODE_BASE_CAPACITY, ks, ka, p).unwrap());
+                assert_eq!(map_internal_node_layout(ks, ka, p), map_internal_node_layout_at(NODE_BASE_CAPACITY, ks, ka, p).unwrap());
 
-            for (vs, va) in fields {
-                let l = map_leaf_node_layout(ks, ka, vs, va);
-                let base = map_leaf_node_layout_at(NODE_BASE_CAPACITY, ks, ka, vs, va).unwrap();
-                check(l.capacity, l.size, l.align, (base.size, base.align),
-                    map_leaf_node_layout_at(l.capacity + 1, ks, ka, vs, va).map(|l| l.size));
+                for (vs, va) in fields {
+                    let l = map_leaf_node_layout(ks, ka, p, vs, va);
+                    let base = map_leaf_node_layout_at(NODE_BASE_CAPACITY, ks, ka, p, vs, va).unwrap();
+                    check(l.capacity, l.size, l.align, (base.size, base.align),
+                        map_leaf_node_layout_at(l.capacity + 1, ks, ka, p, vs, va).map(|l| l.size));
+                }
             }
         }
     }
@@ -728,14 +786,14 @@ mod tests {
     /// The capacities botdocs/plan-allocator.md reports.
     #[test]
     fn node_capacities_of_common_maps() {
-        let u32_leaf = map_leaf_node_layout(4, 4, 4, 4);
+        let u32_leaf = map_leaf_node_layout(4, 4, false, 4, 4);
         assert_eq!((u32_leaf.capacity, u32_leaf.size), (14, 128));
-        let string_leaf = map_leaf_node_layout(16, 8, 4, 4);
-        assert_eq!((string_leaf.capacity, string_leaf.size), (12, 256));
-        let string_set_leaf = set_leaf_node_layout(16, 8);
-        assert_eq!((string_set_leaf.capacity, string_set_leaf.size), (15, 256));
+        let string_leaf = map_leaf_node_layout(16, 8, true, 4, 4);
+        assert_eq!((string_leaf.capacity, string_leaf.size), (17, 496));
+        let string_set_leaf = set_leaf_node_layout(16, 8, true);
+        assert_eq!((string_set_leaf.capacity, string_set_leaf.size), (20, 496));
         // Entries that take no bytes fit any number.
-        assert_eq!(set_leaf_node_layout(0, 1).capacity, NODE_MAX_CAPACITY);
+        assert_eq!(set_leaf_node_layout(0, 1, false).capacity, NODE_MAX_CAPACITY);
     }
 
     #[test]
@@ -985,25 +1043,41 @@ mod kani_proofs {
         capacity
     }
 
-    /// The map's internal node: tag, length, keys, then children, each part
-    /// after the last and the whole sized to its alignment, at any capacity a
-    /// node may be given.
+    /// A node's prefixes, if it has them, follow the header ending at
+    /// `header_end`; gives where they end, or the header does, and the
+    /// alignment the two need.
+    fn prefixes_follow(header_end: u32, prefixes_offset: u32, capacity: u32, prefixed: bool) -> (u32, u32) {
+        if prefixed {
+            follows(header_end, prefixes_offset, PREFIX_SIZE);
+            (prefixes_offset + PREFIX_SIZE * capacity, PTR.max(PREFIX_SIZE))
+        } else {
+            assert!(prefixes_offset == 0);
+            (header_end, PTR)
+        }
+    }
+
+    /// The map's internal node: tag, length, prefixes, keys, then children,
+    /// each part after the last and the whole sized to its alignment, at any
+    /// capacity a node may be given.
     #[kani::proof]
     fn map_internal_node_pads_minimally() {
         let key_align = any_align();
         let key_size = any_size(key_align);
         let capacity = any_capacity();
-        let l = map_internal_node_layout_at(capacity, key_size, key_align).expect("a node of a megabyte keys fits");
+        let prefixed = kani::any();
+        let l = map_internal_node_layout_at(capacity, key_size, key_align, prefixed).expect("a node of a megabyte keys fits");
         assert!(l.capacity == capacity);
-        follows(8, l.keys_offset, key_align);
+        let (header_end, header_align) = prefixes_follow(8, l.prefixes_offset, capacity, prefixed);
+        follows(header_end, l.keys_offset, key_align);
         let keys_end = l.keys_offset + key_size * capacity;
         follows(keys_end, l.child_ptrs_offset, PTR);
         let children_end = l.child_ptrs_offset + PTR * (capacity + 1);
-        assert!(l.align == key_align.max(PTR));
+        assert!(l.align == key_align.max(header_align));
         follows(children_end, l.size, l.align);
     }
 
-    /// The map's leaf node: tag, length, next leaf, keys, then values.
+    /// The map's leaf node: tag, length, next leaf, prefixes, keys, then
+    /// values.
     #[kani::proof]
     fn map_leaf_node_pads_minimally() {
         let key_align = any_align();
@@ -1011,15 +1085,17 @@ mod kani_proofs {
         let value_align = any_align();
         let value_size = any_size(value_align);
         let capacity = any_capacity();
-        let l = map_leaf_node_layout_at(capacity, key_size, key_align, value_size, value_align)
+        let prefixed = kani::any();
+        let l = map_leaf_node_layout_at(capacity, key_size, key_align, prefixed, value_size, value_align)
             .expect("a node of megabyte entries fits");
         assert!(l.capacity == capacity);
         follows(8, l.next_leaf_offset, PTR);
-        follows(l.next_leaf_offset + PTR, l.keys_offset, key_align);
+        let (header_end, header_align) = prefixes_follow(l.next_leaf_offset + PTR, l.prefixes_offset, capacity, prefixed);
+        follows(header_end, l.keys_offset, key_align);
         let keys_end = l.keys_offset + key_size * capacity;
         follows(keys_end, l.values_offset, value_align);
         let values_end = l.values_offset + value_size * capacity;
-        assert!(l.align == key_align.max(value_align).max(PTR));
+        assert!(l.align == key_align.max(value_align).max(header_align));
         follows(values_end, l.size, l.align);
     }
 
@@ -1029,28 +1105,32 @@ mod kani_proofs {
         let key_align = any_align();
         let key_size = any_size(key_align);
         let capacity = any_capacity();
-        let l = set_internal_node_layout_at(capacity, key_size, key_align).expect("a node of a megabyte keys fits");
+        let prefixed = kani::any();
+        let l = set_internal_node_layout_at(capacity, key_size, key_align, prefixed).expect("a node of a megabyte keys fits");
         assert!(l.capacity == capacity);
-        follows(8, l.keys_offset, key_align);
+        let (header_end, header_align) = prefixes_follow(8, l.prefixes_offset, capacity, prefixed);
+        follows(header_end, l.keys_offset, key_align);
         let keys_end = l.keys_offset + key_size * capacity;
         follows(keys_end, l.child_ptrs_offset, PTR);
         let children_end = l.child_ptrs_offset + PTR * (capacity + 1);
-        assert!(l.align == key_align.max(PTR));
+        assert!(l.align == key_align.max(header_align));
         follows(children_end, l.size, l.align);
     }
 
-    /// The set's leaf node: tag, length, next leaf, then keys.
+    /// The set's leaf node: tag, length, next leaf, prefixes, then keys.
     #[kani::proof]
     fn set_leaf_node_pads_minimally() {
         let key_align = any_align();
         let key_size = any_size(key_align);
         let capacity = any_capacity();
-        let l = set_leaf_node_layout_at(capacity, key_size, key_align).expect("a node of a megabyte keys fits");
+        let prefixed = kani::any();
+        let l = set_leaf_node_layout_at(capacity, key_size, key_align, prefixed).expect("a node of a megabyte keys fits");
         assert!(l.capacity == capacity);
         follows(8, l.next_leaf_offset, PTR);
-        follows(l.next_leaf_offset + PTR, l.keys_offset, key_align);
+        let (header_end, header_align) = prefixes_follow(l.next_leaf_offset + PTR, l.prefixes_offset, capacity, prefixed);
+        follows(header_end, l.keys_offset, key_align);
         let keys_end = l.keys_offset + key_size * capacity;
-        assert!(l.align == key_align.max(PTR));
+        assert!(l.align == key_align.max(header_align));
         follows(keys_end, l.size, l.align);
     }
 
