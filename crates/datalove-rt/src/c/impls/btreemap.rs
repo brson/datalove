@@ -1,8 +1,12 @@
-//! Runtime implementation of BTreeMap (ordered map).
+//! Runtime implementation of BTreeMap (ordered map), and of sets.
 //!
 //! A B+tree of nodes with room for eleven entries or, in a leaf, as many more
 //! as fit in the allocator block eleven take: a capacity each node layout
 //! carries.
+//!
+//! A set is a map whose values are `()`, of no size (`MapTy::of_set`). Its
+//! descriptor, header and nodes are its own, but laid out as a map's with no
+//! values array, so the set operations in `set.rs` are these.
 
 use crate::c::impls::rt_local::RtResult;
 use rmx::prelude::*;
@@ -25,8 +29,8 @@ const LEN_OFFSET: u32 = 4;  // Aligned to u32.
 pub(crate) struct MapTy<'a> {
     pub key: rtdt::TyDescRef<'a>,
     pub value: rtdt::TyDescRef<'a>,
-    pub leaf: &'a MapNodeLeafLayout,
-    pub internal: &'a MapNodeInternalLayout,
+    pub leaf: MapNodeLeafLayout,
+    pub internal: MapNodeInternalLayout,
     pub ord: super::cmp::KeyOrd<'a>,
 }
 
@@ -35,9 +39,48 @@ impl<'a> MapTy<'a> {
         MapTy {
             key: map_tydesc.map_key_ty(),
             value: map_tydesc.map_value_ty(),
-            leaf: map_tydesc.map_leaf_layout(),
-            internal: map_tydesc.map_internal_layout(),
+            leaf: *map_tydesc.map_leaf_layout(),
+            internal: *map_tydesc.map_internal_layout(),
             ord: super::cmp::KeyOrd::of(map_tydesc.map_key_ty()),
+        }
+    }
+
+    /// A set, as a map from its elements to `()`.
+    pub fn of_set(set_tydesc: rtdt::TyDescRef<'a>) -> MapTy<'a> {
+        Self::set_of(set_tydesc.set_element_ty(), set_tydesc.set_leaf_layout(), set_tydesc.set_internal_layout())
+    }
+
+    /// A set of `elem`, with layouts worked out from it, for a caller that
+    /// has the element type and not the set's descriptor.
+    pub fn of_set_elements(elem: rtdt::TyDescRef<'a>) -> MapTy<'a> {
+        let leaf = rtdt::layout::compute_set_leaf_node_layout(elem);
+        let internal = rtdt::layout::compute_set_internal_node_layout(elem);
+        Self::set_of(elem, &leaf, &internal)
+    }
+
+    /// The values array of no bytes is put where the keys are: a pointer
+    /// into the node, which no copy of nothing reads.
+    #[inline]
+    fn set_of(elem: rtdt::TyDescRef<'a>, leaf: &SetNodeLeafLayout, internal: &SetNodeInternalLayout) -> MapTy<'a> {
+        MapTy {
+            key: elem,
+            value: rtdt::TyDescRef::from_ref(rtdt::unit_tydesc()),
+            leaf: MapNodeLeafLayout {
+                size: leaf.size,
+                align: leaf.align,
+                next_leaf_offset: leaf.next_leaf_offset,
+                keys_offset: leaf.keys_offset,
+                values_offset: leaf.keys_offset,
+                capacity: leaf.capacity,
+            },
+            internal: MapNodeInternalLayout {
+                size: internal.size,
+                align: internal.align,
+                keys_offset: internal.keys_offset,
+                child_ptrs_offset: internal.child_ptrs_offset,
+                capacity: internal.capacity,
+            },
+            ord: super::cmp::KeyOrd::of(elem),
         }
     }
 }
@@ -82,15 +125,69 @@ impl<N> std::ops::Deref for NodePath<N> {
 /// 10% fewer instructions and took 35% more mispredictions, which a branchless
 /// bisection didn't reduce, since they come from inside the string compare.
 /// Cycles came out between -4% and +1% across the engines.
-#[inline]
+///
+/// The kind of key is matched once, and a fixed-width integer key compared in
+/// line, and a string key by the string comparison. Through `KeyOrd::cmp`,
+/// which the compiler did not inline, every key was a call that matched on
+/// the kind again, and the scan's loop kept its state on the stack around it.
+/// Sets became maps without values and took the maps' scan, whose state is
+/// larger, and `benchvs/maps`' set ran 13% more instructions and 10% more
+/// cycles for it until this. Always inlined, since a search that is a call of
+/// its own cost `wordfreq` 4% of its instructions.
+#[inline(always)]
 unsafe fn search_keys(entries: Entries, len: usize, key: *const u8, ty: MapTy) -> std::result::Result<usize, usize> {
+    use super::cmp::KeyOrd;
+    unsafe {
+        match ty.ord {
+            KeyOrd::U8 => scan_fixed::<u8>(entries, len, key),
+            KeyOrd::I8 => scan_fixed::<i8>(entries, len, key),
+            KeyOrd::U16 => scan_fixed::<u16>(entries, len, key),
+            KeyOrd::I16 => scan_fixed::<i16>(entries, len, key),
+            KeyOrd::U32 => scan_fixed::<u32>(entries, len, key),
+            KeyOrd::I32 => scan_fixed::<i32>(entries, len, key),
+            KeyOrd::U64 => scan_fixed::<u64>(entries, len, key),
+            KeyOrd::I64 => scan_fixed::<i64>(entries, len, key),
+            KeyOrd::Index => scan_fixed::<rtdt::IndexRepr>(entries, len, key),
+            KeyOrd::Offset => scan_fixed::<rtdt::OffsetRepr>(entries, len, key),
+            KeyOrd::String => scan_by(entries, len, key, |a, b| super::cmp::cmp_string(a, b)),
+            KeyOrd::Other(_) => scan_by(entries, len, key, |a, b| ty.ord.cmp(a, b)),
+        }
+    }
+}
+
+/// `search_keys` by a comparison of the key with each of the node's.
+#[inline(always)]
+unsafe fn scan_by(
+    entries: Entries,
+    len: usize,
+    key: *const u8,
+    cmp: impl Fn(*const u8, *const u8) -> crate::c::RtOrdering,
+) -> std::result::Result<usize, usize> {
     unsafe {
         for i in 0..len {
-            match ty.ord.cmp(key, entries.key(i)) {
+            match cmp(key, entries.key(i)) {
                 crate::c::RtOrdering::Less => return Err(i),
                 crate::c::RtOrdering::Greater => {}
                 crate::c::RtOrdering::Equal => return Ok(i),
                 crate::c::RtOrdering::Error => unreachable!("two values of one type always order"),
+            }
+        }
+        Err(len)
+    }
+}
+
+/// `search_keys` for keys of the fixed-width integer type `T`, which are
+/// `size_of::<T>()` apart.
+#[inline(always)]
+unsafe fn scan_fixed<T: Ord + Copy>(entries: Entries, len: usize, key: *const u8) -> std::result::Result<usize, usize> {
+    unsafe {
+        let key = *(key as *const T);
+        let keys = entries.keys() as *const T;
+        for i in 0..len {
+            match key.cmp(&*keys.add(i)) {
+                std::cmp::Ordering::Less => return Err(i),
+                std::cmp::Ordering::Greater => {}
+                std::cmp::Ordering::Equal => return Ok(i),
             }
         }
         Err(len)
@@ -128,7 +225,7 @@ unsafe fn alloc_internal_node(
     ty: MapTy,
 ) -> RtResult<*mut MapNode> {
     unsafe {
-        let layout = *ty.internal;
+        let layout = ty.internal;
 
         // Allocate the node.
         let ptr = rt.try_alloc(layout.size, layout.align, 1)?;
@@ -149,7 +246,7 @@ unsafe fn alloc_leaf_node(
     ty: MapTy,
 ) -> RtResult<*mut MapNode> {
     unsafe {
-        let layout = *ty.leaf;
+        let layout = ty.leaf;
 
         // Allocate the node.
         let ptr = rt.try_alloc(layout.size, layout.align, 1)?;
@@ -183,11 +280,11 @@ unsafe fn free_node(
 
         match tag {
             MapNodeTag::Internal => {
-                let layout = *ty.internal;
+                let layout = ty.internal;
                 rt.alloc.free(layout.size, layout.align, 1, node as *mut u8);
             }
             MapNodeTag::Leaf => {
-                let layout = *ty.leaf;
+                let layout = ty.leaf;
                 rt.alloc.free(layout.size, layout.align, 1, node as *mut u8);
             }
         };
@@ -242,15 +339,18 @@ unsafe fn internal_child_ptrs_ptr(
     ty: MapTy,
 ) -> *mut *mut MapNode {
     unsafe {
-        let layout = *ty.internal;
+        let layout = ty.internal;
         (node as *mut u8).add(layout.child_ptrs_offset as usize) as *mut *mut MapNode
     }
 }
 
 /// The first leaf of a tree, reached down the left spine.
 ///
-/// See `set::leftmost_leaf`: every walk of a map's entries in order starts
-/// here, and a root is only a leaf while the map fits in one node.
+/// Every walk of a map's entries or a set's elements in order starts here and
+/// then follows the leaf chain. A root is only a leaf while the tree is small
+/// enough to be one node, so code that starts at the root and reads it as a
+/// leaf works until the tree grows a level and then reads an internal node's
+/// child pointers as keys. The set pretty printer did exactly that.
 pub(crate) unsafe fn leftmost_leaf(root: *mut MapNode, ty: MapTy) -> *mut MapNode {
     unsafe {
         let mut node = root;
@@ -270,7 +370,7 @@ unsafe fn leaf_next_ptr_mut(
     ty: MapTy,
 ) -> *mut *mut MapNode {
     unsafe {
-        let layout = *ty.leaf;
+        let layout = ty.leaf;
         (node as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut MapNode
     }
 }
@@ -298,11 +398,14 @@ pub unsafe fn btreemap_destroy_impl(
     tydesc: rtdt::TyDescRef,
 ) {
     unsafe {
-        let ty = MapTy::of(tydesc);
         assert!(!value_in.is_null(), "value_in is null");
+        destroy(rt, value_in as *mut Map, MapTy::of(tydesc))
+    }
+}
 
-
-        let map_ptr = value_in as *mut Map;
+/// Destroy every key and value of a map and free its nodes, leaving it empty.
+pub(crate) unsafe fn destroy(rt: &mut RtLocal, map_ptr: *mut Map, ty: MapTy) {
+    unsafe {
         let root = (*map_ptr).root as *mut MapNode;
 
         if !root.is_null() {
@@ -761,13 +864,22 @@ pub unsafe fn btreemap_insert_impl(
     _value_tydesc: rtdt::TyDescRef,
 ) -> RtResult {
     unsafe {
-        let ty = MapTy::of(btreemap_tydesc);
         assert!(!(btreemap_value_mut.is_null() || key_in.is_null() || value_in.is_null()), "an argument is null");
+        insert(rt, btreemap_value_mut as *mut Map, key_in, value_in, MapTy::of(btreemap_tydesc))?;
+        Ok(())
+    }
+}
 
-        let key_ptr = key_in;
-        let val_ptr = value_in;
-
-        let map_ptr = btreemap_value_mut as *mut Map;
+/// Move a key and value into a map, or the value over the one already under
+/// the key, destroying the key given. Gives whether the key was new.
+pub(crate) unsafe fn insert(
+    rt: &mut RtLocal,
+    map_ptr: *mut Map,
+    key_ptr: *mut u8,
+    val_ptr: *mut u8,
+    ty: MapTy,
+) -> RtResult<bool> {
+    unsafe {
         // A map as long as an index counts takes nothing more, even an
         // update: whether the key is new isn't known until it's in.
         if (*map_ptr).len.0 == rtdt::IndexRepr::MAX {
@@ -787,53 +899,28 @@ pub unsafe fn btreemap_insert_impl(
             (*map_ptr).root = leaf as *const MapNode;
             (*map_ptr).len = rtdt::Index::ONE;
 
-            return Ok(());
+            return Ok(true);
         }
 
         // Find the leaf where the key should be inserted, keeping track of the path.
         let mut path = NodePath::new();
         let leaf = find_leaf_with_path(root, key_ptr, ty, &mut path);
 
-        // Try to insert into the leaf.
-        let result = leaf_insert_or_update(
-            rt,
-            leaf,
-            key_ptr,
-            val_ptr,
-            ty,
-        );
-
-        match result {
-            LeafInsertResult::Updated => {
-                // Key already existed, value was updated, len unchanged.
-                Ok(())
-            }
-            LeafInsertResult::Inserted => {
-                // Key was inserted, increment len.
-                (*map_ptr).len += rtdt::Index::ONE;
-                Ok(())
-            }
+        let inserted = match leaf_insert_or_update(rt, leaf, key_ptr, val_ptr, ty) {
+            LeafInsertResult::Updated => false,
+            LeafInsertResult::Inserted => true,
             LeafInsertResult::NeedsSplit => {
                 // Leaf is full, need to split and propagate up.
                 let split_info = split_leaf(rt, leaf, key_ptr, val_ptr, ty)?;
-                let was_inserted = split_info.insert_result == LeafInsertResult::Inserted;
-
-                // Propagate split up the tree.
-                propagate_split_up(
-                    rt,
-                    &mut (*map_ptr).root,
-                    leaf,
-                    split_info,
-                    &path,
-                    ty,
-                )?;
-
-                if was_inserted {
-                    (*map_ptr).len += rtdt::Index::ONE;
-                }
-                Ok(())
+                let inserted = split_info.insert_result == LeafInsertResult::Inserted;
+                propagate_split_up(rt, &mut (*map_ptr).root, leaf, split_info, &path, ty)?;
+                inserted
             }
+        };
+        if inserted {
+            (*map_ptr).len += rtdt::Index::ONE;
         }
+        Ok(inserted)
     }
 }
 
@@ -1014,11 +1101,22 @@ pub unsafe fn btreemap_collect_impl(
     list_tydesc: rtdt::TyDescRef,
 ) -> RtResult {
     unsafe {
-        let ty = MapTy::of(btreemap_tydesc);
-        let key_ty = btreemap_tydesc.map_key_ty();
-        let value_ty = btreemap_tydesc.map_value_ty();
+        collect(rt, btreemap_value_ref as *const Map, MapTy::of(btreemap_tydesc), part, list_value_mut, list_tydesc)
+    }
+}
+
+/// `btreemap_collect_impl`, from the map's header and type.
+pub(crate) unsafe fn collect(
+    rt: &mut RtLocal,
+    map_ptr: *const Map,
+    ty: MapTy,
+    part: MapPart,
+    list_value_mut: *mut u8,
+    list_tydesc: rtdt::TyDescRef,
+) -> RtResult {
+    unsafe {
+        let (key_ty, value_ty) = (ty.key, ty.value);
         let element_ty = list_tydesc.list_element_ty();
-        let map_ptr = btreemap_value_ref as *const Map;
 
         // The list may hold elements already, and with the map's be longer
         // than an index counts.
@@ -1071,26 +1169,23 @@ pub unsafe fn btreemap_contains_key_impl(
         let ty = MapTy::of(btreemap_tydesc);
         assert!(!(btreemap_value_ref.is_null() || key_ref.is_null() || result_out.is_null()), "an argument is null");
 
-
-        let map_ptr = btreemap_value_ref as *const Map;
-        let root = (*map_ptr).root as *mut MapNode;
-
         // The key's descriptor is checked once here, where it used to be
         // checked at every comparison; a key of another type is in no map.
-        if root.is_null() || !super::cmp::eq_tydesc(key_tydesc, ty.key) {
-            *result_out = false;
-            return;
+        *result_out = super::cmp::eq_tydesc(key_tydesc, ty.key)
+            && contains(btreemap_value_ref as *const Map, key_ref, ty);
+    }
+}
+
+/// Whether a map has a key, which is of its key type.
+#[inline]
+pub(crate) unsafe fn contains(map_ptr: *const Map, key: *const u8, ty: MapTy) -> bool {
+    unsafe {
+        let root = (*map_ptr).root as *mut MapNode;
+        if root.is_null() {
+            return false;
         }
-
-        let leaf = find_leaf_for_key(root, key_ref, ty);
-        let len = read_node_len(leaf);
-
-        if search_keys(Entries::leaf(leaf, ty), len as usize, key_ref, ty).is_ok() {
-            *result_out = true;
-            return;
-        }
-
-        *result_out = false;
+        let leaf = find_leaf_for_key(root, key, ty);
+        search_keys(Entries::leaf(leaf, ty), read_node_len(leaf) as usize, key, ty).is_ok()
     }
 }
 
@@ -1653,55 +1748,43 @@ pub unsafe fn btreemap_remove_impl(
     _key_tydesc: rtdt::TyDescRef,
 ) -> RtResult {
     unsafe {
-        let ty = MapTy::of(btreemap_tydesc);
         assert!(!(btreemap_value_mut.is_null() || key_ref.is_null()), "an argument is null");
-
-
-        let map_ptr = btreemap_value_mut as *mut Map;
-        let root = (*map_ptr).root as *mut MapNode;
-
-        // If map is empty, nothing to remove.
-        if root.is_null() {
-            return Ok(());
-        }
-
-        let result = remove_recursive(rt, root, key_ref, ty)?;
-
-        match result {
-            RemoveResult::NotFound => {
-                // Key wasn't found, but that's not an error.
-            }
-            RemoveResult::Removed => {
-                (*map_ptr).len -= rtdt::Index::ONE;
-            }
-            RemoveResult::Underflow => {
-                // Root underflowed.
-                (*map_ptr).len -= rtdt::Index::ONE;
-
-                let root_len = read_node_len(root);
-                if root_len == 0 {
-                    // Root is empty.
-                    let root_tag = read_node_tag(root);
-                    match root_tag {
-                        MapNodeTag::Internal => {
-                            // Root is internal with 0 keys, so it has 1 child.
-                            // Make that child the new root.
-                            let children_ptr = internal_child_ptrs_ptr(root, ty);
-                            let new_root = *children_ptr.add(0);
-                            free_node(rt, root, ty);
-                            (*map_ptr).root = new_root;
-                        }
-                        MapNodeTag::Leaf => {
-                            // Root is leaf with 0 keys, map is now empty.
-                            free_node(rt, root, ty);
-                            (*map_ptr).root = std::ptr::null();
-                        }
-                    }
-                }
-            }
-        }
+        remove(rt, btreemap_value_mut as *mut Map, key_ref, MapTy::of(btreemap_tydesc))?;
+        Ok(())
     }
-    Ok(())
+}
+
+/// Remove a key and its value from a map, destroying both. Gives whether the
+/// key was there.
+///
+/// A node left with too few entries borrows from a sibling or merges with
+/// one, so no leaf but the root is ever empty, and a walk along the leaf
+/// chain visits only leaves that hold something.
+pub(crate) unsafe fn remove(rt: &mut RtLocal, map_ptr: *mut Map, key: *const u8, ty: MapTy) -> RtResult<bool> {
+    unsafe {
+        let root = (*map_ptr).root as *mut MapNode;
+        if root.is_null() {
+            return Ok(false);
+        }
+
+        let result = remove_recursive(rt, root, key, ty)?;
+        if result == RemoveResult::NotFound {
+            return Ok(false);
+        }
+        (*map_ptr).len -= rtdt::Index::ONE;
+
+        // The root may hold as few as it likes, but not nothing: an internal
+        // root left with one child hands the tree to it, and an empty leaf
+        // root means an empty map.
+        if result == RemoveResult::Underflow && read_node_len(root) == 0 {
+            (*map_ptr).root = match read_node_tag(root) {
+                MapNodeTag::Internal => *internal_child_ptrs_ptr(root, ty),
+                MapNodeTag::Leaf => std::ptr::null(),
+            };
+            free_node(rt, root, ty);
+        }
+        Ok(true)
+    }
 }
 
 /// Recursively clone a map subtree, collecting leaf nodes in order.
@@ -1773,7 +1856,7 @@ pub unsafe fn btreemap_clone_tree(
 
         // Link leaf nodes via next_leaf pointers.
         if !leaves.is_empty() {
-            let layout = *ty.leaf;
+            let layout = ty.leaf;
 
             for i in 0..leaves.len() - 1 {
                 let next_leaf_ptr = (leaves[i] as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut MapNode;
@@ -1804,15 +1887,30 @@ pub unsafe fn btreemap_build_from_sorted_slices(
 
         // Called with the key and value types alone, so the layouts are worked
         // out here, once for the whole build.
-        let leaf = rtdt::layout::compute_map_leaf_node_layout(key_tydesc, value_tydesc);
-        let internal = rtdt::layout::compute_map_internal_node_layout(key_tydesc);
         let ty = MapTy {
-            key: key_tydesc, value: value_tydesc, leaf: &leaf, internal: &internal,
+            key: key_tydesc,
+            value: value_tydesc,
+            leaf: rtdt::layout::compute_map_leaf_node_layout(key_tydesc, value_tydesc),
+            internal: rtdt::layout::compute_map_internal_node_layout(key_tydesc),
             ord: super::cmp::KeyOrd::of(key_tydesc),
         };
+        let num_entries = if keys_ptr.is_null() || values_ptr.is_null() { 0 } else { num_entries };
+        build_from_sorted(rt, map_out, ty, keys_ptr, values_ptr, num_entries)
+    }
+}
 
-        // Handle empty case.
-        if num_entries == 0 || keys_ptr.is_null() || values_ptr.is_null() {
+/// `btreemap_build_from_sorted_slices`, for a map of type `ty`. A set's
+/// values, of no size, may be at any pointer that is not null.
+pub(crate) unsafe fn build_from_sorted(
+    rt: &mut RtLocal,
+    map_out: *mut Map,
+    ty: MapTy,
+    keys_ptr: *mut u8,
+    values_ptr: *mut u8,
+    num_entries: rtdt::IndexRepr,
+) -> RtResult {
+    unsafe {
+        if num_entries == 0 {
             (*map_out).root = std::ptr::null();
             (*map_out).len = rtdt::Index::ZERO;
             return Ok(());
@@ -1820,7 +1918,7 @@ pub unsafe fn btreemap_build_from_sorted_slices(
 
         let key_size = ty.key.size() as usize;
         let value_size = ty.value.size() as usize;
-        let leaf_layout = *ty.leaf;
+        let leaf_layout = ty.leaf;
 
         // Step 1: Build all leaf nodes.
         let num_entries_usize = num_entries as usize;
@@ -1870,7 +1968,7 @@ pub unsafe fn btreemap_build_from_sorted_slices(
         }
 
         // Step 2: Build internal levels bottom-up.
-        let internal_layout = *ty.internal;
+        let internal_layout = ty.internal;
         let mut current_level = leaves;
 
         loop {

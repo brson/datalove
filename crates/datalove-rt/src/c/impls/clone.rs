@@ -261,11 +261,11 @@ unsafe fn clone_impl(
             } else {
 
                 let new_root = unsafe {
-                    crate::c::impls::set::set_clone_tree(
+                    crate::c::impls::btreemap::btreemap_clone_tree(
                         rt,
-                        set_in.root,
-                        crate::c::impls::set::SetTy::of(ty),
-                    )?
+                        set_in.root as *const rtdt::MapNode,
+                        crate::c::impls::btreemap::MapTy::of_set(ty),
+                    )? as *const rtdt::SetNode
                 };
 
                 set_out.root = new_root;

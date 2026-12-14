@@ -960,6 +960,17 @@ pub struct TreeCursor {
 // alike.
 const _: () = assert!(std::mem::offset_of!(SetNode, len) == std::mem::offset_of!(MapNode, len));
 
+// The runtime keeps a set as a map whose values have no size, reading a set's
+// header as a map's and its nodes as a map's.
+const _: () = {
+    assert!(std::mem::size_of::<Set>() == std::mem::size_of::<Map>());
+    assert!(std::mem::offset_of!(Set, root) == std::mem::offset_of!(Map, root));
+    assert!(std::mem::offset_of!(Set, len) == std::mem::offset_of!(Map, len));
+    assert!(std::mem::offset_of!(SetNode, tag) == std::mem::offset_of!(MapNode, tag));
+    assert!(SetNodeTag::Internal as u8 == MapNodeTag::Internal as u8);
+    assert!(SetNodeTag::Leaf as u8 == MapNodeTag::Leaf as u8);
+};
+
 /// Where a set or map node keeps its `len`.
 pub const TREE_NODE_LEN_OFFSET: usize = std::mem::offset_of!(SetNode, len);
 
@@ -1154,6 +1165,27 @@ pub fn packed_tydesc(tag: TyTag) -> core::option::Option<&'static TyDesc> {
         TyTag::F32 => desc!(F32, TyTag::F32, 4),
         _ => return core::option::Option::None,
     })
+}
+
+/// The descriptor of `()`, the tuple of no fields.
+///
+/// The runtime keeps a set as a map whose values are this: no bytes, nothing
+/// to clone or destroy, and every one equal to every other.
+pub fn unit_tydesc() -> &'static TyDesc {
+    // Not `Sync` for its union of pointers, as in `packed_tydesc`. Its one
+    // pointer is a dangling one to no fields, never read.
+    struct Unit(TyDesc);
+    // SAFETY: nothing writes to it, and its fields pointer is read for no
+    // fields at all.
+    unsafe impl Sync for Unit {}
+    static UNIT: Unit = Unit(TyDesc {
+        type_tag: TyTag::Tuple,
+        flags: TyDesc::PLAIN,
+        size: 0,
+        align: 1,
+        type_info: TyInfo { tuple: TyInfoTuple { num_fields: 0, fields: std::ptr::NonNull::dangling().as_ptr() } },
+    });
+    &UNIT.0
 }
 
 /// An operator applied to values whose type only a descriptor says.

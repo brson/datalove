@@ -172,7 +172,8 @@ check, so it would be a runtime decision in `Ignore` mode, not a compiler one.
 ## As built
 
 Every node layout carries a `capacity` (`crates/datalove-rtdt/src/lib.rs`),
-which `btreemap.rs` and `set.rs` read in place of the old constant, along with
+which `btreemap.rs` reads in place of the old constant (for sets too, since
+December 2026 a map whose values are `()`), along with
 a minimum of `node_min_len(capacity)`. A leaf has room for as many entries as
 fit in the block eleven take (`fill_block` in
 `crates/datalove-rtdt/src/layout.rs`), up to 32. The layouts learn the blocks

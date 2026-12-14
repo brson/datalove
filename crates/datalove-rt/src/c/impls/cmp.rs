@@ -477,10 +477,10 @@ unsafe fn eq_value(
                 }
 
                 // Walk both trees in sorted order using leaf chains.
-                eq_set_trees(
-                    set_a.root as *mut rtdt::SetNode,
-                    set_b.root as *mut rtdt::SetNode,
-                    crate::c::impls::set::SetTy::of(td),
+                eq_map_trees(
+                    set_a.root as *mut rtdt::MapNode,
+                    set_b.root as *mut rtdt::MapNode,
+                    crate::c::impls::btreemap::MapTy::of_set(td),
                     float_policy,
                 )
             }
@@ -607,7 +607,7 @@ unsafe fn eq_value(
 /// Assumes both values have the same type (tydesc has already been checked).
 /// Two strings, by their bytes.
 #[inline]
-unsafe fn cmp_string(value_a: *const u8, value_b: *const u8) -> crate::c::RtOrdering {
+pub(crate) unsafe fn cmp_string(value_a: *const u8, value_b: *const u8) -> crate::c::RtOrdering {
     unsafe {
         let str_a = &*(value_a as *const rtdt::String);
         let str_b = &*(value_b as *const rtdt::String);
@@ -1009,10 +1009,10 @@ unsafe fn cmp_value(
                 let set_b = &*(value_b as *const rtdt::Set);
 
                 // Lexicographic comparison by sorted elements.
-                cmp_set_trees(
-                    set_a.root as *mut rtdt::SetNode,
-                    set_b.root as *mut rtdt::SetNode,
-                    crate::c::impls::set::SetTy::of(td),
+                cmp_map_trees(
+                    set_a.root as *mut rtdt::MapNode,
+                    set_b.root as *mut rtdt::MapNode,
+                    crate::c::impls::btreemap::MapTy::of_set(td),
                 )
             }
             rtdt::TyTag::Tensor => {
@@ -1151,14 +1151,6 @@ unsafe fn read_map_node_len(node: *const rtdt::MapNode) -> u32 {
 }
 
 
-/// Read set node length.
-unsafe fn read_set_node_len(node: *const rtdt::SetNode) -> u32 {
-    unsafe {
-        let len_ptr = (node as *const u8).add(4) as *const u32;
-        *len_ptr
-    }
-}
-
 /// Compare two map trees for equality by walking leaf chains.
 unsafe fn eq_map_trees(
     root_a: *mut rtdt::MapNode,
@@ -1238,84 +1230,6 @@ unsafe fn eq_map_trees(
 
             // Compare values.
             if !eq_value(value_a, value_b, value_tydesc, float_policy) {
-                return false;
-            }
-
-            idx_a += 1;
-            idx_b += 1;
-        }
-    }
-}
-
-/// Compare two set trees for equality by walking leaf chains.
-unsafe fn eq_set_trees(
-    root_a: *mut rtdt::SetNode,
-    root_b: *mut rtdt::SetNode,
-    ty: crate::c::impls::set::SetTy,
-    float_policy: FloatEqPolicy,
-) -> bool {
-    unsafe {
-        let element_tydesc = ty.elem;
-        // Find leftmost leaves.
-        let mut leaf_a = crate::c::impls::set::leftmost_leaf(root_a, ty);
-        let mut leaf_b = crate::c::impls::set::leftmost_leaf(root_b, ty);
-
-        let element_size = element_tydesc.size() as usize;
-
-        let mut idx_a = 0u32;
-        let mut idx_b = 0u32;
-        let mut len_a = read_set_node_len(leaf_a);
-        let mut len_b = read_set_node_len(leaf_b);
-
-        loop {
-            // Check if we've exhausted leaves.
-            let exhausted_a = idx_a >= len_a && {
-                let layout = ty.leaf;
-                let next_ptr = (leaf_a as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut rtdt::SetNode;
-                (*next_ptr).is_null()
-            };
-
-            let exhausted_b = idx_b >= len_b && {
-                let layout = ty.leaf;
-                let next_ptr = (leaf_b as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut rtdt::SetNode;
-                (*next_ptr).is_null()
-            };
-
-            if exhausted_a && exhausted_b {
-                return true;
-            }
-            if exhausted_a || exhausted_b {
-                return false;
-            }
-
-            // Move to next leaf if needed.
-            if idx_a >= len_a {
-                let layout = ty.leaf;
-                let next_ptr = (leaf_a as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut rtdt::SetNode;
-                leaf_a = *next_ptr;
-                idx_a = 0;
-                len_a = read_set_node_len(leaf_a);
-            }
-
-            if idx_b >= len_b {
-                let layout = ty.leaf;
-                let next_ptr = (leaf_b as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut rtdt::SetNode;
-                leaf_b = *next_ptr;
-                idx_b = 0;
-                len_b = read_set_node_len(leaf_b);
-            }
-
-            // Get element pointers.
-            let layout_a = ty.leaf;
-            let elements_a = (leaf_a as *mut u8).add(layout_a.keys_offset as usize);
-            let element_a = elements_a.add((idx_a as usize) * element_size);
-
-            let layout_b = ty.leaf;
-            let elements_b = (leaf_b as *mut u8).add(layout_b.keys_offset as usize);
-            let element_b = elements_b.add((idx_b as usize) * element_size);
-
-            // Compare elements.
-            if !eq_value(element_a, element_b, element_tydesc, float_policy) {
                 return false;
             }
 
@@ -1429,102 +1343,6 @@ unsafe fn cmp_map_trees(
                             idx_b += 1;
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-/// Compare two set trees lexicographically by walking leaf chains.
-unsafe fn cmp_set_trees(
-    root_a: *mut rtdt::SetNode,
-    root_b: *mut rtdt::SetNode,
-    ty: crate::c::impls::set::SetTy,
-) -> crate::c::RtOrdering {
-    unsafe {
-        let element_tydesc = ty.elem;
-        // Handle null roots.
-        if root_a.is_null() && root_b.is_null() {
-            return crate::c::RtOrdering::Equal;
-        }
-        if root_a.is_null() {
-            return crate::c::RtOrdering::Less;
-        }
-        if root_b.is_null() {
-            return crate::c::RtOrdering::Greater;
-        }
-
-        // Find leftmost leaves.
-        let mut leaf_a = crate::c::impls::set::leftmost_leaf(root_a, ty);
-        let mut leaf_b = crate::c::impls::set::leftmost_leaf(root_b, ty);
-
-        let element_size = element_tydesc.size() as usize;
-
-        let mut idx_a = 0u32;
-        let mut idx_b = 0u32;
-        let mut len_a = read_set_node_len(leaf_a);
-        let mut len_b = read_set_node_len(leaf_b);
-
-        loop {
-            // Check if we've exhausted leaves.
-            let exhausted_a = idx_a >= len_a && {
-                let layout = ty.leaf;
-                let next_ptr = (leaf_a as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut rtdt::SetNode;
-                (*next_ptr).is_null()
-            };
-
-            let exhausted_b = idx_b >= len_b && {
-                let layout = ty.leaf;
-                let next_ptr = (leaf_b as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut rtdt::SetNode;
-                (*next_ptr).is_null()
-            };
-
-            if exhausted_a && exhausted_b {
-                return crate::c::RtOrdering::Equal;
-            }
-            if exhausted_a {
-                return crate::c::RtOrdering::Less;
-            }
-            if exhausted_b {
-                return crate::c::RtOrdering::Greater;
-            }
-
-            // Move to next leaf if needed.
-            if idx_a >= len_a {
-                let layout = ty.leaf;
-                let next_ptr = (leaf_a as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut rtdt::SetNode;
-                leaf_a = *next_ptr;
-                idx_a = 0;
-                len_a = read_set_node_len(leaf_a);
-            }
-
-            if idx_b >= len_b {
-                let layout = ty.leaf;
-                let next_ptr = (leaf_b as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut rtdt::SetNode;
-                leaf_b = *next_ptr;
-                idx_b = 0;
-                len_b = read_set_node_len(leaf_b);
-            }
-
-            // Get element pointers.
-            let layout_a = ty.leaf;
-            let elements_a = (leaf_a as *mut u8).add(layout_a.keys_offset as usize);
-            let element_a = elements_a.add((idx_a as usize) * element_size);
-
-            let layout_b = ty.leaf;
-            let elements_b = (leaf_b as *mut u8).add(layout_b.keys_offset as usize);
-            let element_b = elements_b.add((idx_b as usize) * element_size);
-
-            // Compare elements.
-            let elem_cmp = cmp_value(element_a, element_b, element_tydesc);
-            match elem_cmp {
-                crate::c::RtOrdering::Less => return crate::c::RtOrdering::Less,
-                crate::c::RtOrdering::Greater => return crate::c::RtOrdering::Greater,
-                crate::c::RtOrdering::Error => return crate::c::RtOrdering::Error,
-                crate::c::RtOrdering::Equal => {
-                    // This element equal, continue to next.
-                    idx_a += 1;
-                    idx_b += 1;
                 }
             }
         }

@@ -745,11 +745,13 @@ What it would take:
   prefix with its key. In `btreemap.rs` these all go through `Entries`
   (`btree_entries.rs`), which owns a node's key and value arrays: a prefix
   array is one more column there, and `put`, `put_key` and `clone_key_in`
-  are where a prefix is made. `set.rs` still moves its keys by hand, and is
-  to become a map without values first. The shape tests would check
-  prefixes agree with keys.
+  are where a prefix is made. A set is a map whose values are `()`
+  (`MapTy::of_set`), so this is the sets' code too. The shape tests would
+  check prefixes agree with keys.
 - **Search.** Every comparison of a node's keys goes through `search_keys`,
-  which takes the node's `Entries`, so a prefix scan goes there alone.
+  which takes the node's `Entries` and matches the kind of key once: a
+  fixed-width integer is compared in line, a string by `cmp_string`. A
+  prefix scan is one more arm there.
 - **Shared prefixes.** Keys that share their first eight bytes, as the divan
   bench's `key number 0000001234` do, gain nothing. Storing each node's common
   prefix once and the next eight bytes per key (prefix truncation) handles

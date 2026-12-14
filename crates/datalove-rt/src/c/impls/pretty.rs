@@ -566,16 +566,16 @@ unsafe fn pretty_set(
         if !set.root.is_null() && set.len > rtdt::Index::ZERO {
             let elem_size = elem_ty.size() as usize;
 
-            let set_ty = crate::c::impls::set::SetTy::of(tydesc);
-            let mut current_leaf = crate::c::impls::set::leftmost_leaf(
-                set.root as *mut rtdt::SetNode, set_ty);
+            let set_ty = crate::c::impls::btreemap::MapTy::of_set(tydesc);
+            let mut current_leaf = crate::c::impls::btreemap::leftmost_leaf(
+                set.root as *mut rtdt::MapNode, set_ty);
             let mut elem_count = 0u32;
 
             while !current_leaf.is_null() {
                 let node_len = (*current_leaf).len;
 
                 let layout = set_ty.leaf;
-                let keys_array = (current_leaf as *const u8).add(layout.keys_offset as usize);
+                let keys_array = crate::c::impls::btree_entries::Entries::leaf(current_leaf, set_ty).keys();
 
                 for i in 0..node_len {
                     if elem_count > 0 {
@@ -589,7 +589,7 @@ unsafe fn pretty_set(
                 }
 
                 // Move to next leaf.
-                let next_leaf_ptr = (current_leaf as *const u8).add(layout.next_leaf_offset as usize) as *const *mut rtdt::SetNode;
+                let next_leaf_ptr = (current_leaf as *const u8).add(layout.next_leaf_offset as usize) as *const *mut rtdt::MapNode;
                 current_leaf = *next_leaf_ptr;
             }
         }
