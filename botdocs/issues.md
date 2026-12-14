@@ -742,8 +742,14 @@ What it would take:
   alignments alone, and would need the tag too. Eight bytes a key costs room: a leaf of `#{string}` fits 12
   where it now fits 15.
 - **Upkeep.** Every insert, split, merge, borrow and bulk build moves the
-  prefix with its key. That is most of `btreemap.rs` and `set.rs`, and the
-  shape tests would check prefixes agree with keys.
+  prefix with its key. In `btreemap.rs` these all go through `Entries`
+  (`btree_entries.rs`), which owns a node's key and value arrays: a prefix
+  array is one more column there, and `put`, `put_key` and `clone_key_in`
+  are where a prefix is made. `set.rs` still moves its keys by hand, and is
+  to become a map without values first. The shape tests would check
+  prefixes agree with keys.
+- **Search.** Every comparison of a node's keys goes through `search_keys`,
+  which takes the node's `Entries`, so a prefix scan goes there alone.
 - **Shared prefixes.** Keys that share their first eight bytes, as the divan
   bench's `key number 0000001234` do, gain nothing. Storing each node's common
   prefix once and the next eight bytes per key (prefix truncation) handles

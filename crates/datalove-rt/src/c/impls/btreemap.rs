@@ -10,6 +10,7 @@ use crate::c::impls::rt_local::RtLocal;
 use datalove_rtdt as rtdt;
 use datalove_rtdt::*;
 use crate::rust::AlignedBuffer;
+use crate::c::impls::btree_entries::Entries;
 
 // Offset constants for MapNode header fields.
 const TAG_OFFSET: u32 = 0;
@@ -82,11 +83,10 @@ impl<N> std::ops::Deref for NodePath<N> {
 /// bisection didn't reduce, since they come from inside the string compare.
 /// Cycles came out between -4% and +1% across the engines.
 #[inline]
-unsafe fn search_keys(keys: *const u8, len: usize, key: *const u8, ty: MapTy) -> std::result::Result<usize, usize> {
+unsafe fn search_keys(entries: Entries, len: usize, key: *const u8, ty: MapTy) -> std::result::Result<usize, usize> {
     unsafe {
-        let key_size = ty.key.size() as usize;
         for i in 0..len {
-            match ty.ord.cmp(key, keys.add(i * key_size)) {
+            match ty.ord.cmp(key, entries.key(i)) {
                 crate::c::RtOrdering::Less => return Err(i),
                 crate::c::RtOrdering::Greater => {}
                 crate::c::RtOrdering::Equal => return Ok(i),
@@ -102,9 +102,9 @@ unsafe fn search_keys(keys: *const u8, len: usize, key: *const u8, ty: MapTy) ->
 /// A separator is the least key in the subtree to its right, so a key equal to
 /// one goes right.
 #[inline]
-unsafe fn child_index(keys: *const u8, len: usize, key: *const u8, ty: MapTy) -> usize {
+unsafe fn child_index(entries: Entries, len: usize, key: *const u8, ty: MapTy) -> usize {
     unsafe {
-        match search_keys(keys, len, key, ty) {
+        match search_keys(entries, len, key, ty) {
             Ok(i) => i + 1,
             Err(i) => i,
         }
@@ -235,18 +235,6 @@ unsafe fn write_node_len(node: *mut MapNode, len: u32) {
 
 // Internal node accessors.
 
-/// Get pointer to keys array in an internal node.
-#[inline]
-unsafe fn internal_keys_ptr(
-    node: *mut MapNode,
-    ty: MapTy,
-) -> *mut u8 {
-    unsafe {
-        let layout = *ty.internal;
-        (node as *mut u8).add(layout.keys_offset as usize)
-    }
-}
-
 /// Get pointer to child pointers array in an internal node.
 #[inline]
 unsafe fn internal_child_ptrs_ptr(
@@ -284,30 +272,6 @@ unsafe fn leaf_next_ptr_mut(
     unsafe {
         let layout = *ty.leaf;
         (node as *mut u8).add(layout.next_leaf_offset as usize) as *mut *mut MapNode
-    }
-}
-
-/// Get pointer to keys array in a leaf node.
-#[inline]
-unsafe fn leaf_keys_ptr(
-    node: *mut MapNode,
-    ty: MapTy,
-) -> *mut u8 {
-    unsafe {
-        let layout = *ty.leaf;
-        (node as *mut u8).add(layout.keys_offset as usize)
-    }
-}
-
-/// Get pointer to values array in a leaf node.
-#[inline]
-unsafe fn leaf_values_ptr(
-    node: *mut MapNode,
-    ty: MapTy,
-) -> *mut u8 {
-    unsafe {
-        let layout = *ty.leaf;
-        (node as *mut u8).add(layout.values_offset as usize)
     }
 }
 
@@ -369,7 +333,7 @@ unsafe fn destroy_tree_recursive(
                 let len = read_node_len(node);
 
                 // Destroy all keys in the internal node.
-                let keys_ptr = internal_keys_ptr(node, ty);
+                let keys_ptr = Entries::internal(node, ty).keys();
                 crate::c::impls::destroy::destroy_array(rt, keys_ptr, len as usize, ty.key);
 
                 // Recursively destroy children.
@@ -381,12 +345,11 @@ unsafe fn destroy_tree_recursive(
             }
             MapNodeTag::Leaf => {
                 let len = read_node_len(node);
-                let keys_ptr = leaf_keys_ptr(node, ty);
-                let values_ptr = leaf_values_ptr(node, ty);
+                let entries = Entries::leaf(node, ty);
 
                 // Destroy all keys and values in the leaf node.
-                crate::c::impls::destroy::destroy_array(rt, keys_ptr, len as usize, ty.key);
-                crate::c::impls::destroy::destroy_array(rt, values_ptr, len as usize, ty.value);
+                crate::c::impls::destroy::destroy_array(rt, entries.keys(), len as usize, ty.key);
+                crate::c::impls::destroy::destroy_array(rt, entries.values(), len as usize, ty.value);
             }
         }
 
@@ -457,13 +420,12 @@ unsafe fn find_leaf_for_key(
                 MapNodeTag::Leaf => return node,
                 MapNodeTag::Internal => {
                     let len = read_node_len(node);
-                    let keys_ptr = internal_keys_ptr(node, ty);
                     let children_ptr = internal_child_ptrs_ptr(node, ty);
 
                     // Find the child to descend into.
                     // In a B+tree, separators represent the minimum key in the right subtree,
                     // so Equal should go right.
-                    let child_idx = child_index(keys_ptr, len as usize, key, ty);
+                    let child_idx = child_index(Entries::internal(node, ty), len as usize, key, ty);
 
                     node = *children_ptr.add(child_idx);
                 }
@@ -487,19 +449,16 @@ unsafe fn leaf_insert_or_update(
             return LeafInsertResult::NeedsSplit;
         }
 
-        let keys_ptr = leaf_keys_ptr(leaf, ty);
-        let values_ptr = leaf_values_ptr(leaf, ty);
-        let key_size = ty.key.size() as usize;
-        let value_size = ty.value.size() as usize;
+        let entries = Entries::leaf(leaf, ty);
 
-        let insert_pos = match search_keys(keys_ptr, len as usize, key, ty) {
+        let insert_pos = match search_keys(entries, len as usize, key, ty) {
             Ok(i) => {
                 // Key already exists, update the value.
                 // Destroy the old value before overwriting.
-                let value_slot = values_ptr.add(i * value_size);
+                let value_slot = entries.value(i);
                 crate::c::impls::destroy::any_destroy_local(rt, value_slot, ty.value.as_ref());
                 // Move the new value (by-move semantics).
-                std::ptr::copy_nonoverlapping(value, value_slot, value_size);
+                std::ptr::copy_nonoverlapping(value, value_slot, ty.value.size() as usize);
                 // Destroy the input key since we're not using it (key already exists in tree).
                 crate::c::impls::destroy::any_destroy_local(rt, key as *mut u8, ty.key.as_ref());
                 return LeafInsertResult::Updated;
@@ -507,23 +466,9 @@ unsafe fn leaf_insert_or_update(
             Err(pos) => pos,
         };
 
-        // Shift elements to make room.
-        if insert_pos < len as usize {
-            let shift_count = len as usize - insert_pos;
-            let src_key = keys_ptr.add(insert_pos * key_size);
-            let dst_key = keys_ptr.add((insert_pos + 1) * key_size);
-            std::ptr::copy(src_key, dst_key, shift_count * key_size);
-
-            let src_val = values_ptr.add(insert_pos * value_size);
-            let dst_val = values_ptr.add((insert_pos + 1) * value_size);
-            std::ptr::copy(src_val, dst_val, shift_count * value_size);
-        }
-
-        // Move the new key-value pair into the node (by-move semantics).
-        let key_slot = keys_ptr.add(insert_pos * key_size);
-        let value_slot = values_ptr.add(insert_pos * value_size);
-        std::ptr::copy_nonoverlapping(key, key_slot, key_size);
-        std::ptr::copy_nonoverlapping(value, value_slot, value_size);
+        // Make room, and move the new key and value in.
+        entries.shift(insert_pos, insert_pos + 1, len as usize - insert_pos);
+        entries.put(insert_pos, key, value);
 
         write_node_len(leaf, len + 1);
         LeafInsertResult::Inserted
@@ -547,26 +492,11 @@ unsafe fn split_leaf(
         let capacity = ty.leaf.capacity;
         let split_point = (capacity / 2) as usize;
 
-        let keys_ptr = leaf_keys_ptr(leaf, ty);
-        let values_ptr = leaf_values_ptr(leaf, ty);
-        let new_keys_ptr = leaf_keys_ptr(new_leaf, ty);
-        let new_values_ptr = leaf_values_ptr(new_leaf, ty);
-
-        let key_size = ty.key.size() as usize;
-        let value_size = ty.value.size() as usize;
+        let new_entries = Entries::leaf(new_leaf, ty);
 
         // Move upper half to new leaf.
         let move_count = capacity as usize - split_point;
-        std::ptr::copy_nonoverlapping(
-            keys_ptr.add(split_point * key_size),
-            new_keys_ptr,
-            move_count * key_size,
-        );
-        std::ptr::copy_nonoverlapping(
-            values_ptr.add(split_point * value_size),
-            new_values_ptr,
-            move_count * value_size,
-        );
+        Entries::leaf(leaf, ty).move_to(split_point, new_entries, 0, move_count);
 
         write_node_len(leaf, split_point as u32);
         write_node_len(new_leaf, move_count as u32);
@@ -581,7 +511,7 @@ unsafe fn split_leaf(
         let mut separator_key_buf = AlignedBuffer::for_tydesc(ty.key.as_ref());
         crate::c::impls::clone::clone_value(
             rt,
-            new_keys_ptr,
+            new_entries.key(0),
             ty.key.as_ref(),
             separator_key_buf.as_mut_ptr(),
         )?;
@@ -632,48 +562,22 @@ unsafe fn insert_into_internal(
             return Ok(core::option::Option::Some(split_internal_node(rt, node, separator_key, right_child, ty)?));
         }
 
-        let keys_ptr = internal_keys_ptr(node, ty);
+        let entries = Entries::internal(node, ty);
         let children_ptr = internal_child_ptrs_ptr(node, ty);
-        let key_size = ty.key.size() as usize;
 
-        // Find insertion position.
-        let mut insert_pos = len as usize;
-        for i in 0..len as usize {
-            let node_key = keys_ptr.add(i * key_size);
-            let cmp_result = ty.ord.cmp(separator_key.as_ptr(), node_key);
-            match cmp_result {
-                crate::c::RtOrdering::Less => {
-                    insert_pos = i;
-                    break;
-                }
-                crate::c::RtOrdering::Equal => {
-                    // Duplicate separator key shouldn't happen.
-                    insert_pos = i;
-                    break;
-                }
-                crate::c::RtOrdering::Greater => continue,
-                crate::c::RtOrdering::Error => {
-                    insert_pos = i;
-                    break;
-                }
-            }
-        }
+        // Before the first key greater; no key is equal, since the separator
+        // is the least key of a subtree that was split off from beside it.
+        let insert_pos = match search_keys(entries, len as usize, separator_key.as_ptr(), ty) {
+            Ok(i) | Err(i) => i,
+        };
 
         // Shift keys and child pointers to make room.
-        if insert_pos < len as usize {
-            let shift_count = len as usize - insert_pos;
-            let src_key = keys_ptr.add(insert_pos * key_size);
-            let dst_key = keys_ptr.add((insert_pos + 1) * key_size);
-            std::ptr::copy(src_key, dst_key, shift_count * key_size);
-
-            let src_child = children_ptr.add(insert_pos + 1);
-            let dst_child = children_ptr.add(insert_pos + 2);
-            std::ptr::copy(src_child, dst_child, shift_count);
-        }
+        let shift_count = len as usize - insert_pos;
+        entries.shift(insert_pos, insert_pos + 1, shift_count);
+        std::ptr::copy(children_ptr.add(insert_pos + 1), children_ptr.add(insert_pos + 2), shift_count);
 
         // Move the separator key into the node.
-        let key_slot = keys_ptr.add(insert_pos * key_size);
-        std::ptr::copy_nonoverlapping(separator_key.as_ptr(), key_slot, key_size);
+        entries.put_key(insert_pos, separator_key.as_ptr());
 
         // Insert the right child pointer.
         *children_ptr.add(insert_pos + 1) = right_child;
@@ -698,30 +602,21 @@ unsafe fn split_internal_node(
         let capacity = ty.internal.capacity;
         let split_point = (capacity / 2) as usize;
 
-        let keys_ptr = internal_keys_ptr(node, ty);
+        let entries = Entries::internal(node, ty);
         let children_ptr = internal_child_ptrs_ptr(node, ty);
-        let new_keys_ptr = internal_keys_ptr(new_node, ty);
         let new_children_ptr = internal_child_ptrs_ptr(new_node, ty);
-
-        let key_size = ty.key.size() as usize;
 
         // Move the middle key out as the separator to push up.
         let mut separator_key_buf = AlignedBuffer::for_tydesc(ty.key.as_ref());
         std::ptr::copy_nonoverlapping(
-            keys_ptr.add(split_point * key_size),
+            entries.key(split_point),
             separator_key_buf.as_mut_ptr(),
-            key_size,
+            ty.key.size() as usize,
         );
 
         // Move keys after split_point (excluding the separator) to new node.
         let keys_to_move = capacity as usize - split_point - 1;
-        if keys_to_move > 0 {
-            std::ptr::copy_nonoverlapping(
-                keys_ptr.add((split_point + 1) * key_size),
-                new_keys_ptr,
-                keys_to_move * key_size,
-            );
-        }
+        entries.move_to(split_point + 1, Entries::internal(new_node, ty), 0, keys_to_move);
 
         // Move child pointers (split_point+1 onwards) to new node.
         let children_to_move = capacity as usize - split_point;
@@ -792,8 +687,9 @@ pub unsafe fn btreemap_add_impl(
         if !root.is_null() {
             let leaf = find_leaf_for_key(root, key_ref, ty);
             let len = read_node_len(leaf) as usize;
-            if let Ok(i) = search_keys(leaf_keys_ptr(leaf, ty), len, key_ref, ty) {
-                let value = leaf_values_ptr(leaf, ty).add(i * value_ty.size() as usize);
+            let entries = Entries::leaf(leaf, ty);
+            if let Ok(i) = search_keys(entries, len, key_ref, ty) {
+                let value = entries.value(i);
                 *fit_out = add_fixed_in_place(value_ty.type_tag(), value, amount_ptr);
                 return Ok(());
             }
@@ -868,10 +764,6 @@ pub unsafe fn btreemap_insert_impl(
         let ty = MapTy::of(btreemap_tydesc);
         assert!(!(btreemap_value_mut.is_null() || key_in.is_null() || value_in.is_null()), "an argument is null");
 
-        // Get key and value type descriptors from map type.
-        let map_key_ty = btreemap_tydesc.map_key_ty();
-        let map_value_ty = btreemap_tydesc.map_value_ty();
-
         let key_ptr = key_in;
         let val_ptr = value_in;
 
@@ -888,15 +780,8 @@ pub unsafe fn btreemap_insert_impl(
         if root.is_null() {
             let leaf = alloc_leaf_node(rt, ty)?;
 
-            // Insert the key-value pair into the empty leaf.
-            let keys_ptr = leaf_keys_ptr(leaf, ty);
-            let values_ptr = leaf_values_ptr(leaf, ty);
-
-            // Move key and value from the input pointers (by-move semantics).
-            let key_size = map_key_ty.size() as usize;
-            let value_size = map_value_ty.size() as usize;
-            std::ptr::copy_nonoverlapping(key_ptr, keys_ptr, key_size);
-            std::ptr::copy_nonoverlapping(val_ptr, values_ptr, value_size);
+            // Move the key and value into the empty leaf.
+            Entries::leaf(leaf, ty).put(0, key_ptr, val_ptr);
 
             write_node_len(leaf, 1);
             (*map_ptr).root = leaf as *const MapNode;
@@ -968,13 +853,12 @@ unsafe fn find_leaf_with_path(
                     path.push(node);
 
                     let len = read_node_len(node);
-                    let keys_ptr = internal_keys_ptr(node, ty);
                     let children_ptr = internal_child_ptrs_ptr(node, ty);
 
                     // Find the child to descend into.
                     // In a B+tree, separators represent the minimum key in the right subtree,
                     // so Equal should go right.
-                    let child_idx = child_index(keys_ptr, len as usize, key, ty);
+                    let child_idx = child_index(Entries::internal(node, ty), len as usize, key, ty);
 
                     node = *children_ptr.add(child_idx);
                 }
@@ -998,12 +882,10 @@ unsafe fn propagate_split_up(
             // Create new internal root.
             let new_root = alloc_internal_node(rt, ty)?;
 
-            let root_keys_ptr = internal_keys_ptr(new_root, ty);
             let root_children_ptr = internal_child_ptrs_ptr(new_root, ty);
 
             // Move separator key into new root.
-            std::ptr::copy_nonoverlapping(
-                split_info.separator_key_buf.as_ptr(), root_keys_ptr, ty.key.size() as usize);
+            Entries::internal(new_root, ty).put_key(0, split_info.separator_key_buf.as_ptr());
 
             // Set children.
             *root_children_ptr.add(0) = child;
@@ -1036,12 +918,10 @@ unsafe fn propagate_split_up(
         // If we get here, the root split.
         let new_root = alloc_internal_node(rt, ty)?;
 
-        let root_keys_ptr = internal_keys_ptr(new_root, ty);
         let root_children_ptr = internal_child_ptrs_ptr(new_root, ty);
 
         // Move separator key into new root.
-        std::ptr::copy_nonoverlapping(
-            split_info.separator_key_buf.as_ptr(), root_keys_ptr, ty.key.size() as usize);
+        Entries::internal(new_root, ty).put_key(0, split_info.separator_key_buf.as_ptr());
 
         *root_children_ptr.add(0) = child;
         *root_children_ptr.add(1) = split_info.new_node;
@@ -1088,14 +968,12 @@ pub unsafe fn btreemap_get_impl(
         let leaf = find_leaf_for_key(root, key_ref, ty);
 
         let len = read_node_len(leaf);
-        let keys_ptr = leaf_keys_ptr(leaf, ty);
-        let values_ptr = leaf_values_ptr(leaf, ty);
-        let value_size = map_value_ty.size() as usize;
+        let entries = Entries::leaf(leaf, ty);
 
         // Search for the key in the leaf.
-        if let Ok(i) = search_keys(keys_ptr, len as usize, key_ref, ty) {
+        if let Ok(i) = search_keys(entries, len as usize, key_ref, ty) {
             // Key found! Clone the value into the option payload.
-            let value_slot = values_ptr.add(i * value_size);
+            let value_slot = entries.value(i);
             crate::c::impls::clone::clone_value(
                 rt,
                 value_slot,
@@ -1154,11 +1032,10 @@ pub unsafe fn btreemap_collect_impl(
         let clone = crate::c::impls::clone::clone_value;
         let mut node = leftmost_leaf(root, ty);
         while !node.is_null() {
-            let keys = leaf_keys_ptr(node, ty);
-            let values = leaf_values_ptr(node, ty);
+            let entries = Entries::leaf(node, ty);
             for i in 0..read_node_len(node) as usize {
-                let key = keys.add(i * key_ty.size() as usize);
-                let value = values.add(i * value_ty.size() as usize);
+                let key = entries.key(i);
+                let value = entries.value(i);
                 let slot = crate::c::impls::list::list_end_slot(list_value_mut, element_ty);
                 match part {
                     MapPart::Keys => clone(rt, key, key_ty.as_ref(), slot)?,
@@ -1207,9 +1084,8 @@ pub unsafe fn btreemap_contains_key_impl(
 
         let leaf = find_leaf_for_key(root, key_ref, ty);
         let len = read_node_len(leaf);
-        let keys_ptr = leaf_keys_ptr(leaf, ty);
 
-        if search_keys(keys_ptr, len as usize, key_ref, ty).is_ok() {
+        if search_keys(Entries::leaf(leaf, ty), len as usize, key_ref, ty).is_ok() {
             *result_out = true;
             return;
         }
@@ -1233,8 +1109,6 @@ pub unsafe fn btreemap_get_value_ref_impl(
         let ty = MapTy::of(btreemap_tydesc);
         assert!(!(btreemap_value_ref.is_null() || key_ref.is_null() || value_ptr_out.is_null()), "an argument is null");
 
-        let map_value_ty = btreemap_tydesc.map_value_ty();
-
         let map_ptr = btreemap_value_ref as *const Map;
         let root = (*map_ptr).root as *mut MapNode;
 
@@ -1247,12 +1121,10 @@ pub unsafe fn btreemap_get_value_ref_impl(
 
         let leaf = find_leaf_for_key(root, key_ref, ty);
         let len = read_node_len(leaf);
-        let keys_ptr = leaf_keys_ptr(leaf, ty);
-        let values_ptr = leaf_values_ptr(leaf, ty);
-        let value_size = map_value_ty.size() as usize;
+        let entries = Entries::leaf(leaf, ty);
 
-        if let Ok(i) = search_keys(keys_ptr, len as usize, key_ref, ty) {
-            *value_ptr_out = values_ptr.add(i * value_size);
+        if let Ok(i) = search_keys(entries, len as usize, key_ref, ty) {
+            *value_ptr_out = entries.value(i);
             return;
         }
 
@@ -1292,12 +1164,10 @@ pub unsafe fn btreemap_set_value_impl(
 
         let leaf = find_leaf_for_key(root, key_ref, ty);
         let len = read_node_len(leaf);
-        let keys_ptr = leaf_keys_ptr(leaf, ty);
-        let values_ptr = leaf_values_ptr(leaf, ty);
-        let value_size = map_value_ty.size() as usize;
+        let entries = Entries::leaf(leaf, ty);
 
-        if let Ok(i) = search_keys(keys_ptr, len as usize, key_ref, ty) {
-            let value_slot = values_ptr.add(i * value_size);
+        if let Ok(i) = search_keys(entries, len as usize, key_ref, ty) {
+            let value_slot = entries.value(i);
 
             // Destroy old value.
             crate::c::impls::destroy::any_destroy_local(
@@ -1310,7 +1180,7 @@ pub unsafe fn btreemap_set_value_impl(
             std::ptr::copy_nonoverlapping(
                 value_in,
                 value_slot,
-                value_size,
+                map_value_ty.size() as usize,
             );
 
             *found_out = true;
@@ -1361,30 +1231,16 @@ unsafe fn leaf_remove(
 ) -> RemoveResult {
     unsafe {
         let len = read_node_len(leaf);
-        let keys_ptr = leaf_keys_ptr(leaf, ty);
-        let values_ptr = leaf_values_ptr(leaf, ty);
-        let key_size = ty.key.size() as usize;
-        let value_size = ty.value.size() as usize;
+        let entries = Entries::leaf(leaf, ty);
 
         // Find the key in the leaf.
-        if let Ok(i) = search_keys(keys_ptr, len as usize, key, ty) {
+        if let Ok(i) = search_keys(entries, len as usize, key, ty) {
             // Found the key, destroy it and the value.
-            let node_key = keys_ptr.add(i * key_size);
-            let value_slot = values_ptr.add(i * value_size);
-            crate::c::impls::destroy::any_destroy_local(rt, node_key as *mut u8, ty.key.as_ref());
-            crate::c::impls::destroy::any_destroy_local(rt, value_slot, ty.value.as_ref());
+            crate::c::impls::destroy::any_destroy_local(rt, entries.key(i), ty.key.as_ref());
+            crate::c::impls::destroy::any_destroy_local(rt, entries.value(i), ty.value.as_ref());
 
             // Shift remaining elements left.
-            if i < (len - 1) as usize {
-                let shift_count = (len - 1) as usize - i;
-                let src_key = keys_ptr.add((i + 1) * key_size);
-                let dst_key = keys_ptr.add(i * key_size);
-                std::ptr::copy(src_key, dst_key, shift_count * key_size);
-
-                let src_val = values_ptr.add((i + 1) * value_size);
-                let dst_val = values_ptr.add(i * value_size);
-                std::ptr::copy(src_val, dst_val, shift_count * value_size);
-            }
+            entries.shift(i + 1, i, (len - 1) as usize - i);
 
             write_node_len(leaf, len - 1);
 
@@ -1413,53 +1269,20 @@ unsafe fn borrow_from_left_leaf(
         let left_len = read_node_len(left);
         let node_len = read_node_len(node);
 
-        let key_size = ty.key.size() as usize;
-        let value_size = ty.value.size() as usize;
+        let node_entries = Entries::leaf(node, ty);
 
-        let left_keys_ptr = leaf_keys_ptr(left, ty);
-        let left_values_ptr = leaf_values_ptr(left, ty);
-        let node_keys_ptr = leaf_keys_ptr(node, ty);
-        let node_values_ptr = leaf_values_ptr(node, ty);
-
-        // Shift node's elements right to make room.
-        if node_len > 0 {
-            std::ptr::copy(
-                node_keys_ptr,
-                node_keys_ptr.add(key_size),
-                node_len as usize * key_size,
-            );
-            std::ptr::copy(
-                node_values_ptr,
-                node_values_ptr.add(value_size),
-                node_len as usize * value_size,
-            );
-        }
-
-        // Move the last element from left to node.
-        let borrow_idx = (left_len - 1) as usize;
-        std::ptr::copy_nonoverlapping(
-            left_keys_ptr.add(borrow_idx * key_size),
-            node_keys_ptr,
-            key_size,
-        );
-        std::ptr::copy_nonoverlapping(
-            left_values_ptr.add(borrow_idx * value_size),
-            node_values_ptr,
-            value_size,
-        );
+        // Shift node's elements right to make room, and move the last
+        // element from left to node.
+        node_entries.shift(0, 1, node_len as usize);
+        Entries::leaf(left, ty).move_to((left_len - 1) as usize, node_entries, 0, 1);
 
         write_node_len(left, left_len - 1);
         write_node_len(node, node_len + 1);
 
-        // Update parent separator.
-        let parent_keys_ptr = internal_keys_ptr(parent, ty);
-        let parent_key = parent_keys_ptr.add(parent_key_idx * key_size);
-
-        // Destroy old separator.
-        crate::c::impls::destroy::any_destroy_local(rt, parent_key, ty.key.as_ref());
-
-        // Clone new separator (first key of node).
-        crate::c::impls::clone::clone_value(rt, node_keys_ptr, ty.key.as_ref(), parent_key)?;
+        // Replace the parent's separator with a clone of the node's new first key.
+        let parent_entries = Entries::internal(parent, ty);
+        crate::c::impls::destroy::any_destroy_local(rt, parent_entries.key(parent_key_idx), ty.key.as_ref());
+        parent_entries.clone_key_in(rt, parent_key_idx, node_entries.key(0), ty.key)?;
     }
     Ok(())
 }
@@ -1476,36 +1299,25 @@ unsafe fn borrow_from_left_internal(
     unsafe {
         let left_len = read_node_len(left);
         let node_len = read_node_len(node);
-        let key_size = ty.key.size() as usize;
-
-        let left_keys_ptr = internal_keys_ptr(left, ty);
+        let left_entries = Entries::internal(left, ty);
         let left_children_ptr = internal_child_ptrs_ptr(left, ty);
-        let node_keys_ptr = internal_keys_ptr(node, ty);
+        let node_entries = Entries::internal(node, ty);
         let node_children_ptr = internal_child_ptrs_ptr(node, ty);
-        let parent_keys_ptr = internal_keys_ptr(parent, ty);
+        let parent_entries = Entries::internal(parent, ty);
 
         // Shift node's keys and children right to make room. A node with no
         // keys left still has a child, which has to move too.
-        if node_len > 0 {
-            std::ptr::copy(
-                node_keys_ptr,
-                node_keys_ptr.add(key_size),
-                node_len as usize * key_size,
-            );
-        }
+        node_entries.shift(0, 1, node_len as usize);
         std::ptr::copy(
             node_children_ptr,
             node_children_ptr.add(1),
             node_len as usize + 1,
         );
 
-        // Move parent separator down to node.
-        let parent_key = parent_keys_ptr.add(parent_key_idx * key_size);
-        std::ptr::copy_nonoverlapping(parent_key, node_keys_ptr, key_size);
-
-        // Move last key from left to parent.
-        let left_last_key = left_keys_ptr.add((left_len - 1) as usize * key_size);
-        std::ptr::copy_nonoverlapping(left_last_key, parent_key, key_size);
+        // Move parent separator down to node, and the last key from left up
+        // to the parent.
+        parent_entries.move_to(parent_key_idx, node_entries, 0, 1);
+        left_entries.move_to((left_len - 1) as usize, parent_entries, parent_key_idx, 1);
 
         // Move last child pointer from left to node.
         let left_last_child = *left_children_ptr.add(left_len as usize);
@@ -1528,32 +1340,24 @@ unsafe fn borrow_from_right_internal(
     unsafe {
         let node_len = read_node_len(node);
         let right_len = read_node_len(right);
-        let key_size = ty.key.size() as usize;
-
-        let node_keys_ptr = internal_keys_ptr(node, ty);
         let node_children_ptr = internal_child_ptrs_ptr(node, ty);
-        let right_keys_ptr = internal_keys_ptr(right, ty);
+        let right_entries = Entries::internal(right, ty);
         let right_children_ptr = internal_child_ptrs_ptr(right, ty);
-        let parent_keys_ptr = internal_keys_ptr(parent, ty);
+        let parent_entries = Entries::internal(parent, ty);
 
         // Move parent separator down to node.
-        let parent_key = parent_keys_ptr.add(parent_key_idx * key_size);
-        std::ptr::copy_nonoverlapping(parent_key, node_keys_ptr.add(node_len as usize * key_size), key_size);
+        parent_entries.move_to(parent_key_idx, Entries::internal(node, ty), node_len as usize, 1);
 
         // Move first child pointer from right to node.
         let right_first_child = *right_children_ptr.add(0);
         *node_children_ptr.add(node_len as usize + 1) = right_first_child;
 
         // Move first key from right to parent.
-        std::ptr::copy_nonoverlapping(right_keys_ptr, parent_key, key_size);
+        right_entries.move_to(0, parent_entries, parent_key_idx, 1);
 
         // Shift right's keys and children left.
         if right_len > 1 {
-            std::ptr::copy(
-                right_keys_ptr.add(key_size),
-                right_keys_ptr,
-                (right_len - 1) as usize * key_size,
-            );
+            right_entries.shift(1, 0, (right_len - 1) as usize);
             std::ptr::copy(
                 right_children_ptr.add(1),
                 right_children_ptr,
@@ -1579,52 +1383,19 @@ unsafe fn borrow_from_right_leaf(
         let node_len = read_node_len(node);
         let right_len = read_node_len(right);
 
-        let key_size = ty.key.size() as usize;
-        let value_size = ty.value.size() as usize;
+        let right_entries = Entries::leaf(right, ty);
 
-        let node_keys_ptr = leaf_keys_ptr(node, ty);
-        let node_values_ptr = leaf_values_ptr(node, ty);
-        let right_keys_ptr = leaf_keys_ptr(right, ty);
-        let right_values_ptr = leaf_values_ptr(right, ty);
-
-        // Move first element from right to node.
-        std::ptr::copy_nonoverlapping(
-            right_keys_ptr,
-            node_keys_ptr.add(node_len as usize * key_size),
-            key_size,
-        );
-        std::ptr::copy_nonoverlapping(
-            right_values_ptr,
-            node_values_ptr.add(node_len as usize * value_size),
-            value_size,
-        );
-
-        // Shift right's elements left.
-        if right_len > 1 {
-            std::ptr::copy(
-                right_keys_ptr.add(key_size),
-                right_keys_ptr,
-                (right_len - 1) as usize * key_size,
-            );
-            std::ptr::copy(
-                right_values_ptr.add(value_size),
-                right_values_ptr,
-                (right_len - 1) as usize * value_size,
-            );
-        }
+        // Move first element from right to node, and shift right's left.
+        right_entries.move_to(0, Entries::leaf(node, ty), node_len as usize, 1);
+        right_entries.shift(1, 0, (right_len - 1) as usize);
 
         write_node_len(node, node_len + 1);
         write_node_len(right, right_len - 1);
 
-        // Update parent separator.
-        let parent_keys_ptr = internal_keys_ptr(parent, ty);
-        let parent_key = parent_keys_ptr.add(parent_key_idx * key_size);
-
-        // Destroy old separator.
-        crate::c::impls::destroy::any_destroy_local(rt, parent_key, ty.key.as_ref());
-
-        // Clone new separator (first key of right).
-        crate::c::impls::clone::clone_value(rt, right_keys_ptr, ty.key.as_ref(), parent_key)?;
+        // Replace the parent's separator with a clone of right's new first key.
+        let parent_entries = Entries::internal(parent, ty);
+        crate::c::impls::destroy::any_destroy_local(rt, parent_entries.key(parent_key_idx), ty.key.as_ref());
+        parent_entries.clone_key_in(rt, parent_key_idx, right_entries.key(0), ty.key)?;
     }
     Ok(())
 }
@@ -1641,29 +1412,16 @@ unsafe fn merge_with_left_internal(
     unsafe {
         let left_len = read_node_len(left);
         let node_len = read_node_len(node);
-        let key_size = ty.key.size() as usize;
-
-        let left_keys_ptr = internal_keys_ptr(left, ty);
+        let left_entries = Entries::internal(left, ty);
         let left_children_ptr = internal_child_ptrs_ptr(left, ty);
-        let node_keys_ptr = internal_keys_ptr(node, ty);
         let node_children_ptr = internal_child_ptrs_ptr(node, ty);
-        let parent_keys_ptr = internal_keys_ptr(parent, ty);
-
 
         // Move parent separator down to left; the caller removes its slot
         // from the parent without destroying it.
-        let parent_key = parent_keys_ptr.add(parent_key_idx * key_size);
-        let left_separator_slot = left_keys_ptr.add(left_len as usize * key_size);
-        std::ptr::copy_nonoverlapping(parent_key, left_separator_slot, key_size);
+        Entries::internal(parent, ty).move_to(parent_key_idx, left_entries, left_len as usize, 1);
 
-        // Copy all keys from node to left.
-        if node_len > 0 {
-            std::ptr::copy_nonoverlapping(
-                node_keys_ptr,
-                left_keys_ptr.add((left_len + 1) as usize * key_size),
-                node_len as usize * key_size,
-            );
-        }
+        // Move all keys from node to left.
+        Entries::internal(node, ty).move_to(0, left_entries, (left_len + 1) as usize, node_len as usize);
 
         // Copy all child pointers from node to left.
         std::ptr::copy_nonoverlapping(
@@ -1690,25 +1448,8 @@ unsafe fn merge_with_left_leaf(
         let left_len = read_node_len(left);
         let node_len = read_node_len(node);
 
-        let key_size = ty.key.size() as usize;
-        let value_size = ty.value.size() as usize;
-
-        let left_keys_ptr = leaf_keys_ptr(left, ty);
-        let left_values_ptr = leaf_values_ptr(left, ty);
-        let node_keys_ptr = leaf_keys_ptr(node, ty);
-        let node_values_ptr = leaf_values_ptr(node, ty);
-
-        // Copy all elements from node to left.
-        std::ptr::copy_nonoverlapping(
-            node_keys_ptr,
-            left_keys_ptr.add(left_len as usize * key_size),
-            node_len as usize * key_size,
-        );
-        std::ptr::copy_nonoverlapping(
-            node_values_ptr,
-            left_values_ptr.add(left_len as usize * value_size),
-            node_len as usize * value_size,
-        );
+        // Move all elements from node to left.
+        Entries::leaf(node, ty).move_to(0, Entries::leaf(left, ty), left_len as usize, node_len as usize);
 
         write_node_len(left, left_len + node_len);
 
@@ -1731,24 +1472,16 @@ unsafe fn internal_remove_key(
 ) {
     unsafe {
         let len = read_node_len(node);
-        let keys_ptr = internal_keys_ptr(node, ty);
+        let entries = Entries::internal(node, ty);
         let children_ptr = internal_child_ptrs_ptr(node, ty);
-        let key_size = ty.key.size() as usize;
 
         // Destroy the key, unless it has been moved out.
-        let key_slot = keys_ptr.add(key_idx * key_size);
         if !moved_out {
-            crate::c::impls::destroy::any_destroy_local(rt, key_slot, ty.key.as_ref());
+            crate::c::impls::destroy::any_destroy_local(rt, entries.key(key_idx), ty.key.as_ref());
         }
 
         // Shift keys left.
-        if key_idx < (len - 1) as usize {
-            std::ptr::copy(
-                keys_ptr.add((key_idx + 1) * key_size),
-                keys_ptr.add(key_idx * key_size),
-                (len - 1 - key_idx as u32) as usize * key_size,
-            );
-        }
+        entries.shift(key_idx + 1, key_idx, len as usize - 1 - key_idx);
 
         // Shift child pointers left.
         if key_idx + 1 < len as usize {
@@ -1894,28 +1627,8 @@ unsafe fn remove_recursive(
             MapNodeTag::Leaf => Ok(leaf_remove(rt, node, key, ty)),
             MapNodeTag::Internal => {
                 let len = read_node_len(node);
-                let keys_ptr = internal_keys_ptr(node, ty);
                 let children_ptr = internal_child_ptrs_ptr(node, ty);
-                let key_size = ty.key.size() as usize;
-
-                // Find the child to descend into.
-                let mut child_idx = 0;
-                for i in 0..len as usize {
-                    let node_key = keys_ptr.add(i * key_size);
-                    let cmp_result =
-                        ty.ord.cmp(key, node_key);
-                    match cmp_result {
-                        crate::c::RtOrdering::Less => break,
-                        crate::c::RtOrdering::Equal => {
-                            child_idx = i + 1;
-                            break;
-                        }
-                        crate::c::RtOrdering::Greater => {
-                            child_idx = i + 1;
-                        }
-                        crate::c::RtOrdering::Error => break,
-                    }
-                }
+                let child_idx = child_index(Entries::internal(node, ty), len as usize, key, ty);
 
                 let child = *children_ptr.add(child_idx);
                 let result = remove_recursive(rt, child, key, ty)?;
@@ -2016,11 +1729,8 @@ unsafe fn clone_tree_recursive(
                 let len = read_node_len(node);
                 write_node_len(new_node, len);
 
-                let keys_ptr = internal_keys_ptr(node as *mut MapNode, ty);
-                let new_keys_ptr = internal_keys_ptr(new_node, ty);
-
-                // Clone all keys.
-                crate::c::impls::clone::clone_array(rt, keys_ptr, new_keys_ptr, len as usize, ty.key)?;
+                Entries::internal(new_node, ty).clone_from(
+                    rt, Entries::internal(node as *mut MapNode, ty), len as usize, ty)?;
 
                 // Recursively clone all children.
                 let children_ptr = internal_child_ptrs_ptr(node as *mut MapNode, ty);
@@ -2039,13 +1749,8 @@ unsafe fn clone_tree_recursive(
                 let len = read_node_len(node);
                 write_node_len(new_leaf, len);
 
-                let keys_ptr = leaf_keys_ptr(node as *mut MapNode, ty);
-                let values_ptr = leaf_values_ptr(node as *mut MapNode, ty);
-                let new_keys_ptr = leaf_keys_ptr(new_leaf, ty);
-                let new_values_ptr = leaf_values_ptr(new_leaf, ty);
-
-                crate::c::impls::clone::clone_array(rt, keys_ptr, new_keys_ptr, len as usize, ty.key)?;
-                crate::c::impls::clone::clone_array(rt, values_ptr, new_values_ptr, len as usize, ty.value)?;
+                Entries::leaf(new_leaf, ty).clone_from(
+                    rt, Entries::leaf(node as *mut MapNode, ty), len as usize, ty)?;
 
                 // Collect this leaf in order (left-to-right traversal).
                 leaves.push(new_leaf);
@@ -2138,16 +1843,13 @@ pub unsafe fn btreemap_build_from_sorted_slices(
             *next_leaf_ptr = std::ptr::null_mut();
 
             // Move keys and values from input buffers to leaf.
-            let keys_array = leaf_node.add(leaf_layout.keys_offset as usize);
-            let values_array = leaf_node.add(leaf_layout.values_offset as usize);
+            let entries = Entries::leaf(leaf_node as *mut MapNode, ty);
             for i in 0..leaf_entries {
-                let key_src = keys_ptr.add((entry_idx + i) * key_size);
-                let key_dst = keys_array.add(i * key_size);
-                std::ptr::copy_nonoverlapping(key_src, key_dst, key_size);
-
-                let value_src = values_ptr.add((entry_idx + i) * value_size);
-                let value_dst = values_array.add(i * value_size);
-                std::ptr::copy_nonoverlapping(value_src, value_dst, value_size);
+                entries.put(
+                    i,
+                    keys_ptr.add((entry_idx + i) * key_size),
+                    values_ptr.add((entry_idx + i) * value_size),
+                );
             }
 
             leaves.push(leaf_node as *mut MapNode);
@@ -2194,8 +1896,7 @@ pub unsafe fn btreemap_build_from_sorted_slices(
                 *internal_node = MapNodeTag::Internal as u8;
                 *(internal_node.add(4) as *mut u32) = (num_children - 1) as u32;
 
-                // Get pointers to keys and child_ptrs arrays.
-                let keys_array = internal_node.add(internal_layout.keys_offset as usize);
+                let entries = Entries::internal(internal_node as *mut MapNode, ty);
                 let child_ptrs_array = internal_node.add(internal_layout.child_ptrs_offset as usize) as *mut *mut MapNode;
 
                 // Set child pointers.
@@ -2209,16 +1910,8 @@ pub unsafe fn btreemap_build_from_sorted_slices(
                 // subtree only, and separating by it sent lookups for
                 // everything in its first subtree to the wrong child.
                 for i in 1..num_children {
-                    let first_key_src = leaf_keys_ptr(leftmost_leaf(current_level[child_idx + i], ty), ty);
-
-                    let key_dest = keys_array.add((i - 1) * key_size);
-                    // Clone the key for the internal node.
-                    crate::c::impls::clone::clone_value(
-                        rt,
-                        first_key_src,
-                        ty.key.as_ref(),
-                        key_dest,
-                    )?;
+                    let first = Entries::leaf(leftmost_leaf(current_level[child_idx + i], ty), ty).key(0);
+                    entries.clone_key_in(rt, i - 1, first, ty.key)?;
                 }
 
                 parents.push(internal_node as *mut MapNode);
@@ -2325,7 +2018,8 @@ pub unsafe fn btreemap_cursor_begin_impl(
             (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), 0)
         } else {
             let leaf = leftmost_leaf(root, ty);
-            (leaf, leaf_keys_ptr(leaf, ty), leaf_values_ptr(leaf, ty), read_node_len(leaf))
+            let entries = Entries::leaf(leaf, ty);
+            (leaf, entries.keys(), entries.values(), read_node_len(leaf))
         };
         cursor_out.write(rtdt::TreeCursor {
             leaf: leaf as *const u8,
