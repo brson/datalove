@@ -593,12 +593,37 @@ pub struct String {
 /// compares prefixes in line and reads a key's bytes only where they tie.
 /// Padding ties a string with its extension by zeros, as it does `"ab"` with
 /// `"ab\0"`, and so a tie says nothing.
+///
+/// A node takes the prefix of each key's bytes after the first `skip`
+/// (`MapNode::skip`), which all its keys share, and so do all the keys a
+/// search brings to it: every key between two separators shares their
+/// common prefix. Keys that share their first eight bytes, as paths and
+/// generated names do, then differ in their prefixes too.
+///
+/// Eight bytes or more are one load. Fewer are assembled a byte at a time,
+/// since a copy of a length the compiler cannot see is a call to libc's
+/// `memcpy`, which a search made for every node it passed.
 #[inline]
 pub fn string_prefix(bytes: &[u8]) -> u64 {
-    let mut prefix = [0u8; 8];
-    let n = bytes.len().min(8);
-    prefix[..n].copy_from_slice(&bytes[..n]);
-    u64::from_be_bytes(prefix)
+    if let Some(first) = bytes.first_chunk::<8>() {
+        return u64::from_be_bytes(*first);
+    }
+    let mut prefix = 0u64;
+    for (i, &byte) in bytes.iter().enumerate() {
+        prefix |= (byte as u64) << (56 - 8 * i);
+    }
+    prefix
+}
+
+/// How many leading bytes two strings share, up to `u16::MAX`, the most a
+/// node's `skip` holds.
+///
+/// A node's skip is this of the separators on either side of it, and any
+/// smaller count is as true of its keys, so the cap loses only prefixes.
+#[inline]
+pub fn common_prefix_len(a: &[u8], b: &[u8]) -> usize {
+    let n = a.len().min(b.len()).min(u16::MAX as usize);
+    a[..n].iter().zip(&b[..n]).position(|(x, y)| x != y).unwrap_or(n)
 }
 
 impl String {
@@ -637,9 +662,11 @@ impl String {
         unsafe { std::slice::from_raw_parts(self.data, self.size.as_usize()) }
     }
 
-    /// Its first eight bytes, as `string_prefix` reads them.
-    pub fn prefix(&self) -> u64 {
-        string_prefix(self.as_bytes())
+    /// Its eight bytes after the first `skip`, as `string_prefix` reads
+    /// them. Panics if it is shorter than `skip`, which a node's keys never
+    /// are.
+    pub fn prefix_after(&self, skip: usize) -> u64 {
+        string_prefix(&self.as_bytes()[skip..])
     }
 
     /// Its length in bytes.
@@ -739,6 +766,9 @@ pub const fn node_min_len(capacity: u32) -> u32 {
 #[repr(C)]
 pub struct MapNode {
     pub tag: MapNodeTag,
+    /// How many bytes of each key a node of string keys passes over before
+    /// the prefix it keeps; 0 in any other node. See `string_prefix`.
+    pub skip: u16,
     pub len: u32,
     // Variable-sized data follows (use compute_map_*_node_layout to determine offsets):
     // Internal: padding, [prefixes[CAPACITY]], keys[CAPACITY], padding, child_ptrs[CAPACITY+1]
@@ -768,6 +798,9 @@ pub struct Set {
 #[repr(C)]
 pub struct SetNode {
     pub tag: SetNodeTag,
+    /// How many bytes of each key a node of string keys passes over before
+    /// the prefix it keeps; 0 in any other node. See `string_prefix`.
+    pub skip: u16,
     pub len: u32,
     // Variable-sized data follows (use compute_set_*_node_layout to determine offsets):
     // Internal: padding, [prefixes[CAPACITY]], keys[CAPACITY], padding, child_ptrs[CAPACITY+1]
@@ -999,6 +1032,8 @@ const _: () = {
     assert!(std::mem::offset_of!(Set, root) == std::mem::offset_of!(Map, root));
     assert!(std::mem::offset_of!(Set, len) == std::mem::offset_of!(Map, len));
     assert!(std::mem::offset_of!(SetNode, tag) == std::mem::offset_of!(MapNode, tag));
+    assert!(std::mem::offset_of!(SetNode, skip) == std::mem::offset_of!(MapNode, skip));
+    assert!(std::mem::size_of::<SetNode>() == std::mem::size_of::<MapNode>());
     assert!(SetNodeTag::Internal as u8 == MapNodeTag::Internal as u8);
     assert!(SetNodeTag::Leaf as u8 == MapNodeTag::Leaf as u8);
 };
@@ -1730,5 +1765,38 @@ mod kani_proofs {
         if string_prefix(a) < string_prefix(b) {
             assert!(a < b);
         }
+    }
+
+    /// The same of the prefixes a node keeps after a skip, of two strings
+    /// that share the bytes skipped.
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn prefixes_after_a_skip_order_as_their_strings() {
+        let a: [u8; 11] = kani::any();
+        let b: [u8; 11] = kani::any();
+        let (a_len, b_len, skip): (usize, usize, usize) = (kani::any(), kani::any(), kani::any());
+        kani::assume(a_len <= 11 && b_len <= 11 && skip <= 2 && skip <= a_len && skip <= b_len);
+        let (a, b) = (&a[..a_len], &b[..b_len]);
+        kani::assume(a[..skip] == b[..skip]);
+        if string_prefix(&a[skip..]) < string_prefix(&b[skip..]) {
+            assert!(a < b);
+        }
+    }
+
+    /// Every string between two others shares their common prefix, which is
+    /// what lets a node skip it: a search brings a node only keys between the
+    /// separators on either side of it, and keeps only such keys in it.
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn strings_between_two_share_their_common_prefix() {
+        let lo: [u8; 4] = kani::any();
+        let hi: [u8; 4] = kani::any();
+        let x: [u8; 4] = kani::any();
+        let (lo_len, hi_len, x_len): (usize, usize, usize) = (kani::any(), kani::any(), kani::any());
+        kani::assume(lo_len <= 4 && hi_len <= 4 && x_len <= 4);
+        let (lo, hi, x) = (&lo[..lo_len], &hi[..hi_len], &x[..x_len]);
+        kani::assume(lo <= x && x < hi);
+        let n = common_prefix_len(lo, hi);
+        assert!(x.len() >= n && x[..n] == lo[..n]);
     }
 }

@@ -53,7 +53,7 @@ home here.
   - [The C backend emits code the size of the data](#the-c-backend-emits-code-the-size-of-the-data)
   - [A script's data const is copied into the unit that declares it](#a-scripts-data-const-is-copied-into-the-unit-that-declares-it)
   - [The allocator keeps every block it has ever handed out](#the-allocator-keeps-every-block-it-has-ever-handed-out)
-  - [String keys that share their first eight bytes are each a pointer chased](#string-keys-that-share-their-first-eight-bytes-are-each-a-pointer-chased)
+  - [An `int` or compound key a search passes is a pointer chased](#an-int-or-compound-key-a-search-passes-is-a-pointer-chased)
 
 - [Compilation and incrementality](#compilation-and-incrementality)
   - [Pruning stops at the module](#pruning-stops-at-the-module)
@@ -708,57 +708,23 @@ reused, that is one system call per *live* block, not one per allocation.
 Above 128 KiB each allocation is mapped on its own, and the last four freed
 mappings (at most 32 MiB) are kept for reuse.
 
-### String keys that share their first eight bytes are each a pointer chased
+### An `int` or compound key a search passes is a pointer chased
 
-**Partly fixed, December 2026: keys that differ in their first eight bytes no
-longer are; keys that share them are slower than before.** A map or set node
-holds its `string` keys as headers, pointer, length and capacity, so the
-bytes of each key are elsewhere on the heap, and a search that compared them
-took a likely cache miss for every key it passed, at every level. A string
-key was costly enough that a `string`-keyed map was fastest with internal
-nodes of 5 keys, where a `u32`-keyed one wanted 11 or more; that experiment
-is in [plan-allocator.md](plan-allocator.md#as-built).
+**Reasoned from the code, December 2026.** A B-tree node keeps an 8-byte
+prefix of each `string` key, so a search reads a string key's bytes only
+where prefixes tie ([btree.md](btree.md)). No other key gets one. An `int`
+key holds its limbs out of line, and a tuple or struct key that begins with a
+string holds the string's bytes out of line, so a search through a large map
+of either takes a likely cache miss for every key it passes, as string keys
+did before (about one L2 miss a key compared, in `benchvs/maps`).
 
-So a node whose keys are strings now keeps the first eight bytes of each
-beside them (`rtdt::string_prefix`, big-endian and padded with zeros, so two
-compare as `u64`s as the strings do). Where `rtdt::layout::key_prefixed` says
-so, the layouts put an array of prefixes after the node's header, and
-`prefixes_offset` says where, 0 for a node without. `Entries`
-(`crates/datalove-rt/src/c/impls/btree_entries.rs`) makes and moves them with
-the keys. `scan_prefixed` in `btreemap.rs` scans the prefixes for the run of
-keys that tie with the probe's, and reads the bytes of only those, bisecting
-the run. Two tied strings of eight bytes or fewer order by length, and their
-bytes are not read at all. Against the commit before, under the JIT:
-
-| | Instructions | Cycles |
-|---|---|---|
-| `benchvs/maps` | -34% | -16% |
-| `benchvs/wordfreq` | -23% | -14% |
-| divan bench, `#{string}` | +4% | +25% to +35% |
-| divan bench, `%{string -> u32}` | +4% | +25% to +35% |
-
-`ordered`, `json` and the store demo did not move. Cycles on the shared
-machine varied by 10% between runs; instructions did not.
-
-The divan bench's keys, `key number 0000001234`, all share their first eight
-bytes. Every prefix ties, the run is the whole node, and the search reads the
-prefixes for nothing, then the key headers at the bisection's scattered
-points rather than in order. It compares 35% fewer keys than the scan did but
-takes 25% more L1 misses. Scanning the run in order instead was worse, and so
-was keeping a prefixed leaf in the block an unprefixed one takes, ten
-entries rather than twenty; the leaves' size is not the cost.
-
-Keys that share a long prefix are common: paths, URLs, generated names. The
-fix for them is to store each node's common prefix once and the next eight
-bytes of each key (prefix truncation). Every key a search routes to a node
-lies between the separators above it, and so shares their common prefix, so
-the probe need not be checked against it. The node would keep how many bytes
-it skips, which fits in the three bytes of padding between its tag and its
-length. A split may lengthen the common prefix and a merge or a borrow may
-shorten it, and either recomputes the node's prefixes from its keys' bytes.
-
-An `int` key, whose limbs are out of line, has the same cost and no prefix;
-`string` is the common case.
+The fix is the same: a prefix of the key's order kept beside it. For an
+`int`, its sign and top limb; for a compound key, its first field's prefix,
+which `layout::key_prefixed` and `TyGraph::key_prefixed` would have to agree
+on from the key's type rather than its tag alone. A compound key's skip needs
+the common prefix of its first fields to be all of its order up to there,
+which holds only while the first fields of the fences differ. No benchmark
+has a map of either.
 
 ## Compilation and incrementality
 

@@ -26,6 +26,7 @@
 - [Salsa: idiomatic and effective use](salsa-patterns.md)
 - [Where Compile Time Goes](compile-time.md)
 - [Testing Under Miri](miri.md)
+- [String Keys in the Runtime's B-Trees](btree.md)
 - [Bounded Proofs Under Kani](kani.md)
 - [Coverage-Guided Fuzzing](fuzzing.md)
 

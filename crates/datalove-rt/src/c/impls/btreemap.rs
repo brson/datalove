@@ -35,6 +35,13 @@ pub(crate) struct MapTy<'a> {
 }
 
 impl<'a> MapTy<'a> {
+    /// Whether the map's nodes keep prefixes of their keys, which are then
+    /// strings.
+    #[inline]
+    pub fn prefixed(&self) -> bool {
+        self.leaf.prefixes_offset != 0
+    }
+
     pub fn of(map_tydesc: rtdt::TyDescRef<'a>) -> MapTy<'a> {
         MapTy {
             key: map_tydesc.map_key_ty(),
@@ -92,27 +99,75 @@ impl<'a> MapTy<'a> {
 /// On the stack: it was a `Vec`, allocated by every insert. A non-root node has
 /// at least `node_min_len(NODE_BASE_CAPACITY) + 1` children, and a set's the same, so a tree of as many
 /// entries as an index can count is well under this deep.
+///
+/// Each node is kept with its fences, which a split of it lays its halves'
+/// skips by.
 pub(crate) struct NodePath<N> {
-    nodes: [*mut N; 32],
+    nodes: [(*mut N, Fences); 32],
     len: usize,
 }
 
 impl<N> NodePath<N> {
     pub(crate) fn new() -> Self {
-        NodePath { nodes: [std::ptr::null_mut(); 32], len: 0 }
+        NodePath { nodes: [(std::ptr::null_mut(), Fences::NONE); 32], len: 0 }
     }
 
-    pub(crate) fn push(&mut self, node: *mut N) {
+    pub(crate) fn push(&mut self, node: *mut N, fences: Fences) {
         assert!(self.len < self.nodes.len(), "a tree deeper than any index can fill");
-        self.nodes[self.len] = node;
+        self.nodes[self.len] = (node, fences);
         self.len += 1;
     }
 }
 
 impl<N> std::ops::Deref for NodePath<N> {
-    type Target = [*mut N];
-    fn deref(&self) -> &[*mut N] {
+    type Target = [(*mut N, Fences)];
+    fn deref(&self) -> &[(*mut N, Fences)] {
         &self.nodes[..self.len]
+    }
+}
+
+/// The separators on either side of a node, the nearest below and above it
+/// among its ancestors' keys, between which all its keys are: the lower
+/// inclusive and the upper not. A null fence is none, at the tree's edge.
+///
+/// Only the nodes of string keys use them: the common prefix of a node's
+/// fences is the skip its keys' prefixes are taken after. Each fence points
+/// at a key in an ancestor, so it is good until that ancestor changes; an
+/// insert splits a node before its parent, and a remove fixes a node before
+/// returning to its parent, so the fences in use are always above what is
+/// changing.
+#[derive(Copy, Clone)]
+pub(crate) struct Fences {
+    lo: *const u8,
+    hi: *const u8,
+}
+
+impl Fences {
+    /// The root's, which has none.
+    const NONE: Fences = Fences { lo: std::ptr::null(), hi: std::ptr::null() };
+
+    /// The fences of child `i` of an internal node with these fences and
+    /// `len` keys.
+    #[inline]
+    unsafe fn child(self, entries: Entries, len: usize, i: usize) -> Fences {
+        unsafe {
+            Fences {
+                lo: if i == 0 { self.lo } else { entries.key(i - 1) },
+                hi: if i == len { self.hi } else { entries.key(i) },
+            }
+        }
+    }
+
+    /// The skip for a node between these fences: the bytes every key
+    /// between them shares, none at the tree's edge.
+    unsafe fn skip(self) -> usize {
+        if self.lo.is_null() || self.hi.is_null() {
+            return 0;
+        }
+        unsafe {
+            let (lo, hi) = (&*(self.lo as *const rtdt::String), &*(self.hi as *const rtdt::String));
+            rtdt::common_prefix_len(lo.as_bytes(), hi.as_bytes())
+        }
     }
 }
 
@@ -186,16 +241,18 @@ unsafe fn scan_by(
 /// A key whose prefix differs from the probe's orders as its prefix does, so a
 /// scan of the prefixes, in the node, finds the run of keys whose prefixes tie
 /// with the probe's, and only those keys' bytes, which are elsewhere on the
-/// heap, are read. The run is bisected: where keys share their first eight
-/// bytes, as `key number 0000001234` do, it is the whole node, and a scan of
-/// it compared as many keys as a node without prefixes and read the prefixes
-/// besides. Where they do not, it is a key or none.
+/// heap, are read. The prefixes are of the bytes after the node's skip, which
+/// its keys and the probe share, so keys that share their first bytes, as
+/// `key number 0000001234` do, still differ in their prefixes far enough down
+/// the tree. Where they tie anyway the run is bisected; where they do not, it
+/// is a key or none.
 #[inline(always)]
 unsafe fn scan_prefixed(entries: Entries, len: usize, key: *const u8) -> std::result::Result<usize, usize> {
     unsafe {
         debug_assert!(!entries.prefixes().is_null(), "a node of string keys keeps their prefixes");
         let probe = &*(key as *const rtdt::String);
-        let prefix = probe.prefix();
+        let skip = entries.skip();
+        let prefix = probe.prefix_after(skip);
         let prefixes = entries.prefixes();
         let mut lo = 0;
         while lo < len && *prefixes.add(lo) < prefix {
@@ -207,7 +264,7 @@ unsafe fn scan_prefixed(entries: Entries, len: usize, key: *const u8) -> std::re
         }
         while lo < hi {
             let mid = lo + (hi - lo) / 2;
-            match cmp_tied(probe, &*(entries.key(mid) as *const rtdt::String)) {
+            match cmp_tied(probe, &*(entries.key(mid) as *const rtdt::String), skip) {
                 std::cmp::Ordering::Less => hi = mid,
                 std::cmp::Ordering::Greater => lo = mid + 1,
                 std::cmp::Ordering::Equal => return Ok(mid),
@@ -217,16 +274,18 @@ unsafe fn scan_prefixed(entries: Entries, len: usize, key: *const u8) -> std::re
     }
 }
 
-/// Two strings whose prefixes tie.
+/// Two strings whose prefixes after `skip` tie, and which share their
+/// first `skip` bytes.
 ///
-/// Two of eight bytes or fewer differ, if at all, only in how many zeros the
-/// shorter lacks, and so order by length without reading their bytes.
+/// Two with eight bytes or fewer past those differ, if at all, only in how
+/// many zeros the shorter lacks, and so order by length without reading their
+/// bytes.
 #[inline(always)]
-fn cmp_tied(a: &rtdt::String, b: &rtdt::String) -> std::cmp::Ordering {
-    if a.len() <= 8 && b.len() <= 8 {
+fn cmp_tied(a: &rtdt::String, b: &rtdt::String, skip: usize) -> std::cmp::Ordering {
+    if a.len() - skip <= 8 && b.len() - skip <= 8 {
         a.len().cmp(&b.len())
     } else {
-        a.as_bytes().cmp(b.as_bytes())
+        a.as_bytes()[skip..].cmp(&b.as_bytes()[skip..])
     }
 }
 
@@ -288,6 +347,7 @@ unsafe fn alloc_internal_node(
 
         // Initialize header.
         write_node_tag(node, MapNodeTag::Internal);
+        (*node).skip = 0;
         write_node_len(node, 0);
 
         Ok(node)
@@ -309,6 +369,7 @@ unsafe fn alloc_leaf_node(
 
         // Initialize header.
         write_node_tag(node, MapNodeTag::Leaf);
+        (*node).skip = 0;
         write_node_len(node, 0);
 
         // Initialize next_leaf pointer to null.
@@ -638,18 +699,19 @@ unsafe fn leaf_insert_or_update(
 unsafe fn split_leaf(
     rt: &mut RtLocal,
     leaf: *mut MapNode,
+    fences: Fences,
     key: *const u8,
     value: *const u8,
     ty: MapTy,
 ) -> RtResult<SplitInfo> {
     unsafe {
-        // Allocate a new sibling leaf.
+        // Allocate a new sibling leaf, which takes the half it is given
+        // with the skip they had.
         let new_leaf = alloc_leaf_node(rt, ty)?;
+        let new_entries = Entries::leaf(new_leaf, ty).set_skip(Entries::leaf(leaf, ty).skip(), 0);
 
         let capacity = ty.leaf.capacity;
         let split_point = (capacity / 2) as usize;
-
-        let new_entries = Entries::leaf(new_leaf, ty);
 
         // Move upper half to new leaf.
         let move_count = capacity as usize - split_point;
@@ -689,6 +751,9 @@ unsafe fn split_leaf(
         };
         assert_ne!(insert_result, LeafInsertResult::NeedsSplit, "half a leaf has room for one more");
 
+        let separator = separator_key_buf.as_ptr();
+        set_split_skips(leaf, new_leaf, Entries::leaf, fences, separator, ty);
+
         Ok(SplitInfo {
             separator_key_buf,
             new_node: new_leaf,
@@ -707,6 +772,7 @@ unsafe fn split_leaf(
 unsafe fn insert_into_internal(
     rt: &mut RtLocal,
     node: *mut MapNode,
+    fences: Fences,
     separator_key: &[u8],
     right_child: *mut MapNode,
     ty: MapTy,
@@ -716,7 +782,7 @@ unsafe fn insert_into_internal(
 
         if len >= ty.internal.capacity {
             // Node is full, need to split.
-            return Ok(core::option::Option::Some(split_internal_node(rt, node, separator_key, right_child, ty)?));
+            return Ok(core::option::Option::Some(split_internal_node(rt, node, fences, separator_key, right_child, ty)?));
         }
 
         let entries = Entries::internal(node, ty);
@@ -748,13 +814,16 @@ unsafe fn insert_into_internal(
 unsafe fn split_internal_node(
     rt: &mut RtLocal,
     node: *mut MapNode,
+    fences: Fences,
     pending_key: &[u8],
     pending_child: *mut MapNode,
     ty: MapTy,
 ) -> RtResult<SplitInfo> {
     unsafe {
-        // Allocate a new sibling internal node.
+        // Allocate a new sibling internal node, which takes the half it is
+        // given with the skip they had.
         let new_node = alloc_internal_node(rt, ty)?;
+        let _ = Entries::internal(new_node, ty).set_skip(Entries::internal(node, ty).skip(), 0);
 
         let capacity = ty.internal.capacity;
         let split_point = (capacity / 2) as usize;
@@ -789,17 +858,21 @@ unsafe fn split_internal_node(
         // Now insert the pending key/child into the appropriate node.
         let cmp_result = ty.ord.cmp(pending_key.as_ptr(), separator_key_buf.as_ptr());
 
+        // Neither half is full, so neither splits, and their fences go
+        // unread.
         let insert_result = match cmp_result {
             crate::c::RtOrdering::Less => {
-                insert_into_internal(rt, node, pending_key, pending_child, ty)?
+                insert_into_internal(rt, node, Fences::NONE, pending_key, pending_child, ty)?
             }
             _ => {
-                insert_into_internal(rt, new_node, pending_key, pending_child, ty)?
+                insert_into_internal(rt, new_node, Fences::NONE, pending_key, pending_child, ty)?
             }
         };
 
         // After split, there should be room - if not, something is very wrong.
         assert!(insert_result.is_none(), "Split didn't make room for insertion");
+
+        set_split_skips(node, new_node, Entries::internal, fences, separator_key_buf.as_ptr(), ty);
 
         Ok(SplitInfo {
             separator_key_buf,
@@ -807,6 +880,32 @@ unsafe fn split_internal_node(
             // Internal node splits always represent new separator insertions.
             insert_result: LeafInsertResult::Inserted,
         })
+    }
+}
+
+/// Raise the skips of the two halves of a split node, `left` and `right`
+/// either side of `separator`, to the common prefixes of their fences, which
+/// are narrower than the node's were.
+///
+/// Each half has the node's skip until then, which is as true of its keys
+/// but leaves the prefixes of keys that share more than it tying. A tree
+/// grows by splits, so this is where its nodes' skips grow too.
+unsafe fn set_split_skips(
+    left: *mut MapNode,
+    right: *mut MapNode,
+    entries: unsafe fn(*mut MapNode, MapTy) -> Entries,
+    fences: Fences,
+    separator: *const u8,
+    ty: MapTy,
+) {
+    if !ty.prefixed() {
+        return;
+    }
+    unsafe {
+        let left_skip = Fences { lo: fences.lo, hi: separator }.skip();
+        let _ = entries(left, ty).set_skip(left_skip, read_node_len(left) as usize);
+        let right_skip = Fences { lo: separator, hi: fences.hi }.skip();
+        let _ = entries(right, ty).set_skip(right_skip, read_node_len(right) as usize);
     }
 }
 
@@ -958,14 +1057,14 @@ pub(crate) unsafe fn insert(
 
         // Find the leaf where the key should be inserted, keeping track of the path.
         let mut path = NodePath::new();
-        let leaf = find_leaf_with_path(root, key_ptr, ty, &mut path);
+        let (leaf, fences) = find_leaf_with_path(root, key_ptr, ty, &mut path);
 
         let inserted = match leaf_insert_or_update(rt, leaf, key_ptr, val_ptr, ty) {
             LeafInsertResult::Updated => false,
             LeafInsertResult::Inserted => true,
             LeafInsertResult::NeedsSplit => {
                 // Leaf is full, need to split and propagate up.
-                let split_info = split_leaf(rt, leaf, key_ptr, val_ptr, ty)?;
+                let split_info = split_leaf(rt, leaf, fences, key_ptr, val_ptr, ty)?;
                 let inserted = split_info.insert_result == LeafInsertResult::Inserted;
                 propagate_split_up(rt, &mut (*map_ptr).root, leaf, split_info, &path, ty)?;
                 inserted
@@ -978,29 +1077,33 @@ pub(crate) unsafe fn insert(
     }
 }
 
-/// Find the leaf node where a key should be inserted, tracking the path.
+/// Find the leaf node where a key should be inserted, tracking the path,
+/// and give it with its fences.
 unsafe fn find_leaf_with_path(
     mut node: *mut MapNode,
     key: *const u8,
     ty: MapTy,
     path: &mut NodePath<MapNode>,
-) -> *mut MapNode {
+) -> (*mut MapNode, Fences) {
     unsafe {
+        let mut fences = Fences::NONE;
         loop {
             let tag = read_node_tag(node);
             match tag {
-                MapNodeTag::Leaf => return node,
+                MapNodeTag::Leaf => return (node, fences),
                 MapNodeTag::Internal => {
-                    path.push(node);
+                    path.push(node, fences);
 
-                    let len = read_node_len(node);
+                    let len = read_node_len(node) as usize;
                     let children_ptr = internal_child_ptrs_ptr(node, ty);
 
                     // Find the child to descend into.
                     // In a B+tree, separators represent the minimum key in the right subtree,
                     // so Equal should go right.
-                    let child_idx = child_index(Entries::internal(node, ty), len as usize, key, ty);
+                    let entries = Entries::internal(node, ty);
+                    let child_idx = child_index(entries, len, key, ty);
 
+                    fences = fences.child(entries, len, child_idx);
                     node = *children_ptr.add(child_idx);
                 }
             }
@@ -1014,7 +1117,7 @@ unsafe fn propagate_split_up(
     root_ptr: &mut *const MapNode,
     mut child: *mut MapNode,
     mut split_info: SplitInfo,
-    path: &[*mut MapNode],
+    path: &[(*mut MapNode, Fences)],
     ty: MapTy,
 ) -> RtResult {
     unsafe {
@@ -1038,10 +1141,11 @@ unsafe fn propagate_split_up(
         }
 
         // Walk up the path, inserting separators into parents.
-        for &parent in path.iter().rev() {
+        for &(parent, fences) in path.iter().rev() {
             match insert_into_internal(
                 rt,
                 parent,
+                fences,
                 split_info.separator_key_buf.as_slice(),
                 split_info.new_node,
                 ty,
@@ -1406,19 +1510,23 @@ unsafe fn leaf_remove(
 }
 
 /// Borrow a key from the left sibling.
+///
+/// `skip` is the node's after: its range widens down to the key it takes.
+/// So do the rest below, which take `skip` too.
 unsafe fn borrow_from_left_leaf(
     rt: &mut RtLocal,
     parent: *mut MapNode,
     parent_key_idx: usize,
     left: *mut MapNode,
     node: *mut MapNode,
+    skip: usize,
     ty: MapTy,
 ) -> RtResult {
     unsafe {
         let left_len = read_node_len(left);
         let node_len = read_node_len(node);
 
-        let node_entries = Entries::leaf(node, ty);
+        let node_entries = Entries::leaf(node, ty).set_skip(skip, node_len as usize);
 
         // Shift node's elements right to make room, and move the last
         // element from left to node.
@@ -1443,6 +1551,7 @@ unsafe fn borrow_from_left_internal(
     parent_key_idx: usize,
     left: *mut MapNode,
     node: *mut MapNode,
+    skip: usize,
     ty: MapTy,
 ) {
     unsafe {
@@ -1450,7 +1559,7 @@ unsafe fn borrow_from_left_internal(
         let node_len = read_node_len(node);
         let left_entries = Entries::internal(left, ty);
         let left_children_ptr = internal_child_ptrs_ptr(left, ty);
-        let node_entries = Entries::internal(node, ty);
+        let node_entries = Entries::internal(node, ty).set_skip(skip, node_len as usize);
         let node_children_ptr = internal_child_ptrs_ptr(node, ty);
         let parent_entries = Entries::internal(parent, ty);
 
@@ -1484,10 +1593,12 @@ unsafe fn borrow_from_right_internal(
     parent_key_idx: usize,
     node: *mut MapNode,
     right: *mut MapNode,
+    skip: usize,
     ty: MapTy,
 ) {
     unsafe {
         let node_len = read_node_len(node);
+        let node_entries = Entries::internal(node, ty).set_skip(skip, node_len as usize);
         let right_len = read_node_len(right);
         let node_children_ptr = internal_child_ptrs_ptr(node, ty);
         let right_entries = Entries::internal(right, ty);
@@ -1495,7 +1606,7 @@ unsafe fn borrow_from_right_internal(
         let parent_entries = Entries::internal(parent, ty);
 
         // Move parent separator down to node.
-        parent_entries.move_to(parent_key_idx, Entries::internal(node, ty), node_len as usize, 1);
+        parent_entries.move_to(parent_key_idx, node_entries, node_len as usize, 1);
 
         // Move first child pointer from right to node.
         let right_first_child = *right_children_ptr.add(0);
@@ -1526,6 +1637,7 @@ unsafe fn borrow_from_right_leaf(
     parent_key_idx: usize,
     node: *mut MapNode,
     right: *mut MapNode,
+    skip: usize,
     ty: MapTy,
 ) -> RtResult {
     unsafe {
@@ -1533,9 +1645,10 @@ unsafe fn borrow_from_right_leaf(
         let right_len = read_node_len(right);
 
         let right_entries = Entries::leaf(right, ty);
+        let node_entries = Entries::leaf(node, ty).set_skip(skip, node_len as usize);
 
         // Move first element from right to node, and shift right's left.
-        right_entries.move_to(0, Entries::leaf(node, ty), node_len as usize, 1);
+        right_entries.move_to(0, node_entries, node_len as usize, 1);
         right_entries.shift(1, 0, (right_len - 1) as usize);
 
         write_node_len(node, node_len + 1);
@@ -1556,12 +1669,13 @@ unsafe fn merge_with_left_internal(
     parent_key_idx: usize,
     left: *mut MapNode,
     node: *mut MapNode,
+    skip: usize,
     ty: MapTy,
 ) {
     unsafe {
         let left_len = read_node_len(left);
         let node_len = read_node_len(node);
-        let left_entries = Entries::internal(left, ty);
+        let left_entries = Entries::internal(left, ty).set_skip(skip, left_len as usize);
         let left_children_ptr = internal_child_ptrs_ptr(left, ty);
         let node_children_ptr = internal_child_ptrs_ptr(node, ty);
 
@@ -1591,6 +1705,7 @@ unsafe fn merge_with_left_leaf(
     rt: &mut RtLocal,
     left: *mut MapNode,
     node: *mut MapNode,
+    skip: usize,
     ty: MapTy,
 ) {
     unsafe {
@@ -1598,7 +1713,8 @@ unsafe fn merge_with_left_leaf(
         let node_len = read_node_len(node);
 
         // Move all elements from node to left.
-        Entries::leaf(node, ty).move_to(0, Entries::leaf(left, ty), left_len as usize, node_len as usize);
+        let left_entries = Entries::leaf(left, ty).set_skip(skip, left_len as usize);
+        Entries::leaf(node, ty).move_to(0, left_entries, left_len as usize, node_len as usize);
 
         write_node_len(left, left_len + node_len);
 
@@ -1645,10 +1761,15 @@ unsafe fn internal_remove_key(
     }
 }
 
-/// Fix underflow in a child of an internal node.
+/// Fix underflow in a child of an internal node, `parent`, between `fences`.
+///
+/// The node that takes keys, from a sibling or by a merge, covers more than
+/// it did, and its skip is lowered to the common prefix of its new fences
+/// before they move in, which all its keys then share.
 unsafe fn fix_underflow(
     rt: &mut RtLocal,
     parent: *mut MapNode,
+    fences: Fences,
     child_idx: usize,
     ty: MapTy,
 ) -> RtResult<RemoveResult> {
@@ -1657,6 +1778,14 @@ unsafe fn fix_underflow(
         let children_ptr = internal_child_ptrs_ptr(parent, ty);
         let child = *children_ptr.add(child_idx);
         let child_tag = read_node_tag(child);
+        let parent_entries = Entries::internal(parent, ty);
+        let fences_of = |i: usize| fences.child(parent_entries, parent_len as usize, i);
+        let key_of = |node: *mut MapNode, i: usize| match child_tag {
+            MapNodeTag::Leaf => Entries::leaf(node, ty).key(i),
+            MapNodeTag::Internal => Entries::internal(node, ty).key(i),
+        };
+        // The skip of a node between `lo` and `hi`, in a map that keeps any.
+        let skip = |lo: *const u8, hi: *const u8| if ty.prefixed() { Fences { lo, hi }.skip() } else { 0 };
 
         // Try to borrow from left sibling.
         if child_idx > 0 {
@@ -1664,6 +1793,8 @@ unsafe fn fix_underflow(
             let left_len = read_node_len(left);
 
             if left_len > ty.min_len(&child_tag) {
+                // The node's lower fence becomes the key it takes.
+                let skip = skip(key_of(left, left_len as usize - 1), fences_of(child_idx).hi);
                 match child_tag {
                     MapNodeTag::Leaf => {
                         borrow_from_left_leaf(
@@ -1672,6 +1803,7 @@ unsafe fn fix_underflow(
                             child_idx - 1,
                             left,
                             child,
+                            skip,
                             ty,
                         )?;
                     }
@@ -1682,6 +1814,7 @@ unsafe fn fix_underflow(
                             child_idx - 1,
                             left,
                             child,
+                            skip,
                             ty,
                         );
                     }
@@ -1696,6 +1829,14 @@ unsafe fn fix_underflow(
             let right_len = read_node_len(right);
 
             if right_len > ty.min_len(&child_tag) {
+                // The node's upper fence becomes the right sibling's least
+                // key after: a leaf's second, which its first leaves behind,
+                // or an internal node's first, which moves up.
+                let next = match child_tag {
+                    MapNodeTag::Leaf => 1,
+                    MapNodeTag::Internal => 0,
+                };
+                let skip = skip(fences_of(child_idx).lo, key_of(right, next));
                 match child_tag {
                     MapNodeTag::Leaf => {
                         borrow_from_right_leaf(
@@ -1704,6 +1845,7 @@ unsafe fn fix_underflow(
                             child_idx,
                             child,
                             right,
+                            skip,
                             ty,
                         )?;
                     }
@@ -1714,6 +1856,7 @@ unsafe fn fix_underflow(
                             child_idx,
                             child,
                             right,
+                            skip,
                             ty,
                         );
                     }
@@ -1726,13 +1869,14 @@ unsafe fn fix_underflow(
         if child_idx > 0 {
             // Merge with left sibling.
             let left = *children_ptr.add(child_idx - 1);
+            let skip = skip(fences_of(child_idx - 1).lo, fences_of(child_idx).hi);
             let moved_out = match child_tag {
                 MapNodeTag::Leaf => {
-                    merge_with_left_leaf(rt, left, child, ty);
+                    merge_with_left_leaf(rt, left, child, skip, ty);
                     false
                 }
                 MapNodeTag::Internal => {
-                    merge_with_left_internal(rt, parent, child_idx - 1, left, child, ty);
+                    merge_with_left_internal(rt, parent, child_idx - 1, left, child, skip, ty);
                     true
                 }
             };
@@ -1740,13 +1884,14 @@ unsafe fn fix_underflow(
         } else {
             // Merge with right sibling.
             let right = *children_ptr.add(child_idx + 1);
+            let skip = skip(fences_of(child_idx).lo, fences_of(child_idx + 1).hi);
             let moved_out = match child_tag {
                 MapNodeTag::Leaf => {
-                    merge_with_left_leaf(rt, child, right, ty);
+                    merge_with_left_leaf(rt, child, right, skip, ty);
                     false
                 }
                 MapNodeTag::Internal => {
-                    merge_with_left_internal(rt, parent, child_idx, child, right, ty);
+                    merge_with_left_internal(rt, parent, child_idx, child, right, skip, ty);
                     true
                 }
             };
@@ -1767,6 +1912,7 @@ unsafe fn fix_underflow(
 unsafe fn remove_recursive(
     rt: &mut RtLocal,
     node: *mut MapNode,
+    fences: Fences,
     key: *const u8,
     ty: MapTy,
 ) -> RtResult<RemoveResult> {
@@ -1775,16 +1921,17 @@ unsafe fn remove_recursive(
         match tag {
             MapNodeTag::Leaf => Ok(leaf_remove(rt, node, key, ty)),
             MapNodeTag::Internal => {
-                let len = read_node_len(node);
+                let len = read_node_len(node) as usize;
                 let children_ptr = internal_child_ptrs_ptr(node, ty);
-                let child_idx = child_index(Entries::internal(node, ty), len as usize, key, ty);
+                let entries = Entries::internal(node, ty);
+                let child_idx = child_index(entries, len, key, ty);
 
                 let child = *children_ptr.add(child_idx);
-                let result = remove_recursive(rt, child, key, ty)?;
+                let result = remove_recursive(rt, child, fences.child(entries, len, child_idx), key, ty)?;
 
                 match result {
                     RemoveResult::Underflow => {
-                        fix_underflow(rt, node, child_idx, ty)
+                        fix_underflow(rt, node, fences, child_idx, ty)
                     }
                     other => Ok(other),
                 }
@@ -1821,7 +1968,7 @@ pub(crate) unsafe fn remove(rt: &mut RtLocal, map_ptr: *mut Map, key: *const u8,
             return Ok(false);
         }
 
-        let result = remove_recursive(rt, root, key, ty)?;
+        let result = remove_recursive(rt, root, Fences::NONE, key, ty)?;
         if result == RemoveResult::NotFound {
             return Ok(false);
         }
@@ -1866,8 +2013,8 @@ unsafe fn clone_tree_recursive(
                 let len = read_node_len(node);
                 write_node_len(new_node, len);
 
-                Entries::internal(new_node, ty).clone_from(
-                    rt, Entries::internal(node as *mut MapNode, ty), len as usize, ty)?;
+                let src = Entries::internal(node as *mut MapNode, ty);
+                Entries::internal(new_node, ty).set_skip(src.skip(), 0).clone_from(rt, src, len as usize, ty)?;
 
                 // Recursively clone all children.
                 let children_ptr = internal_child_ptrs_ptr(node as *mut MapNode, ty);
@@ -1886,8 +2033,8 @@ unsafe fn clone_tree_recursive(
                 let len = read_node_len(node);
                 write_node_len(new_leaf, len);
 
-                Entries::leaf(new_leaf, ty).clone_from(
-                    rt, Entries::leaf(node as *mut MapNode, ty), len as usize, ty)?;
+                let src = Entries::leaf(node as *mut MapNode, ty);
+                Entries::leaf(new_leaf, ty).set_skip(src.skip(), 0).clone_from(rt, src, len as usize, ty)?;
 
                 // Collect this leaf in order (left-to-right traversal).
                 leaves.push(new_leaf);
@@ -1988,6 +2135,7 @@ pub(crate) unsafe fn build_from_sorted(
 
             // Initialize node header.
             *leaf_node = MapNodeTag::Leaf as u8;
+            (*(leaf_node as *mut MapNode)).skip = 0;
             *(leaf_node.add(4) as *mut u32) = leaf_entries as u32;
 
             // Initialize next_leaf pointer to null (will be linked later).
@@ -2014,7 +2162,7 @@ pub(crate) unsafe fn build_from_sorted(
             *next_leaf_ptr = leaves[i + 1];
         }
 
-        // If only one leaf, it's the root.
+        // If only one leaf, it's the root, whose skip stays 0.
         if leaves.len() == 1 {
             (*map_out).root = leaves[0] as *const MapNode;
             (*map_out).len = rtdt::Index(num_entries);
@@ -2030,6 +2178,9 @@ pub(crate) unsafe fn build_from_sorted(
             if num_nodes == 1 {
                 (*map_out).root = current_level[0] as *const MapNode;
                 (*map_out).len = rtdt::Index(num_entries);
+                if ty.prefixed() {
+                    set_skips(current_level[0], Fences::NONE, ty);
+                }
                 return Ok(());
             }
 
@@ -2046,6 +2197,7 @@ pub(crate) unsafe fn build_from_sorted(
 
                 // Initialize node header: tag = Internal, len = num_children - 1 (number of keys).
                 *internal_node = MapNodeTag::Internal as u8;
+                (*(internal_node as *mut MapNode)).skip = 0;
                 *(internal_node.add(4) as *mut u32) = (num_children - 1) as u32;
 
                 let entries = Entries::internal(internal_node as *mut MapNode, ty);
@@ -2071,6 +2223,28 @@ pub(crate) unsafe fn build_from_sorted(
             }
 
             current_level = parents;
+        }
+    }
+}
+
+/// Give every node below `node`, between `fences`, the skip of its fences,
+/// for a tree built with none.
+///
+/// A bulk build makes its leaves before the separators that will fence them.
+unsafe fn set_skips(node: *mut MapNode, fences: Fences, ty: MapTy) {
+    unsafe {
+        let len = read_node_len(node) as usize;
+        match read_node_tag(node) {
+            MapNodeTag::Leaf => {
+                let _ = Entries::leaf(node, ty).set_skip(fences.skip(), len);
+            }
+            MapNodeTag::Internal => {
+                let entries = Entries::internal(node, ty).set_skip(fences.skip(), len);
+                let children = internal_child_ptrs_ptr(node, ty);
+                for i in 0..=len {
+                    set_skips(*children.add(i), fences.child(entries, len, i), ty);
+                }
+            }
         }
     }
 }

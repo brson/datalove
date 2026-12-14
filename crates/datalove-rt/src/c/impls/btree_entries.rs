@@ -3,10 +3,13 @@
 //!
 //! Every move of a key within a node or between nodes, and every key written
 //! into a node from outside it, goes through here, and the arrays are not
-//! reachable otherwise. A node whose keys are strings keeps the first bytes of
+//! reachable otherwise. A node whose keys are strings keeps eight bytes of
 //! each beside it, `rtdt::string_prefix`, for a search to compare in line
 //! (`rtdt::layout::key_prefixed`), and here is the one place they are made and
-//! moved. Reading a key or a value, or writing a value in place, takes a
+//! moved. They are the bytes after the node's `skip`, which its keys all
+//! share; a key moved between nodes of different skips has its prefix made
+//! again, and `set_skip` makes all of a node's again when its skip changes.
+//! Reading a key or a value, or writing a value in place, takes a
 //! pointer to its slot. Children are not entries: an internal node has one
 //! more of them than keys, and they move by their own counts.
 //!
@@ -21,11 +24,15 @@ use datalove_rtdt::MapNode;
 
 #[derive(Copy, Clone)]
 pub(crate) struct Entries {
+    node: *mut MapNode,
     keys: *mut u8,
     values: *mut u8,
     /// The keys' prefixes, or null in a node that keeps none. A node keeps
     /// them only where its keys are `rtdt::String`s.
     prefixes: *mut u64,
+    /// The node's `skip`, read when this was made; 0 in a node without
+    /// prefixes.
+    skip: usize,
     key_size: usize,
     value_size: usize,
 }
@@ -36,10 +43,13 @@ impl Entries {
     pub(crate) unsafe fn leaf(node: *mut MapNode, ty: MapTy) -> Entries {
         let base = node as *mut u8;
         unsafe {
+            let prefixes = prefixes_at(base, ty.leaf.prefixes_offset);
             Entries {
+                node,
                 keys: base.add(ty.leaf.keys_offset as usize),
                 values: base.add(ty.leaf.values_offset as usize),
-                prefixes: prefixes_at(base, ty.leaf.prefixes_offset),
+                prefixes,
+                skip: skip_of(node, prefixes),
                 key_size: ty.key.size() as usize,
                 value_size: ty.value.size() as usize,
             }
@@ -53,7 +63,8 @@ impl Entries {
         unsafe {
             let keys = base.add(ty.internal.keys_offset as usize);
             let prefixes = prefixes_at(base, ty.internal.prefixes_offset);
-            Entries { keys, values: keys, prefixes, key_size: ty.key.size() as usize, value_size: 0 }
+            let skip = skip_of(node, prefixes);
+            Entries { node, keys, values: keys, prefixes, skip, key_size: ty.key.size() as usize, value_size: 0 }
         }
     }
 
@@ -73,6 +84,18 @@ impl Entries {
     #[inline]
     pub(crate) fn prefixes(&self) -> *const u64 {
         self.prefixes
+    }
+
+    /// How many bytes of each key the prefixes pass over.
+    #[inline]
+    pub(crate) fn skip(&self) -> usize {
+        self.skip
+    }
+
+    /// Whether the node keeps prefixes of its keys.
+    #[inline]
+    pub(crate) fn prefixed(&self) -> bool {
+        !self.prefixes.is_null()
     }
 
     #[inline]
@@ -105,8 +128,14 @@ impl Entries {
         unsafe {
             std::ptr::copy_nonoverlapping(self.key(from), dst.key(to), n * self.key_size);
             std::ptr::copy_nonoverlapping(self.value(from), dst.value(to), n * self.value_size);
-            if !self.prefixes.is_null() {
-                std::ptr::copy_nonoverlapping(self.prefixes.add(from), dst.prefixes.add(to), n);
+            if self.prefixed() {
+                if self.skip == dst.skip {
+                    std::ptr::copy_nonoverlapping(self.prefixes.add(from), dst.prefixes.add(to), n);
+                } else {
+                    for i in to..to + n {
+                        dst.make_prefix(i);
+                    }
+                }
             }
         }
     }
@@ -143,8 +172,9 @@ impl Entries {
     }
 
     /// Clone the first `n` entries of `src` into the start of this node, a
-    /// new one of the same kind.
+    /// new one of the same kind given the same skip.
     pub(crate) unsafe fn clone_from(&self, rt: &mut RtLocal, src: Entries, n: usize, ty: MapTy) -> RtResult {
+        debug_assert_eq!(self.skip, src.skip, "a clone of a node has its skip");
         unsafe {
             crate::c::impls::clone::clone_array(rt, src.keys, self.keys, n, ty.key)?;
             if self.value_size > 0 {
@@ -157,13 +187,42 @@ impl Entries {
         }
     }
 
+    /// Make `skip` the node's, and the prefixes of its first `len` keys
+    /// again if it changes, giving the node's entries as they are after.
+    ///
+    /// Every key the node holds, and every key moved into it after, has to
+    /// share its first `skip` bytes with the rest, as all keys between the
+    /// separators on either side of the node do (`rtdt::common_prefix_len`
+    /// of the two). A node whose keys go on being between those separators
+    /// can keep a smaller skip, at the price of prefixes that tie more.
+    #[must_use]
+    pub(crate) unsafe fn set_skip(self, skip: usize, len: usize) -> Entries {
+        if !self.prefixed() || skip == self.skip {
+            return self;
+        }
+        let entries = Entries { skip, ..self };
+        unsafe {
+            (*self.node).skip = skip as u16;
+            for i in 0..len {
+                entries.make_prefix(i);
+            }
+        }
+        entries
+    }
+
     /// Write the prefix of the key in slot `i`, in a node that keeps them.
     #[inline]
     unsafe fn make_prefix(&self, i: usize) {
-        if !self.prefixes.is_null() {
-            unsafe { *self.prefixes.add(i) = (*(self.key(i) as *const rtdt::String)).prefix() };
+        if self.prefixed() {
+            unsafe { *self.prefixes.add(i) = (*(self.key(i) as *const rtdt::String)).prefix_after(self.skip) };
         }
     }
+}
+
+/// A node's skip, where it keeps prefixes, and otherwise 0.
+#[inline]
+unsafe fn skip_of(node: *mut MapNode, prefixes: *mut u64) -> usize {
+    if prefixes.is_null() { 0 } else { unsafe { (*node).skip as usize } }
 }
 
 /// A node's prefixes at `offset` from `base`, or null where the offset is 0

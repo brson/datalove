@@ -3410,15 +3410,48 @@ impl SetShape {
     }
 
     /// Checks that the prefix a node keeps of its key `i`, if it keeps them,
-    /// is the key's: a node whose keys are strings keeps the first bytes of
-    /// each beside it for a search to compare.
+    /// is the key's after the node's skip: a node whose keys are strings
+    /// keeps eight bytes of each beside it for a search to compare.
     unsafe fn check_prefix(node: *const rtdt::SetNode, prefixes_offset: u32, i: usize, key: *const u8) {
         unsafe {
             if prefixes_offset != 0 {
                 let prefix = *((node as *const u8).add(prefixes_offset as usize) as *const u64).add(i);
                 let key = &*(key as *const rtdt::String);
-                assert_eq!(prefix, key.prefix(), "the prefix of {:?} is not its own", key.as_str());
+                let skip = (*node).skip as usize;
+                assert_eq!(prefix, key.prefix_after(skip), "the prefix of {:?} after {skip} is not its own", key.as_str());
             }
+        }
+    }
+
+    /// Checks that a node's skip, if it keeps prefixes, is no more than its
+    /// fences share, `lo` and `hi`, null at the tree's edge: every key a
+    /// search could bring to the node shares that many bytes, and no more.
+    /// Gives the skip.
+    unsafe fn check_skip(node: *const rtdt::SetNode, prefixes_offset: u32, lo: *const u8, hi: *const u8) -> usize {
+        unsafe {
+            let skip = (*node).skip as usize;
+            if prefixes_offset == 0 || lo.is_null() || hi.is_null() {
+                assert_eq!(skip, 0, "a skip in a node without prefixes or at the tree's edge");
+            } else {
+                let (lo, hi) = (&*(lo as *const rtdt::String), &*(hi as *const rtdt::String));
+                let shared = rtdt::common_prefix_len(lo.as_bytes(), hi.as_bytes());
+                assert!(skip <= shared, "a skip of {skip} between {:?} and {:?}", lo.as_str(), hi.as_str());
+            }
+            skip
+        }
+    }
+
+    /// The largest skip of any node below `node`.
+    unsafe fn max_skip(&self, node: *const rtdt::SetNode) -> u16 {
+        unsafe {
+            let mut skip = (*node).skip;
+            if let rtdt::SetNodeTag::Internal = (*node).tag {
+                let children = (node as *const u8).add(self.internal.child_ptrs_offset as usize) as *const *const rtdt::SetNode;
+                for i in 0..=(*node).len as usize {
+                    skip = skip.max(self.max_skip(*children.add(i)));
+                }
+            }
+            skip
         }
     }
 
@@ -3434,6 +3467,7 @@ impl SetShape {
         depth: usize,
         lo: Option<&K>,
         hi: Option<&K>,
+        fences: (*const u8, *const u8),
         is_root: bool,
         read: &dyn Fn(*const u8) -> K,
         leaves: &mut Vec<*const rtdt::SetNode>,
@@ -3445,6 +3479,7 @@ impl SetShape {
             match (*node).tag {
                 rtdt::SetNodeTag::Leaf => {
                     assert!(is_root || len >= self.leaf_min.max(1), "a non-root leaf holds {len}");
+                    Self::check_skip(node, self.leaf.prefixes_offset, fences.0, fences.1);
                     assert_eq!(*leaf_depth.get_or_insert(depth), depth, "leaves at different depths");
                     let keys = (node as *const u8).add(self.leaf.keys_offset as usize);
                     for i in 0..len as usize {
@@ -3457,6 +3492,7 @@ impl SetShape {
                 rtdt::SetNodeTag::Internal => {
                     assert!(is_root || len >= self.internal_min, "a non-root internal node holds {len}");
                     assert!(len >= 1, "an internal node with no separator");
+                    Self::check_skip(node, self.internal.prefixes_offset, fences.0, fences.1);
                     let keys = (node as *const u8).add(self.internal.keys_offset as usize);
                     let children = (node as *const u8).add(self.internal.child_ptrs_offset as usize)
                         as *const *const rtdt::SetNode;
@@ -3473,7 +3509,11 @@ impl SetShape {
                     for i in 0..=len as usize {
                         let child_lo = if i == 0 { lo } else { Some(&seps[i - 1]) };
                         let child_hi = if i == len as usize { hi } else { Some(&seps[i]) };
-                        self.walk(*children.add(i), depth + 1, child_lo, child_hi, false, read, leaves, leaf_depth);
+                        let child_fences = (
+                            if i == 0 { fences.0 } else { keys.add((i - 1) * self.size) },
+                            if i == len as usize { fences.1 } else { keys.add(i * self.size) },
+                        );
+                        self.walk(*children.add(i), depth + 1, child_lo, child_hi, child_fences, false, read, leaves, leaf_depth);
                     }
                 }
             }
@@ -3499,7 +3539,7 @@ unsafe fn check_set_shape<K: Ord + std::fmt::Debug>(
         let shape = SetShape::of(set_tydesc);
 
         let mut leaves = Vec::new();
-        shape.walk(set.root, 0, None, None, true, read, &mut leaves, &mut None);
+        shape.walk(set.root, 0, None, None, (ptr::null(), ptr::null()), true, read, &mut leaves, &mut None);
 
         let mut chain = Vec::new();
         let mut leaf = leaves[0];
@@ -3717,15 +3757,16 @@ fn test_btreeset_string_remove_rebalances() -> AnyResult<()> {
 fn prefix_test_name(x: u32) -> std::string::String {
     match x % 4 {
         0 => format!("{:x}", x / 4),
-        1 => format!("key number {x:06}"),
+        1 => format!("key number {x:010}"),
         2 => format!("{:x}{}", x / 16, "\0".repeat((x / 4 % 4) as usize)),
         _ => format!("abcdefgh{}", x / 4),
     }
 }
 
-/// A set of strings keeps each one's prefix beside it through inserts,
-/// splits, removals, merges and borrows, a clone and a bulk build, and finds
-/// what it holds by them, among strings whose prefixes tie.
+/// A set of strings keeps each one's prefix beside it, after the bytes its
+/// node skips, through inserts, splits, removals, merges and borrows, a clone
+/// and a bulk build, and finds what it holds by them, among strings whose
+/// prefixes tie and strings that share more than a prefix.
 #[test]
 fn test_btreeset_string_prefixes_follow_their_keys() -> AnyResult<()> {
     let rt = datalove_rt::c::dtlv_rti_init();
@@ -3763,6 +3804,12 @@ fn test_btreeset_string_prefixes_follow_their_keys() -> AnyResult<()> {
     }
     let got = unsafe { check_set_shape(&set, set_td, &read) };
     assert!(got.iter().eq(expected.iter()));
+    // The `key number` names share eleven bytes, which nodes of nothing but
+    // them pass over.
+    if n >= 1000 {
+        let skip = unsafe { SetShape::of(set_td).max_skip(set.root) };
+        assert!(skip >= 11, "the most any node skips is {skip}");
+    }
     for x in 0..n + 400 {
         let name = prefix_test_name(x);
         assert_eq!(contains(&set, &name), expected.contains(name.as_bytes()), "{name:?}");

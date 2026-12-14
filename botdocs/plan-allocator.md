@@ -188,7 +188,7 @@ size from the same place, so the two cannot drift. Some capacities:
 
 A node of `string` keys has since kept an 8-byte prefix of each beside it,
 which puts eleven of them past 256 bytes; see
-[issues.md](issues.md#string-keys-that-share-their-first-eight-bytes-are-each-a-pointer-chased).
+[btree.md](btree.md).
 
 Internal nodes keep eleven keys. Fitting them as well widened a `string`
 map's internal nodes to twenty keys, and since a lookup scans the keys of
@@ -215,7 +215,7 @@ Integer keys pay for depth and want eleven or more. String keys pay for every
 key passed, each a pointer to chase, and want fewer, but the gain at seven,
 1% to 2.5% of `wordfreq`'s instructions and no cycles beyond the noise, did
 not justify a width per key type. The cost behind it is in
-[issues.md](issues.md#string-keys-that-share-their-first-eight-bytes-are-each-a-pointer-chased).
+[btree.md](btree.md).
 
 Measured with `perf stat` against the parent commit, since wall time on a
 shared machine varied by more than the change. The divan bench
@@ -316,8 +316,8 @@ So short strings held in their header would pay through the B-trees more
 than through the allocator: a node's keys would carry their bytes, and a
 search would read only the node. Prefixes of the keys kept in the node get
 the same for maps without changing the string type, and are built: `maps`
-runs 34% fewer instructions and 16% fewer cycles for them; see
-[issues.md](issues.md#string-keys-that-share-their-first-eight-bytes-are-each-a-pointer-chased).
+runs 31% fewer instructions and over 20% fewer cycles for them; see
+[btree.md](btree.md).
 
 ## Phases
 

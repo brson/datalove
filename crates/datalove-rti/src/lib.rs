@@ -97,6 +97,7 @@ const fn abi_version() -> u64 {
     let hash = mix(hash, offset_of!(rtdt::MapNodeInternalLayout, capacity) as u64);
     let hash = mix(hash, offset_of!(rtdt::MapNodeLeafLayout, prefixes_offset) as u64);
     let hash = mix(hash, offset_of!(rtdt::MapNodeInternalLayout, prefixes_offset) as u64);
+    let hash = mix(hash, offset_of!(rtdt::MapNode, skip) as u64);
     // A node's capacity is chosen to fill a block of the allocator's, so two
     // that disagree on the classes disagree on every node.
     let hash = mix(hash, rtdt::layout::ALLOC_MAX_CLASS as u64);
