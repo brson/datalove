@@ -39,9 +39,11 @@ require module sys/std/set
 require module sys/std/string
 require module sys/std/ord
 require module sys/std/option
+require module sys/std/date
 
-// `require module` makes the module visible. `import` brings one function in
-// by name. There is no glob import.
+// `require module` makes the module visible, and its functions can then be
+// called through its name, as `u32.max_value()`. `import` brings one function
+// in so that it can be called bare. There is no glob import.
 import u32.max_value
 import u32.add_saturating
 import u32.add_checked
@@ -91,6 +93,22 @@ let greeting: string = "hello, datalove"
 let mask: u32 = 0xFF
 let huge: f64 = 1e300
 let grouped: u32 = 1_000_000
+
+// Dates and times are ISO 8601 after a `#`. There are six types: a calendar
+// `date`, a wall-clock `time`, a `datetime` that is both, a `timestamp` that
+// is an instant in UTC, an exact `duration`, and a calendar `span`. They are
+// copy types, nanosecond-precise, and none of them touches the heap.
+let launch: date = #2024-06-19
+let alarm: time = #07:30:00
+let meeting: datetime = #2024-06-19T14:30:00
+let instant: timestamp = #2024-06-19T14:30:00-04:00
+let timeout: duration = #PT90S
+let tenure: span = #P1Y6M
+
+// A duration literal with a day or anything larger in it is a `span`, since a
+// day is not always the same number of seconds. One with time fields only is
+// a `duration`, and checks against `span` where one is wanted.
+let cooldown: span = #PT1H
 
 
 // =========================================================================
@@ -142,6 +160,10 @@ set counter = 1
 var pending: u32
 set pending = 5
 
+// Every arithmetic operator has a compound form that writes its result back.
+// `+%` is wrapping addition; see section 13.
+set counter +%= 1
+
 // `const` is evaluated at compile time. A const is borrowed wherever it is
 // named: it can be read as many times as you like, and moving a linear one,
 // like this string, takes a clone with `@`.
@@ -157,8 +179,8 @@ const NAME: string = "datalove"
 let numbers: [u32] = [1, 2, 3, 4, 5]
 let no_numbers: [u32] = []
 
-// A map is `%{K -> V}`. The `=` separates key from value in both the type and
-// the literal, because they are the same shape.
+// A map is `%{K -> V}`. The `->` separates key from value in both the type
+// and the literal, because they are the same shape.
 let scores: %{string -> u32} = %{"alice" -> 100, "bob" -> 85}
 let no_scores: %{string -> u32} = %{}
 
@@ -194,6 +216,16 @@ let first_of_pair = pair.0
 // writes `:` between a field and its type and the value writes `=`.
 let point: { x: u32, y: u32 } = { x = 10, y = 20 }
 let point_x = point.x
+
+// Both come apart in a `let`, written the way they are built. A struct's
+// fields bind to their own names, or to new ones after `=`.
+let (answer, flag) = (42, true)
+let { x, y } = { x = 1, y = 2 }
+let { x = across, y = down } = point
+
+// A `var` pattern makes each of its names a slot of its own.
+var (low, high) = (: u32 / 1, : u32 / 9)
+set low = 2
 
 
 // =========================================================================
@@ -237,7 +269,10 @@ type Shape = enum { atom Circle, atom Square, term Sided u8 }
 let circle: Shape = atom Circle
 let pentagon: Shape = term Sided : u8 / 5
 
-// `match` takes a value apart. A `case term` arm names a binding for the
+// A term on its own has only one shape, so `let` can take it apart.
+let term Sides side_count = term Sides : u8 / 6
+
+// An enum may be any of its variants, so it comes apart with `match`. A `case term` arm names a binding for the
 // payload. An exhaustive match needs nothing after it; anything short of
 // exhaustive needs `case default`.
 fun name_of(s: Shape): string
@@ -357,15 +392,21 @@ fun optional_add(a: u32, b: u32): ?u32
   ret some (a +? b)
 end fun
 
+// Where overflow has been thought about and is wanted, two more families
+// never fail, and so ask nothing of the return type.
+//
+//   +% -% *%  wrapping   - two's complement, around the far end
+//   +| -| *|  saturating - stops at the type's bound
+let wrapped_byte = : u8 / 250 +% : u8 / 10
+let saturated_byte = : u8 / 250 +| : u8 / 10
+
 // Division needs one of the two even for `int`, because the divisor may be
 // zero.
 fun int_divide(a: int, b: int): !int
   ret ok (a /! b)
 end fun
 
-// Comparison. Less-than and greater-than are spelled `<` and `>`: angle
-// brackets are a paired delimiter in this language, holding a function's type
-// parameters, so they are not free to be operators.
+// Comparison.
 let is_less = 1 < 2
 let is_greater = 5 > 3
 let is_le = 1 <= 1
@@ -488,19 +529,39 @@ fun count_odds(limit: u32): !u32
   ret ok count
 end fun
 
-// There is no `for`. Walking a list is a `loop while` over an index.
+// `for` walks a list, a set, a map or a tensor. The collection is always
+// borrowed, and says so with `ref`; each element is a borrow into it, read in
+// place.
 fun sum_list(ref xs: [u32]): !u32
   var total: u32 = 0
-  var i: index = 0
-  let n = len(ref xs)
-  loop while i < n
-    if get(ref xs, i) |element|
-      set total = total +! element
-    end if
-    set i = i +! : index / 1
-  end loop
+  for element in ref xs
+    set total +!= element
+  end for
   ret ok total
 end fun
+
+// A second name before the element binds its index, for a list or a tensor.
+fun position_of(ref xs: [string], ref target: string): ?index
+  for i, x in ref xs
+    if x == target
+      ret some i
+    end if
+  end for
+  ret none
+end fun
+
+// A map binds its key and its value, in key order.
+fun total_score(ref m: %{string -> u32}): !u32
+  var total: u32 = 0
+  for name, score in ref m
+    set total +!= score
+  end for
+  ret ok total
+end fun
+
+// While a `for` walks a collection, the collection is frozen: it cannot be
+// moved or changed until the loop ends. A walk that needs to write, or to
+// move by something other than one step, is a `loop while` over an index.
 
 
 // =========================================================================
@@ -559,7 +620,7 @@ end fun
 // 18. GENERICS AND BOUNDS
 // =========================================================================
 
-// A function may take type parameters in angle brackets.
+// A function may take type parameters in square brackets.
 fun pair_up[T](a: T, b: T): [T]
   ret [a, b]
 end fun
@@ -622,7 +683,44 @@ end fun
 
 
 // =========================================================================
-// 21. INTRINSICS AND NATIVE FUNCTIONS
+// 21. RECURSIVE TYPES
+// =========================================================================
+
+// A type that contains itself binds a name for itself with `rec`. The name
+// means the whole type, and only inside it.
+type Tree = rec T { label: string, kids: [T] }
+
+// Every use of the name must sit inside a list, a map, a set or a table,
+// which hold their elements on the heap. That keeps the value's own size
+// finite without a box, so there is no box type and no pointer.
+type Json = rec J enum {
+  atom Null,
+  term Num f64,
+  term Str string,
+  term Arr [J],
+  term Obj %{string -> J},
+}
+
+// A value of one is an ordinary literal; nothing in it mentions `rec`.
+let tree: Tree = {
+  label = "root",
+  kids = [
+    { label = "a", kids = [] },
+    { label = "b", kids = [{ label = "c", kids = [] }] },
+  ],
+}
+
+fun count_nodes(ref t: Tree): int
+  var total: int = 1
+  for kid in ref t.kids
+    set total = total + count_nodes(ref kid)
+  end for
+  ret total
+end fun
+
+
+// =========================================================================
+// 22. INTRINSICS AND NATIVE FUNCTIONS
 // =========================================================================
 
 // `icall` calls a compiler intrinsic. An intrinsic infers nothing, so its
@@ -647,7 +745,7 @@ end fun
 
 
 // =========================================================================
-// 22. DEBUG OUTPUT
+// 23. DEBUG OUTPUT
 // =========================================================================
 
 // `debuglog` prints a value. It is the one thing here that is not pure, and
@@ -656,12 +754,13 @@ debuglog "learn.dfs is running"
 
 
 // =========================================================================
-// 23. LINEAR TYPES
+// 24. LINEAR TYPES
 // =========================================================================
 
 // Types divide in two.
 //
-//   Copy    bool, u8-u64, i8-i64, index, offset, f32, f64
+//   Copy    bool, u8-u64, i8-i64, index, offset, f32, f64, and the six
+//           dates and times
 //   Linear  int, string, list, map, set, tensor, table, data, error
 //
 // A copy type duplicates as often as it is named. A linear one is used
@@ -688,7 +787,7 @@ end fun
 
 
 // =========================================================================
-// 24. PUTTING IT TOGETHER
+// 25. PUTTING IT TOGETHER
 // =========================================================================
 
 // Fibonacci, in checked arithmetic, so overflow is an error rather than a
@@ -712,21 +811,26 @@ end fun
 // A histogram, which touches a map, a var, a loop and a borrow.
 fun tally(ref words: [string]): !%{string -> u32}
   var counts: %{string -> u32} = %{}
-  var i: index = 0
-  let n = len(ref words)
-  loop while i < n
-    if get(ref words, i) |word|
-      let seen = get_or(ref counts, ref word, : u32 / 0)
-      call insert(mut counts, word, seen +! : u32 / 1)
-    end if
-    set i +%= 1
-  end loop
+  for word in ref words
+    let seen = get_or(ref counts, ref word, : u32 / 0)
+    call insert(mut counts, word@, seen +! : u32 / 1)
+  end for
   ret ok counts
+end fun
+
+// The days from one date to another, through `sys/std/date` by its module
+// name, and an ordering, which dates have because their order is the
+// calendar's.
+fun days_apart(a: date, b: date): ?i64
+  if a > b
+    ret none
+  end if
+  ret some (date.to_epoch_days(b) -? date.to_epoch_days(a))
 end fun
 
 
 // =========================================================================
-// 25. SCRIPT OUTPUT
+// 26. SCRIPT OUTPUT
 // =========================================================================
 
 // The script runner prints the binding named `output`, if there is one. That
@@ -741,22 +845,28 @@ let numbers_total = sum_list(ref numbers)
 let greeting_length = inspect(ref greeting)
 let unique_has_two = has_two(ref unique)
 let joined = concat(ref "data", ref "love")
+let tree_size = count_nodes(ref tree)
+let b_position = position_of(ref sample_words, ref "b")
+let scores_total = total_score(ref scores)
 
 let output = (
   // Literals and bindings.
   byte, position, delta, big, pi, e, greeting, greeting_length, mask, huge,
   grouped, from_hint, hinted, widest_integer, widest_float,
+  launch, alarm, meeting, instant, timeout, tenure, cooldown,
   counter, pending, LIMIT, NAME@,
   // Collections.
   numbers, scores, unique, grid, readings,
   // Aggregates, options and results.
-  pair, point, found, missing, succeeded, failed, bare_error, both, anything,
+  pair, point, answer, flag, x, y, across, down, low, high, side_count,
+  found, missing, succeeded, failed, bare_error, both, anything,
   // Enums.
   circle, name_of(circle), name_of(pentagon), is_round(circle),
   // Functions and parameter modes.
   double(21), to_fill, to_bump, bumped,
   // Operators.
   int_sum, float_quotient, checked_add(1, 2), optional_add(1, 2),
+  wrapped_byte, saturated_byte,
   int_divide(7, 2), is_less, is_eq, same_text, same_maybe, same_pair, conjunction, negation,
   // Clone and widen.
   widen_then_add(2, 3), length_of_copy, length_of_original,
@@ -764,6 +874,7 @@ let output = (
   classify(0), classify(50), or_zero(some 7), or_zero(none),
   describe_result(ok 1), describe_result(er error "x"),
   count_to(5), sum_to(5), count_odds(10), numbers_total,
+  b_position, scores_total,
   // Try operators and indexing.
   add_options(some 1, none), add_results(ok 1, ok 2),
   lookup(), overwrite(), unique_has_two,
@@ -771,10 +882,12 @@ let output = (
   pair_up(: u32 / 1, : u32 / 2), smaller("b", "a"),
   set_of(: u32 / 5, : u32 / 2), scaled_up,
   make_point(: f32 / 1.0, : f32 / 2.0), bit_ops(: u32 / 12, : u32 / 10),
+  // Recursive types.
+  tree, tree_size,
   // Linearity.
   reuse_a_copy_type(3), reuse_across_operators(4),
   // The worked examples, and a little of the standard library.
-  fib(10), word_counts,
+  fib(10), word_counts, days_apart(launch, #2024-12-25),
   max_value(), add_saturating(max_value(), 1), add_checked(1, 2),
   unwrap_or(some : u32 / 3, : u32 / 0),
   joined, from_u32(: u32 / 7)
