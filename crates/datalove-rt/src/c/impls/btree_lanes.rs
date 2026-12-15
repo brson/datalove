@@ -136,7 +136,7 @@ mod tests {
         let mut rng = Xorshift(0x9e3779b97f4a7c15);
         let slots = (rtdt::NODE_MAX_CAPACITY as usize).next_multiple_of(T::LANES);
         for len in 0..=slots {
-            for _ in 0..200 {
+            for _ in 0..if cfg!(miri) { 2 } else { 200 } {
                 let narrow = rng.next() % 2 == 0;
                 let mut any = || {
                     let x = rng.next();
