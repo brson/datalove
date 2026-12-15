@@ -53,8 +53,6 @@ Focus on ergonomic scripting experience and the REPL.
 
 - recursive types post and docs
 - update documentation for temporal types
-- update learn.dfs
-- learn.dfs for mandocs
 
 
 ## Punted
@@ -69,6 +67,7 @@ Focus on ergonomic scripting experience and the REPL.
 - enum subtyping
 - lazy lowering
 - lazy lowering of consts
+- learn.dfs for mandocs
 
 
 
