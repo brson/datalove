@@ -13,6 +13,12 @@
 // Every construct below is checked by running it. When the language moves,
 // this file stops running, which is the point of writing it as a script
 // rather than as prose.
+//
+// `learn_tests` in `crates/datalove-tests` runs it on every engine and holds
+// what it prints to `tests/fixtures/learn/learn.out.expected`. After changing
+// this file, rewrite that with:
+//
+//   BLESS=1 DATALOVE_LEAK_CHECK=panic cargo test -p datalove-tests --test learn_tests
 
 
 // =========================================================================
