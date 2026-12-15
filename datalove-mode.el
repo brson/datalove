@@ -34,13 +34,13 @@
 
 (defconst datalove-mode--keywords
   '("let" "var" "const" "set" "call"
-    "fun" "ret" "native"
+    "fun" "ret" "native" "intrinsic" "inline"
     "require" "module" "import" "rider"
     "if" "else" "end"
     "loop" "while" "for" "in" "break" "continue"
     "match" "case" "default"
     "type" "where" "is"
-    "atom" "term" "enum" "tuple"
+    "atom" "term" "enum" "rec"
     "ref" "mut" "out"
     "not" "and" "or" "xor"
     "debuglog")
@@ -76,20 +76,24 @@ face in both positions.")
 (defvar datalove-font-lock-keywords
   `(;; Definitions, before the bare keyword lists, so the defined name keeps
     ;; the face its definition gives it.
-    (,(concat "\\_<\\(?:native[ \t]+\\)?fun[ \t]+\\(" datalove-mode--name-re "\\)")
+    (,(concat "\\_<fun[ \t]+\\(" datalove-mode--name-re "\\)")
      1 font-lock-function-name-face)
-    (,(concat "\\_<\\(?:native[ \t]+\\)?fun[ \t]+" datalove-mode--name-re
+    (,(concat "\\_<fun[ \t]+" datalove-mode--name-re
               "[ \t]*\\[\\([^][\n]*\\)\\]")
      1 font-lock-type-face)
     (,(concat "\\_<type[ \t]+\\(" datalove-mode--name-re "\\)")
+     1 font-lock-type-face)
+    ;; The name a recursive type binds for itself: `rec Node { ... }'.
+    (,(concat "\\_<rec[ \t]+\\(" datalove-mode--name-re "\\)")
      1 font-lock-type-face)
     (,(concat "\\_<\\(?:let\\|var\\|const\\)[ \t]+\\(" datalove-mode--name-re "\\)")
      1 font-lock-variable-name-face)
     (,(concat "\\_<icall[ \t]+\\(" datalove-mode--name-re "\\)")
      1 font-lock-function-name-face)
 
-    ;; `require module lib/pkg/module' and `import module.name'.
-    (,(concat "\\_<require[ \t]+module[ \t]+\\("
+    ;; `require module lib/pkg/module', `require data lib/pkg/name' and
+    ;; `import module.name'.
+    (,(concat "\\_<require[ \t]+\\(?:module\\|data\\)[ \t]+\\("
               datalove-mode--name-re "/" datalove-mode--name-re "/"
               datalove-mode--name-re "\\)")
      1 font-lock-constant-face)
@@ -133,12 +137,14 @@ face in both positions.")
     ;; Collection sigils: maps, sets, tables, tensors, and the remaining
     ;; earmuffed brackets the lexer knows.
     ("%{\\|#{\\|{|\\||}\\|\\[|\\||\\]\\|(|\\||)\\|<|\\||>" . font-lock-builtin-face)
+    ;; A map's `->', whole, before its `>' can be read as a comparison.
+    ("->" . font-lock-builtin-face)
 
     ;; Checked (`!'), optional (`?'), wrapping (`%') and saturating (`|')
-    ;; arithmetic, and the comparisons. There is no wrapping or saturating
-    ;; division.
-    ("[-+*/][!?]" . font-lock-builtin-face)
-    ("[-+*][%|]" . font-lock-builtin-face)
+    ;; arithmetic, each with its compound assignment, as `+!=', and the
+    ;; comparisons. There is no wrapping or saturating division.
+    ("[-+*/][!?]=?" . font-lock-builtin-face)
+    ("[-+*][%|]=?" . font-lock-builtin-face)
     ("<=\\|>=\\|==\\|!=\\|<\\|>" . font-lock-builtin-face))
   "Font lock keywords for `datalove-mode'.")
 
