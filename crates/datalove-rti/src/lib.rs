@@ -103,6 +103,8 @@ const fn abi_version() -> u64 {
     let hash = mix(hash, rtdt::layout::ALLOC_MAX_CLASS as u64);
     let hash = mix(hash, rtdt::NODE_BASE_CAPACITY as u64);
     let hash = mix(hash, rtdt::NODE_MAX_CAPACITY as u64);
+    let hash = mix(hash, rtdt::NODE_LANE_BYTES as u64);
+    let hash = mix(hash, rtdt::NODE_LANES_INTERNAL_BLOCK as u64);
 
     // Which is `index-64`, the one feature that moves layout.
     mix(hash, size_of::<rtdt::IndexRepr>() as u64)

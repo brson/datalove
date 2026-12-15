@@ -3863,3 +3863,115 @@ fn test_btreeset_string_prefixes_follow_their_keys() -> AnyResult<()> {
     }
     Ok(())
 }
+
+/// A set of `T`, a key searched in lanes, with `x`s mapped to keys in order
+/// that cross zero and differ in both halves of eight bytes, through
+/// inserts, lookups of keys present and absent, removals with the shape
+/// checked after each, and a bulk build.
+fn lane_keys_follow_their_order<T: Ord + Copy + std::fmt::Debug>(tag: rtdt::TyTag, key: impl Fn(u32) -> T, extremes: [T; 2]) {
+    let rt = datalove_rt::c::dtlv_rti_init();
+    let arena = TyDescArena::new();
+    let elem_td = arena.alloc(rtdt::TyDesc {
+        type_tag: tag,
+        flags: 0,
+        size: size_of::<T>() as u32,
+        align: align_of::<T>() as u32,
+        type_info: rtdt::TyInfo { nothing: rtdt::TyInfoNothing { unused: 0 } },
+    });
+    let set_td = arena.alloc(rtdt::TyDesc {
+        type_tag: rtdt::TyTag::Set,
+        flags: 0,
+        size: size_of::<rtdt::Set>() as u32,
+        align: align_of::<rtdt::Set>() as u32,
+        type_info: rtdt::TyInfo { set: unsafe { rtdt::TyInfoSet::new(elem_td) } },
+    });
+    assert_eq!(rtdt::layout::node_keys(unsafe { rtdt::TyDescRef::from_ptr(elem_td) }), rtdt::layout::NodeKeys::Lanes);
+    let read = |p: *const u8| unsafe { *(p as *const T) };
+    let set_ptr = |set: &mut rtdt::Set| set as *mut rtdt::Set as *mut u8;
+    let insert = |set: &mut rtdt::Set, mut k: T| unsafe {
+        let mut inserted = 0u8;
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_insert_local(
+            rt, rtdt::AnyMut::new(set_ptr(set)), &*set_td, rtdt::AnyOwned::new(&mut k as *mut T as *mut u8), &*elem_td, rtdt::AnyOut::new(std::ptr::from_mut(&mut inserted).cast()),
+        ), datalove_rt::c::RtStatus::Ok);
+        inserted == 1
+    };
+    let remove = |set: &mut rtdt::Set, k: T| unsafe {
+        let mut removed = 0u8;
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_remove_local(
+            rt, rtdt::AnyMut::new(set_ptr(set)), &*set_td, rtdt::AnyRef::from_ref(&k), &*elem_td, rtdt::AnyOut::new(std::ptr::from_mut(&mut removed).cast()),
+        ), datalove_rt::c::RtStatus::Ok);
+        removed == 1
+    };
+    let contains = |set: &rtdt::Set, k: T| unsafe {
+        let mut found = 0u8;
+        datalove_rt::c::dtlv_rti_btreeset_contains_local(
+            rt, rtdt::AnyRef::from_ref(set), &*set_td, rtdt::AnyRef::from_ref(&k), &*elem_td, rtdt::AnyOut::new(std::ptr::from_mut(&mut found).cast()),
+        );
+        found == 1
+    };
+    let n = datalove_rt_tests::size(3000);
+
+    let mut set = rtdt::Set { root: ptr::null(), len: rtdt::Index::ZERO };
+    unsafe { datalove_rt::c::dtlv_rti_btreeset_create_local(rt, rtdt::AnyOut::new(set_ptr(&mut set)), &*set_td) };
+    let mut expected = std::collections::BTreeSet::new();
+    for x in shuffled(n, 7).into_iter().filter(|x| x % 3 != 0) {
+        assert_eq!(insert(&mut set, key(x)), expected.insert(key(x)));
+    }
+    for k in extremes {
+        assert_eq!(insert(&mut set, k), expected.insert(k));
+    }
+    let got = unsafe { check_set_shape(&set, set_td, &read) };
+    assert!(got.iter().eq(expected.iter()));
+    for x in 0..n + 10 {
+        assert_eq!(contains(&set, key(x)), expected.contains(&key(x)), "{:?}", key(x));
+    }
+    for (i, x) in shuffled(n, 8).into_iter().enumerate() {
+        assert_eq!(remove(&mut set, key(x)), expected.remove(&key(x)));
+        if i % 7 == 0 {
+            let got = unsafe { check_set_shape(&set, set_td, &read) };
+            assert!(got.iter().eq(expected.iter()));
+        }
+    }
+    let got = unsafe { check_set_shape(&set, set_td, &read) };
+    assert!(got.iter().eq(extremes.iter()));
+    for k in extremes {
+        assert!(remove(&mut set, k));
+    }
+    assert!(set.root.is_null());
+
+    let mut sorted: Vec<T> = (0..n).map(&key).collect();
+    let mut built = rtdt::Set { root: ptr::null(), len: rtdt::Index::ZERO };
+    unsafe {
+        assert_eq!(datalove_rt::c::dtlv_rti_btreeset_build_from_sorted_slice_local(
+            rt, rtdt::AnyOut::new(set_ptr(&mut built)), &*elem_td, sorted.as_mut_ptr() as *mut u8, n.into(),
+        ), datalove_rt::c::RtStatus::Ok);
+        let got = check_set_shape(&built, set_td, &read);
+        assert!(got.iter().eq(sorted.iter()));
+    }
+    for x in 0..n {
+        assert!(contains(&built, key(x)));
+    }
+    for k in extremes {
+        assert!(!contains(&built, k));
+    }
+    unsafe {
+        datalove_rt::c::dtlv_rti_btreeset_destroy_local(rt, rtdt::AnyOwned::new(set_ptr(&mut set)), &*set_td);
+        datalove_rt::c::dtlv_rti_btreeset_destroy_local(rt, rtdt::AnyOwned::new(set_ptr(&mut built)), &*set_td);
+        datalove_rt::c::dtlv_rti_shutdown(rt);
+    }
+}
+
+#[test]
+fn test_btreeset_i32_lane_keys_follow_their_order() {
+    lane_keys_follow_their_order(rtdt::TyTag::I32, |x| x as i32 * 1000 - 1_000_000, [i32::MIN, i32::MAX]);
+}
+
+#[test]
+fn test_btreeset_u64_lane_keys_follow_their_order() {
+    lane_keys_follow_their_order(rtdt::TyTag::U64, |x| (((x as u64 + 3) / 3) << 32) | (x as u64 % 3) << 30, [0, u64::MAX]);
+}
+
+#[test]
+fn test_btreeset_i64_lane_keys_follow_their_order() {
+    lane_keys_follow_their_order(rtdt::TyTag::I64, |x| ((x as i64 / 3 - 500) << 32) | (x as i64 % 3) << 30, [i64::MIN, i64::MAX]);
+}

@@ -5,7 +5,7 @@
 //! into a node from outside it, goes through here, and the arrays are not
 //! reachable otherwise. A node whose keys are strings keeps eight bytes of
 //! each beside it, `rtdt::string_prefix`, for a search to compare in line
-//! (`rtdt::layout::key_prefixed`), and here is the one place they are made and
+//! (`rtdt::layout::NodeKeys::Prefixed`), and here is the one place they are made and
 //! moved. They are the bytes after the node's `skip`, which its keys all
 //! share; a key moved between nodes of different skips has its prefix made
 //! again, and `set_skip` makes all of a node's again when its skip changes.
@@ -35,6 +35,8 @@ pub(crate) struct Entries {
     skip: usize,
     key_size: usize,
     value_size: usize,
+    /// How many keys the node has room for.
+    capacity: usize,
 }
 
 impl Entries {
@@ -52,6 +54,7 @@ impl Entries {
                 skip: skip_of(node, prefixes),
                 key_size: ty.key.size() as usize,
                 value_size: ty.value.size() as usize,
+                capacity: ty.leaf.capacity as usize,
             }
         }
     }
@@ -64,7 +67,7 @@ impl Entries {
             let keys = base.add(ty.internal.keys_offset as usize);
             let prefixes = prefixes_at(base, ty.internal.prefixes_offset);
             let skip = skip_of(node, prefixes);
-            Entries { node, keys, values: keys, prefixes, skip, key_size: ty.key.size() as usize, value_size: 0 }
+            Entries { node, keys, values: keys, prefixes, skip, key_size: ty.key.size() as usize, value_size: 0, capacity: ty.internal.capacity as usize }
         }
     }
 
@@ -72,6 +75,12 @@ impl Entries {
     #[inline]
     pub(crate) fn keys(&self) -> *mut u8 {
         self.keys
+    }
+
+    /// How many keys the node has room for.
+    #[inline]
+    pub(crate) fn capacity(&self) -> usize {
+        self.capacity
     }
 
     /// The first of a leaf's values, which are `value_size` apart.

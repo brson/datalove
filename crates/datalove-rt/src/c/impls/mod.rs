@@ -11,6 +11,7 @@ pub(crate) mod string;
 pub(crate) mod pretty;
 pub(crate) mod btreemap;
 pub(crate) mod btree_entries;
+pub(crate) mod btree_lanes;
 pub(crate) mod set;
 pub(crate) mod list;
 pub(crate) mod tensor;

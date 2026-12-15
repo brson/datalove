@@ -15,6 +15,7 @@ use datalove_rtdt as rtdt;
 use datalove_rtdt::*;
 use crate::rust::AlignedBuffer;
 use crate::c::impls::btree_entries::Entries;
+use crate::c::impls::btree_lanes::LaneKey;
 
 // Offset constants for MapNode header fields.
 const TAG_OFFSET: u32 = 0;
@@ -185,6 +186,10 @@ impl Fences {
 /// the exception: its node keeps a prefix of each key, scanned in order, and
 /// only the keys whose prefixes tie with it are bisected, in `scan_prefixed`.
 ///
+/// A node of four- or eight-byte integer keys is not scanned at all: the keys
+/// less than the probe are counted, without a branch on any of them, in
+/// `scan_lanes`, since a scan's stop mispredicted once a node.
+///
 /// The kind of key is matched once, and a fixed-width integer key compared in
 /// line, and a string key by its prefix. Through `KeyOrd::cmp`,
 /// which the compiler did not inline, every key was a call that matched on
@@ -202,12 +207,12 @@ unsafe fn search_keys(entries: Entries, len: usize, key: *const u8, ty: MapTy) -
             KeyOrd::I8 => scan_fixed::<i8>(entries, len, key),
             KeyOrd::U16 => scan_fixed::<u16>(entries, len, key),
             KeyOrd::I16 => scan_fixed::<i16>(entries, len, key),
-            KeyOrd::U32 => scan_fixed::<u32>(entries, len, key),
-            KeyOrd::I32 => scan_fixed::<i32>(entries, len, key),
-            KeyOrd::U64 => scan_fixed::<u64>(entries, len, key),
-            KeyOrd::I64 => scan_fixed::<i64>(entries, len, key),
-            KeyOrd::Index => scan_fixed::<rtdt::IndexRepr>(entries, len, key),
-            KeyOrd::Offset => scan_fixed::<rtdt::OffsetRepr>(entries, len, key),
+            KeyOrd::U32 => scan_lanes::<u32>(entries, len, key),
+            KeyOrd::I32 => scan_lanes::<i32>(entries, len, key),
+            KeyOrd::U64 => scan_lanes::<u64>(entries, len, key),
+            KeyOrd::I64 => scan_lanes::<i64>(entries, len, key),
+            KeyOrd::Index => scan_lanes::<rtdt::IndexRepr>(entries, len, key),
+            KeyOrd::Offset => scan_lanes::<rtdt::OffsetRepr>(entries, len, key),
             KeyOrd::String => scan_prefixed(entries, len, key),
             KeyOrd::Other(_) => scan_by(entries, len, key, |a, b| ty.ord.cmp(a, b)),
         }
@@ -307,6 +312,28 @@ unsafe fn scan_fixed<T: Ord + Copy>(entries: Entries, len: usize, key: *const u8
     }
 }
 
+/// `search_keys` for keys a node compares a vector at a time: the count of
+/// keys less than `key` is where it goes, and the key there is it or not.
+#[inline(always)]
+unsafe fn scan_lanes<T: LaneKey>(entries: Entries, len: usize, key: *const u8) -> std::result::Result<usize, usize> {
+    unsafe {
+        let key = *(key as *const T);
+        let keys = entries.keys() as *const T;
+        let i = T::count_less(keys, entries.capacity().next_multiple_of(T::LANES), len, key);
+        if i < len && *keys.add(i) == key { Ok(i) } else { Err(i) }
+    }
+}
+
+/// Zero a new node's keys where a search reads every slot of them,
+/// `btree_lanes`, so that it reads none unwritten.
+#[inline]
+unsafe fn zero_lane_keys(entries: Entries, ty: MapTy) {
+    if ty.ord.lanes() {
+        let size = (entries.capacity() * ty.key.size() as usize).next_multiple_of(rtdt::NODE_LANE_BYTES as usize);
+        unsafe { std::ptr::write_bytes(entries.keys(), 0, size) };
+    }
+}
+
 /// The child of an internal node to descend into for `key`.
 ///
 /// A separator is the least key in the subtree to its right, so a key equal to
@@ -349,6 +376,7 @@ unsafe fn alloc_internal_node(
         write_node_tag(node, MapNodeTag::Internal);
         (*node).skip = 0;
         write_node_len(node, 0);
+        zero_lane_keys(Entries::internal(node, ty), ty);
 
         Ok(node)
     }
@@ -371,6 +399,7 @@ unsafe fn alloc_leaf_node(
         write_node_tag(node, MapNodeTag::Leaf);
         (*node).skip = 0;
         write_node_len(node, 0);
+        zero_lane_keys(Entries::leaf(node, ty), ty);
 
         // Initialize next_leaf pointer to null.
         let next_ptr = leaf_next_ptr_mut(node, ty);
@@ -2144,6 +2173,7 @@ pub(crate) unsafe fn build_from_sorted(
 
             // Move keys and values from input buffers to leaf.
             let entries = Entries::leaf(leaf_node as *mut MapNode, ty);
+            zero_lane_keys(entries, ty);
             for i in 0..leaf_entries {
                 entries.put(
                     i,
@@ -2201,6 +2231,7 @@ pub(crate) unsafe fn build_from_sorted(
                 *(internal_node.add(4) as *mut u32) = (num_children - 1) as u32;
 
                 let entries = Entries::internal(internal_node as *mut MapNode, ty);
+                zero_lane_keys(entries, ty);
                 let child_ptrs_array = internal_node.add(internal_layout.child_ptrs_offset as usize) as *mut *mut MapNode;
 
                 // Set child pointers.

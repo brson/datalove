@@ -182,7 +182,7 @@ size from the same place, so the two cannot drift. Some capacities:
 
 | Leaf | Was | Now |
 |---|---|---|
-| `{u32: u32}` | 11, 104 B in 128 | 14, 128 B |
+| `{u32: u32}` | 11, 104 B in 128 | 14, 128 B; 12, 112 B with its keys padded to whole vectors |
 | `{string: u32}` | 11, 240 B in 256 | 12, 256 B; 17, 496 B in 512 with prefixes |
 | `#{string}` | 11, 192 B in 256 | 15, 256 B; 20, 496 B in 512 with prefixes |
 
@@ -216,6 +216,12 @@ key passed, each a pointer to chase, and want fewer, but the gain at seven,
 1% to 2.5% of `wordfreq`'s instructions and no cycles beyond the noise, did
 not justify a width per key type. The cost behind it is in
 [btree.md](btree.md).
+
+Widening paid once integer keys stopped mispredicting where a scan stops.
+Counted without branches, `u32` keys ran 10% to 21% fewer cycles in nodes of
+eleven and 21% to 33% fewer in nodes of thirty-two, so integer keys now take
+a width of their own: as many as fit 512 bytes, up to thirty-two; see
+[btree.md](btree.md#integer-keys-counting-not-scanning).
 
 Measured with `perf stat` against the parent commit, since wall time on a
 shared machine varied by more than the change. The divan bench
@@ -358,10 +364,14 @@ runs 31% fewer instructions and over 20% fewer cycles for them; see
 - Which benchmark measures maps and sets? `benchvs/maps`, written for it:
   a `{u32 -> u32}`, a `{string -> u32}` and a `#{u32}` of about 70K entries
   each, probed 400K times a round. It makes 109K nodes, and under the JIT
-  spends about 70% of its time in `find_leaf_for_key`, `KeyOrd::cmp` and
+  spent about 70% of its time in `find_leaf_for_key`, `KeyOrd::cmp` and
   the lookup entry points. December 2026, JIT 2.2 s, AOT 2.2 s, interpreter
   3.2 s, against V8 0.6 s, Java 0.7 s, Julia 1.4 s and Python 3.2 s, whose
-  maps hash. Node tuning should be measured on it from here on.
+  maps hash. After string prefixes and counting integer keys, the JIT takes
+  1.1 s to 1.5 s, as busy as the machine is. Node tuning should be measured
+  on it from here on, beside the divan bench
+  (`crates/datalove-bench/benches/btree.rs`), which times `u32`, `i32`,
+  `u64` and `string` keys, by lookups and by inserts and removals.
 - The store demo's 11.5K short-lived string clones are the program's own
   `Clone` instructions, not the runtime's. `db.dfm`'s accessors return
   owned strings (`ret ok products[...]!.category@`), since a function cannot
@@ -378,7 +388,8 @@ runs 31% fewer instructions and over 20% fewer cycles for them; see
 
 - Would bisecting the keys of a wide internal node let it be fitted too? The
   scan was kept over bisection for its branch prediction at eleven keys
-  (`search_keys`); at twenty the balance may differ.
+  (`search_keys`); at twenty the balance may differ. Integer keys answered
+  it another way, by counting without branches; strings still scan.
 - Should node capacity aim at a cache-line count rather than a size class,
   when the two disagree?
 - Where should in-place reuse be found: in the ownership pass, which knows the

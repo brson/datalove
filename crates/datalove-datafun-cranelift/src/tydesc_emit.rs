@@ -126,11 +126,11 @@ fn put_u32(bytes: &mut [u8], at: usize, value: u32) {
 }
 
 /// Write a map's node layouts into its descriptor bytes.
-fn put_map_layouts(bytes: &mut [u8], key: TypeLayout, prefixed: bool, val: TypeLayout) {
+fn put_map_layouts(bytes: &mut [u8], key: TypeLayout, keys: datalove_rtdt::layout::NodeKeys, val: TypeLayout) {
     use datalove_rtdt::{MapNodeInternalLayout as I, MapNodeLeafLayout as L};
     let (key_size, key_align) = (key.size, key.align);
     let (val_size, val_align) = (val.size, val.align);
-    let leaf = datalove_rtdt::layout::map_leaf_node_layout(key_size, key_align, prefixed, val_size, val_align);
+    let leaf = datalove_rtdt::layout::map_leaf_node_layout(key_size, key_align, keys, val_size, val_align);
     let at = OFFSET_TYPE_INFO + offset_of!(TyInfoMap, leaf);
     put_u32(bytes, at + offset_of!(L, size), leaf.size);
     put_u32(bytes, at + offset_of!(L, align), leaf.align);
@@ -139,7 +139,7 @@ fn put_map_layouts(bytes: &mut [u8], key: TypeLayout, prefixed: bool, val: TypeL
     put_u32(bytes, at + offset_of!(L, prefixes_offset), leaf.prefixes_offset);
     put_u32(bytes, at + offset_of!(L, values_offset), leaf.values_offset);
     put_u32(bytes, at + offset_of!(L, capacity), leaf.capacity);
-    let internal = datalove_rtdt::layout::map_internal_node_layout(key_size, key_align, prefixed);
+    let internal = datalove_rtdt::layout::map_internal_node_layout(key_size, key_align, keys);
     let at = OFFSET_TYPE_INFO + offset_of!(TyInfoMap, internal);
     put_u32(bytes, at + offset_of!(I, size), internal.size);
     put_u32(bytes, at + offset_of!(I, align), internal.align);
@@ -150,10 +150,10 @@ fn put_map_layouts(bytes: &mut [u8], key: TypeLayout, prefixed: bool, val: TypeL
 }
 
 /// Write a set's node layouts into its descriptor bytes.
-fn put_set_layouts(bytes: &mut [u8], elem: TypeLayout, prefixed: bool) {
+fn put_set_layouts(bytes: &mut [u8], elem: TypeLayout, keys: datalove_rtdt::layout::NodeKeys) {
     use datalove_rtdt::{SetNodeInternalLayout as I, SetNodeLeafLayout as L};
     let (size, align) = (elem.size, elem.align);
-    let leaf = datalove_rtdt::layout::set_leaf_node_layout(size, align, prefixed);
+    let leaf = datalove_rtdt::layout::set_leaf_node_layout(size, align, keys);
     let at = OFFSET_TYPE_INFO + offset_of!(TyInfoSet, leaf);
     put_u32(bytes, at + offset_of!(L, size), leaf.size);
     put_u32(bytes, at + offset_of!(L, align), leaf.align);
@@ -161,7 +161,7 @@ fn put_set_layouts(bytes: &mut [u8], elem: TypeLayout, prefixed: bool) {
     put_u32(bytes, at + offset_of!(L, keys_offset), leaf.keys_offset);
     put_u32(bytes, at + offset_of!(L, prefixes_offset), leaf.prefixes_offset);
     put_u32(bytes, at + offset_of!(L, capacity), leaf.capacity);
-    let internal = datalove_rtdt::layout::set_internal_node_layout(size, align, prefixed);
+    let internal = datalove_rtdt::layout::set_internal_node_layout(size, align, keys);
     let at = OFFSET_TYPE_INFO + offset_of!(TyInfoSet, internal);
     put_u32(bytes, at + offset_of!(I, size), internal.size);
     put_u32(bytes, at + offset_of!(I, align), internal.align);
@@ -380,13 +380,13 @@ impl<M: Module> tygraph::Emit for Writer<'_, M> {
             }
             TyNode::Set(elem) => {
                 let mut bytes = header(TyTag::Set, flags, facts.layout);
-                put_set_layouts(&mut bytes, facts.parts[0], graph.key_prefixed(*elem));
+                put_set_layouts(&mut bytes, facts.parts[0], graph.node_keys(*elem));
                 relocs.push((info + TYINFO_SET_ELEMENT_OFFSET, parts[0]));
                 bytes
             }
             TyNode::Map(key, _) => {
                 let mut bytes = header(TyTag::Map, flags, facts.layout);
-                put_map_layouts(&mut bytes, facts.parts[0], graph.key_prefixed(*key), facts.parts[1]);
+                put_map_layouts(&mut bytes, facts.parts[0], graph.node_keys(*key), facts.parts[1]);
                 relocs.push((info + TYINFO_MAP_KEY_OFFSET, parts[0]));
                 relocs.push((info + TYINFO_MAP_VALUE_OFFSET, parts[1]));
                 bytes

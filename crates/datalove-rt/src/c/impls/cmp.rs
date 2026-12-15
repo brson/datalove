@@ -666,6 +666,12 @@ impl<'a> KeyOrd<'a> {
         }
     }
 
+    /// Whether a node compares keys of this kind a vector at a time,
+    /// `btree_lanes`, as `rtdt::layout::NodeKeys::Lanes` lays them out.
+    pub(crate) fn lanes(self) -> bool {
+        matches!(self, KeyOrd::U32 | KeyOrd::I32 | KeyOrd::U64 | KeyOrd::I64 | KeyOrd::Index | KeyOrd::Offset)
+    }
+
     /// Two values of the type this was made for.
     #[inline]
     pub(crate) unsafe fn cmp(self, a: *const u8, b: *const u8) -> crate::c::RtOrdering {

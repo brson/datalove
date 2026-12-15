@@ -1,10 +1,13 @@
-# String Keys in the Runtime's B-Trees
+# Searching Keys in the Runtime's B-Trees
 
-How a map or set keyed by strings finds a key without reading every key's
-bytes on the way: an 8-byte prefix of each key in its node, taken after the
-bytes all the node's keys share. Built December 2026, in
-`crates/datalove-rt/src/c/impls/btreemap.rs` and `btree_entries.rs`, with the
-node layouts in `crates/datalove-rtdt/src/layout.rs`.
+How a map or set finds a key without paying, at every key it passes, for a
+load from elsewhere or for a branch it cannot predict. A node of strings
+keeps an 8-byte prefix of each key, taken after the bytes all its keys share;
+a node of integers counts the keys less than the probe without branching,
+four at a time where they are four bytes, and is wider for it. Built December
+2026, in `crates/datalove-rt/src/c/impls/btreemap.rs`, `btree_entries.rs`
+and `btree_lanes.rs`, with the node layouts in
+`crates/datalove-rtdt/src/layout.rs`.
 
 ## Contents
 
@@ -14,6 +17,7 @@ node layouts in `crates/datalove-rtdt/src/layout.rs`.
 - [Keeping skips true](#keeping-skips-true)
 - [The search](#the-search)
 - [What it costs and gains](#what-it-costs-and-gains)
+- [Integer keys: counting, not scanning](#integer-keys-counting-not-scanning)
 - [What is not covered](#what-is-not-covered)
 
 ## The problem
@@ -31,7 +35,7 @@ a `u32`-keyed one wanted eleven or more (see
 
 ## Prefixes in the node
 
-So a node whose keys are strings (`layout::key_prefixed`) keeps eight bytes
+So a node whose keys are strings (`layout::NodeKeys::Prefixed`) keeps eight bytes
 of each beside them, read big-endian and padded with zeros
 (`rtdt::string_prefix`), in an array after the node's header. Two prefixes
 compare as `u64`s the way their strings do. Where they differ, the strings
@@ -44,7 +48,7 @@ The layouts say where the prefixes are, `prefixes_offset`, which is 0 in a
 node without them. Every producer of descriptors lays nodes out through the
 functions in `layout.rs`: the runtime from a descriptor, and the Cranelift and
 C backends and compile-time evaluation from the key type
-(`TyGraph::key_prefixed`). A prefix is made and moved with its key in one
+(`IrType::node_keys`). A prefix is made and moved with its key in one
 place, `Entries`, through which every key moved into or within a node goes.
 
 A first prefix of a key's first eight bytes did nothing for keys that share
@@ -134,6 +138,52 @@ The prefixes take room. Eleven entries of a `{string: u32}` no longer fit 256
 bytes, so its leaves are 496 bytes in a block of 512 and hold seventeen,
 where they held twelve in 256: 40% more memory a key in the leaves. A
 `#{string}`'s hold twenty in 496 where they held fifteen in 256.
+
+## Integer keys: counting, not scanning
+
+An integer key is in its node, so a search reads one node a level. But it
+compares the keys in order and stops at the first not less than the probe,
+and that branch goes the other way once a node, at a place no predictor
+learns. In `benchvs/maps`' `u32` phases a search took about 470 cycles, a
+quarter of them in 6.7 mispredictions, roughly one a level, and it went five
+levels down, since an internal node held eleven keys. Widening the internal
+nodes did not help a scan in order: it compares more keys and mispredicts as
+often (see [plan-allocator.md](plan-allocator.md#as-built)).
+
+So a node of `u32`, `i32`, `u64`, `i64`, `index` or `offset` keys
+(`layout::NodeKeys::Lanes`) is searched by counting the keys less than the
+probe (`btree_lanes.rs`). The count is where the key goes, and the key there
+is the probe or not. Four-byte keys are counted four at a time with SSE2,
+over every slot of the node, the slots past its length masked off, so the
+loop runs as often in every node and branches on nothing in the keys. SSE2
+compares signed; an unsigned key is compared with its top bit flipped. The
+layout makes the keys a whole number of 16-byte vectors, and the runtime
+zeroes a new node's keys, so the count reads only the node's own, written
+bytes. Eight-byte keys are counted a key at a time, without branches, up to
+the length: SSE2 has no 64-bit compare, and one made of 32-bit ones doubled
+the instructions of the search and saved no cycles. Other targets count
+every key that way.
+
+A count costs little more for each key and saves the misprediction, so the
+internal nodes are fitted to 512 bytes, `NODE_LANES_INTERNAL_BLOCK`:
+thirty-two `u32` keys or thirty `u64`s, where they held eleven, and a tree of
+70K keys is a level shallower. The padding costs a `{u32: u32}` leaf two
+entries: twelve in 112 bytes where fourteen filled 128.
+
+From `perf stat` against the commit before, December 2026, the divan bench's
+lookups and its inserts and removals at 1K, 10K and 100K keys, and
+`benchvs/maps` under the JIT:
+
+| | Instructions | Cycles | Branch misses |
+|---|---|---|---|
+| `u32` and `i32` keys, lookups | +17% to +26% | -18% to -30% | -83% to -88% |
+| `u32` and `i32` keys, inserts and removals | +8% to +17% | -16% to -25% | -72% |
+| `u64` keys | +11% to +28% | -6% to -10% | -32% to -46% |
+| `benchvs/maps`, its `u32` phases alone | +30% | -26% | -84% |
+| `benchvs/maps` | +20% | -8% to -15% | -52% |
+
+String keys did not move, nor did the other benches; every output was the
+same.
 
 ## What is not covered
 

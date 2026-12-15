@@ -744,6 +744,14 @@ pub const NODE_BASE_CAPACITY: u32 = 11;
 /// number fit in.
 pub const NODE_MAX_CAPACITY: u32 = 32;
 
+/// The bytes of `layout::NodeKeys::Lanes` keys a search compares at once,
+/// one SSE2 vector: a node's keys take a whole number of them.
+pub const NODE_LANE_BYTES: u32 = 16;
+
+/// The allocator block an internal node of `layout::NodeKeys::Lanes` keys is
+/// fitted to: thirty-two `u32` keys, or thirty `u64`s.
+pub const NODE_LANES_INTERNAL_BLOCK: u32 = 512;
+
 /// The fewest entries a node other than the root holds, given its capacity.
 ///
 /// Half the capacity, rounded down, less one at even capacities: an internal
@@ -821,7 +829,7 @@ pub struct MapNodeInternalLayout {
     pub align: u32,
     pub keys_offset: u32,
     /// Where the keys' prefixes start, or 0 for a node without them; see
-    /// `layout::key_prefixed`.
+    /// `layout::NodeKeys::Prefixed`.
     pub prefixes_offset: u32,
     pub child_ptrs_offset: u32,
     /// How many entries the node has room for.
@@ -837,7 +845,7 @@ pub struct MapNodeLeafLayout {
     pub next_leaf_offset: u32,
     pub keys_offset: u32,
     /// Where the keys' prefixes start, or 0 for a node without them; see
-    /// `layout::key_prefixed`.
+    /// `layout::NodeKeys::Prefixed`.
     pub prefixes_offset: u32,
     pub values_offset: u32,
     /// How many entries the node has room for.
@@ -852,7 +860,7 @@ pub struct SetNodeInternalLayout {
     pub align: u32,
     pub keys_offset: u32,
     /// Where the keys' prefixes start, or 0 for a node without them; see
-    /// `layout::key_prefixed`.
+    /// `layout::NodeKeys::Prefixed`.
     pub prefixes_offset: u32,
     pub child_ptrs_offset: u32,
     /// How many entries the node has room for.
@@ -868,7 +876,7 @@ pub struct SetNodeLeafLayout {
     pub next_leaf_offset: u32,
     pub keys_offset: u32,
     /// Where the keys' prefixes start, or 0 for a node without them; see
-    /// `layout::key_prefixed`.
+    /// `layout::NodeKeys::Prefixed`.
     pub prefixes_offset: u32,
     /// How many entries the node has room for.
     pub capacity: u32,

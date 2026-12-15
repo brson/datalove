@@ -772,6 +772,17 @@ impl IrType {
         }
     }
 
+    /// How a map's or set's nodes search keys of this type, as
+    /// `rtdt::layout::node_keys` decides from a descriptor.
+    pub fn node_keys(&self) -> datalove_rtdt::layout::NodeKeys {
+        use datalove_rtdt::layout::NodeKeys;
+        match self {
+            IrType::String => NodeKeys::Prefixed,
+            IrType::U32 | IrType::I32 | IrType::U64 | IrType::I64 | IrType::Index | IrType::Offset => NodeKeys::Lanes,
+            _ => NodeKeys::Compared,
+        }
+    }
+
     /// Check if this type is Copy (no heap allocations).
     ///
     /// Copy types can be duplicated with a shallow bitwise copy.

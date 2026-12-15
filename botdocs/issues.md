@@ -720,7 +720,7 @@ did before (about one L2 miss a key compared, in `benchvs/maps`).
 
 The fix is the same: a prefix of the key's order kept beside it. For an
 `int`, its sign and top limb; for a compound key, its first field's prefix,
-which `layout::key_prefixed` and `TyGraph::key_prefixed` would have to agree
+which `layout::node_keys` and `IrType::node_keys` would have to agree
 on from the key's type rather than its tag alone. A compound key's skip needs
 the common prefix of its first fields to be all of its order up to there,
 which holds only while the first fields of the fences differ. No benchmark

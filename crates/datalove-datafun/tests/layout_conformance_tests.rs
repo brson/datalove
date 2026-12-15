@@ -207,8 +207,8 @@ fn option_and_result_payload_offsets_agree() {
 ///
 /// A map's or set's descriptor carries its node layouts. The interpreter's
 /// table works them out from the element descriptors, and the AOT backends
-/// from the `IrType`'s size and alignment and whether their type graph has
-/// it `key_prefixed`.
+/// from the `IrType`'s size and alignment and how their type graph has its
+/// keys searched, `node_keys`, which has to agree with the runtime's.
 #[test]
 fn map_and_set_node_layouts_agree() {
     let mut table = IrTyDescTable::new();
@@ -216,7 +216,9 @@ fn map_and_set_node_layouts_agree() {
     for ty in corpus() {
         let ir = ir_layout::layout_of(&ty);
         let id = graph.intern(&ty);
-        let p = graph.key_prefixed(id);
+        let p = graph.node_keys(id);
+        let td = unsafe { TyDescRef::from_ptr(table.get_or_create(&ty)) };
+        assert_eq!(rtdt::layout::node_keys(td), p, "node keys disagree for {:?}", ty);
 
         let set = IrType::Set(Box::new(ty.C()));
         let map = IrType::Map(Box::new(ty.C()), Box::new(IrType::U8));
