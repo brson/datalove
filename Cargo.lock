@@ -2621,7 +2621,7 @@ dependencies = [
  "memchr",
  "regex-automata",
  "same-file",
- "walkdir",
+ "walkdir 2.5.0",
  "winapi-util",
 ]
 
@@ -2724,9 +2724,9 @@ dependencies = [
 
 [[package]]
 name = "itertools"
-version = "0.15.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
 dependencies = [
  "either",
 ]
@@ -2831,7 +2831,7 @@ dependencies = [
  "jni-sys",
  "log",
  "thiserror 1.0.69",
- "walkdir",
+ "walkdir 2.5.0",
  "windows-sys 0.45.0",
 ]
 
@@ -3033,7 +3033,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tera",
- "walkdir",
+ "walkdir 2.5.0",
 ]
 
 [[package]]
@@ -3568,9 +3568,9 @@ checksum = "439ee305def115ba05938db6eb1644ff94165c5ab5e9420d1c1bcedbba909391"
 
 [[package]]
 name = "powerletters"
-version = "0.3.0"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f2888cd0750af1ac7708ddd3e4567aaabaaffc0298dc775a64a2e0880ae11f6"
+checksum = "ecc2bfa1160b1ad2a43e73c5f4e69e6464a8f04fd12e21fed2a8a2cb301b2248"
 
 [[package]]
 name = "ppv-lite86"
@@ -4196,9 +4196,9 @@ dependencies = [
 
 [[package]]
 name = "rustmax"
-version = "0.0.15"
+version = "0.0.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e4bec994d479dd146902cee8d356222256d2248e820227e2c6832304062b3fd"
+checksum = "490fbb969b709bf84efaeb4eb8076b37a37fec8f7b982f6464b11888e6ec5557"
 dependencies = [
  "ahash",
  "anyhow",
@@ -4224,7 +4224,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "ignore",
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "jiff 1.1.0",
  "js-sys",
  "json5",
@@ -4264,16 +4264,17 @@ dependencies = [
  "tower",
  "unicode-segmentation",
  "url",
- "walkdir",
+ "walkdir 3.1.1",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "xxhash-rust",
 ]
 
 [[package]]
 name = "rustmax-macros"
-version = "0.0.15"
+version = "0.0.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a67e344484115f137b569dc672c27afbafc55723b924823c8e2de4f8645c1e2"
+checksum = "54d6314566a27217f19e308f0ee0a7cf4ff6e55324733fe75240e823e4478d14"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -5337,6 +5338,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "walkdir"
+version = "3.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d99cfc326f8bdfc7d9b8db9c2f02873a493eb56853f75a568893b4a9eaa843c2"
+dependencies = [
+ "cc",
+ "libc",
+ "same-file",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "want"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6163,6 +6176,12 @@ dependencies = [
  "libc",
  "rustix",
 ]
+
+[[package]]
+name = "xxhash-rust"
+version = "0.8.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
 
 [[package]]
 name = "yansi"
