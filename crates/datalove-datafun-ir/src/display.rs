@@ -1,6 +1,5 @@
 //! Pretty-printing for IR.
 
-use rmx::prelude::*;
 use rmx::regex::Regex;
 use std::fmt;
 use std::sync::LazyLock;

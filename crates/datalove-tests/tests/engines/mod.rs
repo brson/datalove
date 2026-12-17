@@ -581,6 +581,7 @@ fn c_build_and_run(unit: &IrCodeUnit, registry: &FunctionRegistry, libs: &[PathB
 ///
 /// The preamble is read from the program's text, and the seeds of the
 /// engines that draw are derived from the text too.
+#[allow(dead_code, reason = "The worldgen engine tests call `check_with` instead.")]
 pub fn check(source: &str) -> Result<(Analysis, String), String> {
     check_with(source, false)
 }

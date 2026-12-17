@@ -23,7 +23,6 @@
 //! repeated there is `true`, its branch a jump. `simplify` then forwards the
 //! copies this leaves and drops the error exits nothing reaches.
 
-use rmx::prelude::*;
 use bct::lookup::LookupMap;
 
 use crate::*;

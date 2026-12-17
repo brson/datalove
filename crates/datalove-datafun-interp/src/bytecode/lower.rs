@@ -1,7 +1,6 @@
 //! Lowering a function body's IR to ops: one instruction at a time, then the
 //! optimization pass (`opt`) over the blocks, then laying them out.
 
-use rmx::prelude::*;
 use super::*;
 
 // =============================================================================

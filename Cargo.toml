@@ -50,7 +50,6 @@ ariadne.version = "0.6"
 
 datalove = { version = "0.2.0", path = "crates/datalove" }
 datalove-buildinfo = { version = "0.2.0", path = "crates/datalove-buildinfo" }
-datalove-cli = { version = "0.2.0", path = "crates/datalove-cli" }
 datalove-ct = { version = "0.2.0", path = "crates/datalove-ct" }
 datalove-datafun = { version = "0.2.0", path = "crates/datalove-datafun" }
 datalove-datafun-ast = { version = "0.2.0", path = "crates/datalove-datafun-ast" }

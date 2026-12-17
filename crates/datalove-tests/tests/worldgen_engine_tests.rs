@@ -58,7 +58,6 @@ use rmx::rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use bct::random::{SeededRng, env_seeds};
-use datalove_datafun::driver::{LoweringResult, OwnershipResult, TypecheckResult};
 use datalove_datafun::worldfile_analysis::Analysis;
 use datalove_worldgen::{WorldGenConfig, gen_worldfile_seeded};
 use engines::Tally;

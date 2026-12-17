@@ -29,7 +29,6 @@
 //! (`simplify`), which also puts the blocks back in an order the compiled
 //! backends can translate.
 
-use rmx::prelude::*;
 use bct::lookup::{LookupMap, LookupSet};
 use std::sync::Arc;
 

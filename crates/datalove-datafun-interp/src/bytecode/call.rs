@@ -1,7 +1,6 @@
 //! Calls out of the bytecode: frames switched to in place, planned calls into
 //! natives and compiled code, the general path, and a loop handed to OSR.
 
-use rmx::prelude::*;
 use super::*;
 
 impl IrInterpreter {

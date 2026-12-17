@@ -28,7 +28,6 @@
 //! Then the blocks are put in reverse postorder and those nothing reaches are
 //! dropped. Dead instructions are dead code elimination's.
 
-use rmx::prelude::*;
 use crate::dense::{ValueMap, ValueSet};
 
 use crate::params::{map_operands_in_instruction, map_operands_in_terminator};

@@ -16,7 +16,6 @@ megaspace-pipeliner = "0.7.1"
 datalove.workspace = true
 datalove-repl-rat.workspace = true
 datalove-worldgen.workspace = true
-pulldown-cmark = "0.12"
 
 [[bin]]
 name = "datalove"

@@ -15,7 +15,6 @@
 //! means what a call to its instance at that binding does, so any call site
 //! may be pointed at either.
 
-use rmx::prelude::*;
 use crate::*;
 
 /// `generic` with each type parameter `i` bound to `bindings[i]`: a concrete

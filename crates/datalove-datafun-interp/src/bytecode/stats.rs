@@ -1,6 +1,5 @@
 //! What lowering did, for `DATALOVE_BC_STATS`.
 
-use rmx::prelude::*;
 use super::*;
 
 impl BcStats {

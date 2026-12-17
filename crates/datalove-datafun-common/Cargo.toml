@@ -14,6 +14,5 @@ index-64 = ["datalove-datalit/index-64"]
 rmx.workspace = true
 bct.workspace = true
 salsa.workspace = true
-datalove-ct.workspace = true
 datalove-datafun-ast.workspace = true
 datalove-datalit.workspace = true
