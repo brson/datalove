@@ -445,18 +445,8 @@ impl Pass<'_, '_> {
         self.end_count(slot, n);
         if let Some(rt) = self.build {
             unsafe {
-                if columns.is_empty() {
-                    // The runtime's builder makes a table of no columns empty,
-                    // whatever the rows; this one keeps how many there were.
-                    std::ptr::write(dest as *mut rtdt::Table, rtdt::Table {
-                        len: rtdt::Index(n as rtdt::IndexRepr),
-                        capacity: rtdt::Index::ZERO,
-                        data: std::ptr::null(),
-                    });
-                } else {
-                    self.built(rt, datalove_rt::c::dtlv_rti_table_build_from_rows_local(
-                        rt, rtdt::AnyOut::new(dest), td.as_ref(), rows, row_td.as_ref(), n as rtdt::IndexRepr))?;
-                }
+                self.built(rt, datalove_rt::c::dtlv_rti_table_build_from_rows_local(
+                    rt, rtdt::AnyOut::new(dest), td.as_ref(), rows, row_td.as_ref(), n as rtdt::IndexRepr))?;
                 free(rt, row_td, n, rows);
             }
         }

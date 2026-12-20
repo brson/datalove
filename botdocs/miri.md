@@ -181,11 +181,29 @@ RUSTFLAGS="-Zcrate-attr=feature(strict_provenance_lints) -Wimplicit_provenance_c
     CARGO_TARGET_DIR=target/provenance cargo +nightly check --workspace --tests
 ```
 
-A zero-sized value's address is the alignment with no provenance, from
-`without_provenance` (`AlignedBuffer`) or `NonNull::dangling` (a set's
-values). That is sound: accesses of zero bytes need no provenance, only a
-non-null, aligned pointer, and nothing offsets such a pointer by more than
-zero.
+Zero-sized values follow two rules, one for a value standing alone and one
+for a collection's buffer:
+
+- **A zero-sized value's address is its alignment, with no provenance**,
+  from `rtdt::bytes::zero_sized`: `AlignedBuffer`'s empty buffers and a
+  set's values. That is sound: accesses of zero bytes need no provenance,
+  only a non-null, aligned pointer, and nothing offsets such a pointer by
+  more than zero. The Kani harness `zero_sized_is_aligned` proves it aligned
+  for every alignment. `NonNull::dangling` is not a substitute: its address
+  is 1 whatever the alignment. Descriptors point their empty runs the same
+  way, and Cranelift's emitter writes the same address.
+- **A collection's data pointer is null exactly when it has no capacity.**
+  A list or table of zero-sized elements with any rows holds a block of no
+  bytes from the runtime's allocator, which hands those out and takes them
+  back like any other. Readers take a null buffer for the empty collection,
+  so a table that kept rows with a null buffer lost them through a clone or
+  a print. That happened twice. Tables whose columns were all zero-sized
+  were fixed in September. Tables of no columns, `{||}`, were fixed in
+  December: pushing rows left a null buffer, building from rows dropped
+  them, and the binary decoder had worked around the second by writing the
+  null-buffer shape itself. The Kani harness
+  `table_of_no_columns_needs_no_bytes` proves the size and alignment such a
+  table asks the allocator for.
 
 ## What it found
 

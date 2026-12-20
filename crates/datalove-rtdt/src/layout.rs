@@ -1278,6 +1278,17 @@ mod kani_proofs {
         }
     }
 
+    /// A table of no columns asks for no bytes at an alignment of one, at
+    /// every capacity. The allocator answers that with a block like any
+    /// other, so a table of no columns with rows never holds a null buffer,
+    /// which is the empty table's alone.
+    #[kani::proof]
+    fn table_of_no_columns_needs_no_bytes() {
+        let capacity: IndexRepr = kani::any();
+        assert!(table_data_allocation_size(&[], capacity) == 0);
+        assert!(table_data_alignment(&[]) == 1);
+    }
+
     /// A descriptor of a scalar shape with the given size and alignment.
     fn tydesc(size: u32, align: u32) -> TyDesc {
         TyDesc {

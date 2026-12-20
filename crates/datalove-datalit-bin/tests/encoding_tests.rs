@@ -380,6 +380,34 @@ fn malformed_bytes_are_refused() {
     }
 }
 
+/// A table of no columns has nothing in its rows but their count, which
+/// datalit text cannot write, since a blank row is no row there. The bytes
+/// can, and the count survives decoding, encoding again and a clone.
+#[test]
+fn rows_of_no_columns_are_kept() {
+    let db = Database::default();
+    let mut fx = Fixture::new(&db);
+    let empty = fx.must_load("{||}");
+    let bytes = [1, 1, 1, 0];
+    let three = fx.decode(empty.td, &bytes).expect("three rows of no columns decode");
+    assert_eq!(fx.encode(&three), bytes, "three rows encode again alike");
+    assert_eq!(fx.cmp(&empty, &three), RtOrdering::Less);
+
+    let rt = fx.h();
+    let cloned = unsafe {
+        let ptr = datalove_rt::c::dtlv_rti_mem_alloc_local(rt, &*three.td, 1);
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
+            rt, rtdt::AnyRef::new(three.ptr), &*three.td, rtdt::AnyOut::new(ptr), &*three.td),
+            datalove_rt::c::RtStatus::Ok);
+        Val { ptr, td: three.td }
+    };
+    assert_eq!(fx.encode(&cloned), bytes, "a clone keeps the rows");
+
+    fx.drop_val(cloned);
+    fx.drop_val(three);
+    fx.drop_val(empty);
+}
+
 fn gen_config() -> AstGenConfig {
     AstGenConfig {
         type_weights: TypeWeights {

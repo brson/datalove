@@ -804,3 +804,105 @@ fn test_table_set_moves_the_value_in() {
     unsafe { datalove_rt::c::dtlv_rti_table_destroy_local(rt, rtdt::AnyOwned::new(table_ptr), &*table_tydesc) };
     unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
 }
+
+// ============================================================================
+// Tables of No Columns
+// ============================================================================
+
+/// A table type with no columns, `{||}`.
+fn create_table_no_columns_tydesc(arena: &TyDescArena) -> *const rtdt::TyDesc {
+    let columns = arena.alloc_col_array(Vec::new());
+    arena.alloc(rtdt::TyDesc {
+        type_tag: rtdt::TyTag::Table,
+        flags: 0,
+        size: std::mem::size_of::<rtdt::Table>() as u32,
+        align: std::mem::align_of::<rtdt::Table>() as u32,
+        type_info: rtdt::TyInfo {
+            table: rtdt::TyInfoTable { num_columns: 0, columns },
+        },
+    })
+}
+
+/// The empty tuple, a row of a table with no columns.
+fn create_tuple_empty_tydesc(arena: &TyDescArena) -> *const rtdt::TyDesc {
+    let fields = arena.alloc_field_array(Vec::new());
+    arena.alloc(rtdt::TyDesc {
+        type_tag: rtdt::TyTag::Tuple,
+        flags: 0,
+        size: 0,
+        align: 1,
+        type_info: rtdt::TyInfo {
+            tuple: rtdt::TyInfoTuple { num_fields: 0, fields },
+        },
+    })
+}
+
+/// A table of no columns still counts its rows, and holds a buffer, of no
+/// bytes, once it has any: a null buffer is the empty table's alone.
+#[test]
+fn test_table_no_columns_builds_with_its_rows() {
+    let rt = datalove_rt::c::dtlv_rti_init();
+    let arena = TyDescArena::new();
+    let table_tydesc = create_table_no_columns_tydesc(&arena);
+    let row_tydesc = create_tuple_empty_tydesc(&arena);
+
+    let mut table = rtdt::Table { len: rtdt::Index::ZERO, capacity: rtdt::Index::ZERO, data: ptr::null() };
+    let table_ptr = &mut table as *mut rtdt::Table as *mut u8;
+    let mut rows = [(); 3];
+    unsafe {
+        assert_eq!(datalove_rt::c::dtlv_rti_table_build_from_rows_local(
+            rt, rtdt::AnyOut::new(table_ptr), &*table_tydesc,
+            rows.as_mut_ptr() as *mut u8, &*row_tydesc, 3,
+        ), datalove_rt::c::RtStatus::Ok);
+    }
+    assert_eq!(table.len, rtdt::Index(3));
+    assert!(!table.data.is_null());
+
+    unsafe { datalove_rt::c::dtlv_rti_table_destroy_local(rt, rtdt::AnyOwned::new(table_ptr), &*table_tydesc) };
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
+}
+
+/// Rows pushed onto a table of no columns survive a clone.
+#[test]
+fn test_table_no_columns_clones_its_rows() {
+    let rt = datalove_rt::c::dtlv_rti_init();
+    let arena = TyDescArena::new();
+    let table_tydesc = create_table_no_columns_tydesc(&arena);
+    let row_tydesc = create_tuple_empty_tydesc(&arena);
+
+    let mut table = rtdt::Table { len: rtdt::Index::ZERO, capacity: rtdt::Index::ZERO, data: ptr::null() };
+    let table_ptr = &mut table as *mut rtdt::Table as *mut u8;
+    unsafe { datalove_rt::c::dtlv_rti_table_create_local(rt, rtdt::AnyOut::new(table_ptr), &*table_tydesc) };
+    for _ in 0..3 {
+        unsafe {
+            assert_eq!(datalove_rt::c::dtlv_rti_table_push_row_local(
+                rt, rtdt::AnyMut::new(table_ptr), &*table_tydesc,
+                rtdt::AnyRef::from_ref(&()), &*row_tydesc,
+            ), datalove_rt::c::RtStatus::Ok);
+        }
+    }
+    assert_eq!(table.len, rtdt::Index(3));
+    assert!(!table.data.is_null());
+
+    let mut cloned = rtdt::Table { len: rtdt::Index::ZERO, capacity: rtdt::Index::ZERO, data: ptr::null() };
+    let cloned_ptr = &mut cloned as *mut rtdt::Table as *mut u8;
+    unsafe {
+        assert_eq!(datalove_rt::c::dtlv_rti_clone_local(
+            rt, rtdt::AnyRef::new(table_ptr as *const u8), &*table_tydesc,
+            rtdt::AnyOut::new(cloned_ptr), &*table_tydesc,
+        ), datalove_rt::c::RtStatus::Ok);
+    }
+    assert_eq!(cloned.len, rtdt::Index(3));
+    let eq = unsafe {
+        datalove_rt::c::dtlv_rti_eq_local(
+            rt,
+            rtdt::AnyRef::new(table_ptr as *const u8), &*table_tydesc,
+            rtdt::AnyRef::new(cloned_ptr as *const u8), &*table_tydesc,
+        )
+    };
+    assert_eq!(eq, datalove_rt::c::RtEq::Equals);
+
+    unsafe { datalove_rt::c::dtlv_rti_table_destroy_local(rt, rtdt::AnyOwned::new(table_ptr), &*table_tydesc) };
+    unsafe { datalove_rt::c::dtlv_rti_table_destroy_local(rt, rtdt::AnyOwned::new(cloned_ptr), &*table_tydesc) };
+    unsafe { datalove_rt::c::dtlv_rti_shutdown(rt) };
+}

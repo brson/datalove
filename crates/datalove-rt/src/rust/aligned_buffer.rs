@@ -37,11 +37,7 @@ impl AlignedBuffer {
         if size == 0 {
             // Nothing to allocate, but callers still offset from this pointer
             // and assert its alignment, so it has to meet the request.
-            // NonNull::dangling would give address 1, being u8's alignment
-            // rather than the caller's. The address is never dereferenced or
-            // freed, so it carries no provenance.
-            let ptr = NonNull::new(std::ptr::without_provenance_mut::<u8>(align))
-                .expect("alignment is non-zero");
+            let ptr = datalove_rtdt::bytes::zero_sized(align);
             return Self { ptr, layout };
         }
 
@@ -91,9 +87,7 @@ impl AlignedBuffer {
         let layout = Layout::from_size_align(size, align).expect("invalid layout");
 
         if size == 0 {
-            // See `with_align` for why this address rather than a dangling one.
-            let ptr = NonNull::new(std::ptr::without_provenance_mut::<u8>(align))
-                .expect("alignment is non-zero");
+            let ptr = datalove_rtdt::bytes::zero_sized(align);
             return Self { ptr, layout };
         }
 

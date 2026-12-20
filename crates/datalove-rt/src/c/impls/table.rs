@@ -166,12 +166,6 @@ unsafe fn table_grow(
     new_capacity: rtdt::IndexRepr,
 ) -> RtResult {
     unsafe {
-        if column_tydescs.is_empty() {
-            // Zero-column table needs no allocation.
-            table.capacity = rtdt::Index(new_capacity);
-            return Ok(());
-        }
-
         let new_alloc_size = rtdt::layout::table_data_allocation_size(column_tydescs, new_capacity);
         let alloc_align = rtdt::layout::table_data_alignment(column_tydescs);
 
@@ -335,7 +329,7 @@ pub unsafe fn table_build_from_rows_impl(
         let row_info = row_tydesc.tuple_info();
         debug_assert_eq!(row_info.num_fields() as usize, num_columns);
 
-        if num_rows == 0 || num_columns == 0 {
+        if num_rows == 0 {
             // Initialize empty table.
             table.len = rtdt::Index::ZERO;
             table.capacity = rtdt::Index::ZERO;
@@ -348,12 +342,12 @@ pub unsafe fn table_build_from_rows_impl(
         let alloc_align = rtdt::layout::table_data_alignment(&column_tydescs);
 
         // Allocated even where the rows come to nothing, which they do when
-        // every column is zero-sized. The allocator answers a request for no
-        // bytes with a block like any other, and a table that skipped it was
-        // left holding a null buffer with rows in it -- a shape everything
-        // that reads a table takes for the empty one, so the rows went
-        // missing on the way through a clone or a print. A list of the same
-        // zero-sized element has always allocated.
+        // every column is zero-sized or there are no columns. The allocator
+        // answers a request for no bytes with a block like any other, and a
+        // table that skipped it was left holding a null buffer with rows in
+        // it -- a shape everything that reads a table takes for the empty
+        // one, so the rows went missing on the way through a clone or a
+        // print. A list of the same zero-sized element has always allocated.
         let data = {
             let ptr = rt.try_alloc(alloc_size, alloc_align, 1)?;
             ptr

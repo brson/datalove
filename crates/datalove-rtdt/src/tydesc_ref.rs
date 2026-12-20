@@ -714,11 +714,11 @@ impl<'a> ExactSizeIterator for TableColumnIter<'a> {}
 
 /// A slice over a run a descriptor points at, empty when there is none.
 ///
-/// A descriptor with nothing to point at leaves the pointer null rather than
-/// inventing an address for a run of no elements, which is what every backend
-/// that emits one does. Building a zero-length slice from a null pointer is
-/// not allowed even though nothing would be read through it, so the empty case
-/// is answered without looking at the pointer at all.
+/// Every emitter of descriptors points an empty run at a dangling address
+/// rather than a null one, but a reader need not depend on it: building a
+/// zero-length slice from a null pointer is not allowed even though nothing
+/// would be read through it, so the empty case is answered without looking at
+/// the pointer at all.
 ///
 /// # Safety
 ///

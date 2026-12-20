@@ -13,10 +13,9 @@ use crate::rust::AlignedBuffer;
 use datalove_rtdt as rtdt;
 use datalove_rtdt::{Map, TyDesc};
 
-/// Where a set's values, which have no bytes, are read from and written to:
-/// a pointer that is not null, which nothing reads through.
+/// Where a set's values, which are `()`, are read from and written to.
 fn no_value() -> *mut u8 {
-    std::ptr::NonNull::dangling().as_ptr()
+    rtdt::bytes::zero_sized(1).as_ptr()
 }
 
 /// Creates an empty BTreeSet.

@@ -8,8 +8,29 @@
 //! `memcpy`, which is fast at sizes worth calling it for.
 
 use std::mem::MaybeUninit;
-use std::ptr;
+use std::num::NonZero;
+use std::ptr::{self, NonNull};
 use std::sync::atomic::{compiler_fence, Ordering};
+
+/// Where a value of no bytes is: the address `align`, with no provenance.
+///
+/// A value with no bytes is never read, written or freed through its
+/// pointer, so the pointer needs no allocation behind it, only to be non-null
+/// and aligned for the value's type, which is all a zero-sized access asks.
+/// `NonNull::dangling` would serve only types of alignment one, being `u8`'s.
+///
+/// This is for a value standing alone. A collection's buffer is another
+/// matter: its data pointer is null exactly when it has no capacity, and a
+/// collection of zero-sized elements with any holds a block of no bytes from
+/// the runtime's allocator.
+///
+/// Panics unless `align` is a power of two.
+pub fn zero_sized(align: usize) -> NonNull<u8> {
+    let align = NonZero::new(align)
+        .filter(|align| align.is_power_of_two())
+        .expect("an alignment is a power of two");
+    NonNull::without_provenance(align)
+}
 
 /// Copy `size` bytes from `src` to `dst`, which may overlap.
 ///
@@ -139,6 +160,25 @@ mod kani_proofs {
         for i in 0..64 {
             let expected = if i >= to && i < to + size { before[at + i - to] } else { before[i] };
             assert!(buf[i] == expected);
+        }
+    }
+
+    /// The address of a value of no bytes is non-null and aligned, and a
+    /// copy or a swap of no bytes through it is a valid access, for every
+    /// alignment a descriptor can carry.
+    #[kani::proof]
+    fn zero_sized_is_aligned() {
+        let align: usize = kani::any();
+        kani::assume(align.is_power_of_two() && align <= 4096);
+        let p = zero_sized(align).as_ptr();
+        let q = zero_sized(align).as_ptr();
+        assert!(!p.is_null());
+        assert!(p.addr() & (align - 1) == 0);
+        unsafe {
+            copy_value(p, q, 0);
+            ptr::copy_nonoverlapping(p as *const u8, q, 0);
+            swap_value(p, q, 0);
+            ptr::swap_nonoverlapping(p, q, 0);
         }
     }
 
