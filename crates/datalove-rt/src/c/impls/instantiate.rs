@@ -26,7 +26,8 @@
 #![allow(clippy::disallowed_types)]
 
 use datalove_rtdt as rtdt;
-use rmx::rustc_hash::FxHashMap;
+use rmx::rustc_hash::{FxBuildHasher, FxHashMap};
+use std::hash::BuildHasher;
 use rtdt::{TyDesc, TyTag, build};
 
 /// The descriptors built on one runtime handle, and the memory behind them.
@@ -380,12 +381,7 @@ impl Walk<'_> {
 }
 
 /// The hash of a cache key: a template and the parameters it is bound to.
-///
-/// FxHash's step over the addresses. The keys are a handful of pointers, so a
-/// general-purpose hasher's setup costs more than the mixing does.
 #[inline]
 fn key_hash(template: *const TyDesc, params: &[*const TyDesc]) -> u64 {
-    const K: u64 = 0x517c_c1b7_2722_0a95;
-    let step = |hash: u64, word: u64| (hash.rotate_left(5) ^ word).wrapping_mul(K);
-    params.iter().fold(step(0, template.addr() as u64), |hash, p| step(hash, p.addr() as u64))
+    FxBuildHasher.hash_one((template, params))
 }
