@@ -21,7 +21,7 @@ pub type StaticConsts = LookupMap<usize, StaticConstLoc>;
 
 /// The key a `StaticRef`'s value is found under in [`StaticConsts`].
 pub fn static_const_key(value: &std::sync::Arc<ConstValue>) -> usize {
-    std::sync::Arc::as_ptr(value) as usize
+    std::sync::Arc::as_ptr(value).addr()
 }
 
 /// A function unit with no parameters and no body, returning nothing.

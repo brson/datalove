@@ -18,11 +18,11 @@ impl IrInterpreter {
         value: &std::sync::Arc<ConstValue>,
         tydesc: *const rtdt::TyDesc,
     ) -> Result<*const u8, InterpError> {
-        let identity = std::sync::Arc::as_ptr(value) as usize;
+        let identity = std::sync::Arc::as_ptr(value).addr();
         if let Some(&ptr) = self.static_pool.by_identity.get(&identity) {
             return Ok(ptr);
         }
-        let key = (tydesc as usize, datalove_datafun_ir::SharedConst(std::sync::Arc::clone(value)));
+        let key = (tydesc.addr(), datalove_datafun_ir::SharedConst(std::sync::Arc::clone(value)));
         let ptr = match self.static_pool.by_value.get(&key) {
             Some(&ptr) => ptr,
             None => {

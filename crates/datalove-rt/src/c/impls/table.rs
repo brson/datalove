@@ -465,7 +465,7 @@ mod tests {
         // Column 1 ends at 16 + 4 * 8 = 48 bytes.
         let buf = [0u64; 6];
         let base = buf.as_ptr() as *const u8;
-        let at = |ptr: *const u8| ptr as usize - base as usize;
+        let at = |ptr: *const u8| ptr.addr() - base.addr();
         let capacity: rtdt::IndexRepr = 4;
 
         unsafe {

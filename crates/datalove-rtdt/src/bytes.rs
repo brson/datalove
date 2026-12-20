@@ -7,6 +7,7 @@
 //! rest to libc. They are for one value; a run of elements is better left to
 //! `memcpy`, which is fast at sizes worth calling it for.
 
+use std::mem::MaybeUninit;
 use std::ptr;
 use std::sync::atomic::{compiler_fence, Ordering};
 
@@ -20,8 +21,8 @@ pub unsafe fn copy_value(src: *const u8, dst: *mut u8, size: usize) {
     match size {
         0 => {}
         1 => unsafe { dst.write(src.read()) },
-        2 => unsafe { (dst as *mut u16).write_unaligned((src as *const u16).read_unaligned()) },
-        4 => unsafe { (dst as *mut u32).write_unaligned((src as *const u32).read_unaligned()) },
+        2 => unsafe { copy_fixed::<MaybeUninit<u16>>(src, dst) },
+        4 => unsafe { copy_fixed::<MaybeUninit<u32>>(src, dst) },
         8 => unsafe { copy_words::<1>(src, dst) },
         16 => unsafe { copy_words::<2>(src, dst) },
         24 => unsafe { copy_words::<3>(src, dst) },
@@ -30,7 +31,18 @@ pub unsafe fn copy_value(src: *const u8, dst: *mut u8, size: usize) {
     }
 }
 
+/// Copy one `T` of bytes, which may be uninitialized.
+#[inline(always)]
+unsafe fn copy_fixed<T: Copy>(src: *const u8, dst: *mut u8) {
+    unsafe { (dst as *mut T).write_unaligned((src as *const T).read_unaligned()) }
+}
+
 /// Copy `N` eight-byte words, reading all of them before writing any.
+///
+/// The words are `MaybeUninit`, not integers. A value's bytes may be a
+/// pointer, and a load as an integer would drop its provenance, leaving a
+/// copied string's buffer one the program may no longer free; or padding,
+/// which may not be read as an integer at all. Miri reports both.
 ///
 /// A word at a time, never a wider load. The value was most likely just
 /// written, by compiled code that stores a word or less at a time, and a load
@@ -41,13 +53,13 @@ pub unsafe fn copy_value(src: *const u8, dst: *mut u8, size: usize) {
 /// load, which the fences between them prevent; they emit no instructions.
 #[inline(always)]
 unsafe fn copy_words<const N: usize>(src: *const u8, dst: *mut u8) {
-    let mut words = [0u64; N];
+    let mut words = [MaybeUninit::<u64>::uninit(); N];
     for (i, w) in words.iter_mut().enumerate() {
-        *w = unsafe { (src as *const u64).add(i).read_unaligned() };
+        *w = unsafe { (src as *const MaybeUninit<u64>).add(i).read_unaligned() };
         compiler_fence(Ordering::SeqCst);
     }
     for (i, w) in words.iter().enumerate() {
-        unsafe { (dst as *mut u64).add(i).write_unaligned(*w) };
+        unsafe { (dst as *mut MaybeUninit<u64>).add(i).write_unaligned(*w) };
         compiler_fence(Ordering::SeqCst);
     }
 }

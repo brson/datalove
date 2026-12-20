@@ -153,7 +153,7 @@ fn debug_assert_aligned(ptr: *const u8, tydesc: &rtdt::TyDesc, name: &str) {
     if cfg!(debug_assertions) {
         let align = tydesc.align as usize;
         debug_assert!(
-            (ptr as usize) % align == 0,
+            ptr.addr() % align == 0,
             "{}: pointer {:p} not aligned to {} bytes",
             name, ptr, align
         );

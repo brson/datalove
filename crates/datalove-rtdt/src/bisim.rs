@@ -600,7 +600,10 @@ mod tests {
 
     #[test]
     fn minimize_and_equivalent_are_bisimilarity() {
-        for n in 1..=4 {
+        // Under Miri, every graph of four nodes is 194,481 of them, which ran
+        // for over an hour; three is 2,197 and covers the same paths.
+        let max = if cfg!(miri) { 3 } else { 4 };
+        for n in 1..=max {
             for g in graphs(n) {
                 let related = bisimilar(&g);
                 let classes = classes(&g);

@@ -544,11 +544,11 @@ fn shadow_alloc(rt: &datalove_rt::rust::Runtime, size: u32, align: u32) -> *mut 
 }
 
 /// Where the shadow stack stands, as compiled code saves it on entry.
-fn mark(rt: &datalove_rt::rust::Runtime) -> (usize, usize) {
+fn mark(rt: &datalove_rt::rust::Runtime) -> (*mut u8, *mut u8) {
     unsafe { ((*header(rt)).shadow_top, (*header(rt)).shadow_limit) }
 }
 
-fn release(rt: &datalove_rt::rust::Runtime, (top, limit): (usize, usize)) {
+fn release(rt: &datalove_rt::rust::Runtime, (top, limit): (*mut u8, *mut u8)) {
     unsafe {
         (*header(rt)).shadow_top = top;
         (*header(rt)).shadow_limit = limit;
@@ -561,11 +561,11 @@ fn shadow_allocations_are_aligned_and_disjoint() {
     let a = shadow_alloc(&rt, 1, 1);
     let b = shadow_alloc(&rt, 8, 8);
     let c = shadow_alloc(&rt, 3, 4);
-    assert_eq!(b as usize % 8, 0);
-    assert_eq!(c as usize % 4, 0);
-    assert!(a < b && b as usize + 8 <= c as usize);
+    assert_eq!(b.addr() % 8, 0);
+    assert_eq!(c.addr() % 4, 0);
+    assert!(a < b && b.addr() + 8 <= c.addr());
     let (top, _) = mark(&rt);
-    assert_eq!(top, c as usize + 3);
+    assert_eq!(top.addr(), c.addr() + 3);
 }
 
 #[test]
@@ -592,15 +592,15 @@ fn growing_moves_to_a_new_chunk_and_keeps_the_old() {
     // The big request filled its chunk, so this one is in yet another, which
     // the allocator may have put anywhere, as long as it is clear of the big.
     let after_big = shadow_alloc(&rt, 8, 8);
-    let after_big_end = after_big as usize + 8;
-    assert!(after_big_end <= big as usize || after_big as usize >= big as usize + 100_000);
+    let after_big_end = after_big.addr() + 8;
+    assert!(after_big_end <= big.addr() || after_big.addr() >= big.addr() + 100_000);
 
     // Restoring past the chunk boundary goes back to the first chunk, limit
     // and all, so the next small request is beside the first.
     release(&rt, entry);
     assert_eq!(mark(&rt), entry);
     let again = shadow_alloc(&rt, 16, 8);
-    assert_eq!(again as usize, small as usize + 16);
+    assert_eq!(again.addr(), small.addr() + 16);
 
     // And growing again reuses the chunk the stack unwound out of.
     let entry = mark(&rt);

@@ -523,7 +523,7 @@ impl JitEngine {
         &mut self,
         func: FuncIdentity,
         entry: CompiledEntry,
-        words: &[usize],
+        words: &[*mut u8],
         call_ctx: DispatchCallContext<'_, '_>,
     ) -> Result<(), InterpError> {
         if self.count_calls {
@@ -1188,7 +1188,7 @@ impl CallDispatcher for JitEngine {
         &mut self,
         func: FuncIdentity,
         entry: CompiledEntry,
-        words: &[usize],
+        words: &[*mut u8],
         call_ctx: DispatchCallContext<'_, '_>,
     ) -> Result<(), InterpError> {
         JitEngine::call_compiled(self, func, entry, words, call_ctx)

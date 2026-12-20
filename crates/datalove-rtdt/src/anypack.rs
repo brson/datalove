@@ -883,7 +883,7 @@ mod tests {
     #[test]
     fn test_two_pointers() {
         let tydesc = make_tydesc(TyTag::Int);
-        let mock_value = 0xABCD as *const u8;
+        let mock_value = std::ptr::without_provenance::<u8>(0xABCD);
         let data = Data::from_pointers(&tydesc, mock_value);
         assert_eq!(data.tag(), Tag::TwoPointers);
         assert_eq!(data.tydesc(), &tydesc as *const TyDesc);

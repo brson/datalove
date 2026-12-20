@@ -51,8 +51,8 @@ impl Chunk {
         Chunk { base, size }
     }
 
-    fn end(&self) -> usize {
-        self.base as usize + self.size
+    fn end(&self) -> *mut u8 {
+        self.base.wrapping_add(self.size)
     }
 }
 
@@ -73,7 +73,7 @@ impl ShadowStack {
 
     /// Point `header` at the start of the first chunk, giving everything back.
     fn empty(&self, header: &mut RtHeader) {
-        header.shadow_top = self.chunks[0].base as usize;
+        header.shadow_top = self.chunks[0].base;
         header.shadow_limit = self.chunks[0].end();
     }
 
@@ -87,10 +87,10 @@ impl ShadowStack {
     /// current one has no room.
     pub fn alloc(&mut self, header: &mut RtHeader, size: usize, align: usize) -> *mut u8 {
         assert!(align.is_power_of_two() && align <= CHUNK_ALIGN, "a shadow stack request aligned to {align}");
-        let start = align_up(header.shadow_top, align);
-        if start + size <= header.shadow_limit {
-            header.shadow_top = start + size;
-            return start as *mut u8;
+        let start = header.shadow_top.map_addr(|addr| align_up(addr, align));
+        if start.addr() + size <= header.shadow_limit.addr() {
+            header.shadow_top = start.wrapping_add(size);
+            return start;
         }
 
         let current = self.chunks.iter().position(|c| c.end() == header.shadow_limit)
@@ -103,7 +103,7 @@ impl ShadowStack {
             self.chunks.push(Chunk::new(CHUNK_SIZE.max(align_up(size, CHUNK_ALIGN))));
         }
         let chunk = &self.chunks[next];
-        header.shadow_top = chunk.base as usize + size;
+        header.shadow_top = chunk.base.wrapping_add(size);
         header.shadow_limit = chunk.end();
         chunk.base
     }

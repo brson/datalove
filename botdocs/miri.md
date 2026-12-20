@@ -9,6 +9,7 @@ Written October 2026, after the recipes had rotted and were brought back.
 - [What runs](#what-runs)
 - [Making it affordable](#making-it-affordable)
 - [Compiling natively, running under Miri](#compiling-natively-running-under-miri)
+- [Strict provenance](#strict-provenance)
 - [What it found](#what-it-found)
 - [Where coverage is missing](#where-coverage-is-missing)
 - [Next steps](#next-steps)
@@ -60,6 +61,14 @@ minutes without finishing. Under Miri, `datalove_rt_tests::sizes` and `size`
 cap them at 300. The node capacities are 11 and 12, so 300 still reaches
 three levels, past the 133/144/145 depth boundaries the tests are built
 around.
+
+**Exhaustive tests.** Two `datalove-rtdt` tests added in November and
+December walk whole spaces, and each ran over an hour under Miri: the
+bisimilarity check over every graph of four nodes (194,481 of them), which
+stops at three under Miri, and the walk over all seven million dates, which
+is ignored under Miri since it has no unsafe code in it. A test that takes
+seconds natively is a likely suspect; `cargo +nightly test -- -Zunstable-options
+--report-time` finds them.
 
 **The fixture harness.** A profile of one engine fixture under Miri (run
 with `-Zmiri-report-progress=N`, which prints the interpreted stack every N
@@ -113,6 +122,70 @@ since platforms are not held to exact results there, which changes
 The same split would make the whole engine corpus affordable: its fixtures
 are worldfiles of several sections rather than one script, so it needs a
 little more than this test does.
+
+## Strict provenance
+
+Every recipe passes `-Zmiri-strict-provenance`, added December 2026. Without
+it Miri runs the permissive model: a pointer cast from an integer gets the
+provenance of some earlier exposed pointer at that address, so code that
+round-trips pointers through `usize` passes whether or not it would be
+sound to optimize. With it, an integer-to-pointer cast is an error.
+
+The exceptions are `roundtrip_tests` and `test-miri-interp`, the two that
+reach crossbeam-epoch through salsa or rayon and already run under tree
+borrows for it. crossbeam-epoch 0.9.18 makes pointers from integers in
+`Pointable::deref`, on the first use of its thread-local handle, so those
+runs stop there under strict provenance before reaching our code.
+`test-miri-replay` does not reach it and keeps the flag.
+
+Making the runtime pass took these changes:
+
+- **The allocator's `align_up_ptr`** rounded a large allocation's address
+  as a `usize` and cast it back. It uses `map_addr`.
+- **The shadow stack's top and limit were `usize`** in `RtHeader`, so every
+  bump, in the runtime and in the interpreter's copy of it, made a pointer
+  from an integer. They are `*mut u8` and bumped with `map_addr` and
+  `wrapping_add`, so each allocation keeps its chunk's provenance. Compiled
+  code reads and writes the same words, so the ABI is unchanged; the C
+  backend's header still declares them `uintptr_t`.
+- **The words compiled code is entered with were `usize`.** `call_words`
+  and `CallDispatcher::call_compiled` take `*mut u8`, as the native
+  call path's `CWord` already did.
+- **Values were moved as integers.** `rtdt::bytes::copy_value` copied a
+  value of 8 to 32 bytes as `u64` words, and the bytecode's `Copy8` as one
+  `u64`. An integer load drops the provenance of a pointer in the value, so
+  a string moved into a `data` box had a buffer the program could no longer
+  free; and reading padding as an integer is undefined besides. Both copy
+  `MaybeUninit` words, which carry provenance and uninitialized bytes and
+  compile to the same moves.
+
+The first strict run of `test-miri-libs` also caught an aliasing bug that
+the flag had nothing to do with, in code newer than the last run: the
+descriptor builders `rtdt::build::{tuple, struct_, enum_}` stored
+`parts.as_ptr()` in the descriptor, then wrote the offsets through
+`parts.iter_mut()`, which invalidates that pointer under stacked borrows.
+They take one `as_mut_ptr()` and do both through it.
+
+Pointer-to-integer casts are allowed under the flag, but their intent is
+spelled out. An address used as an identity, a hash input or for arithmetic
+is `.addr()`. One baked into generated code or published in a cell that
+generated code reads, which the JIT's code dereferences without Rust
+seeing it, is `.expose_provenance()`, and the one address the JIT gets back
+from outside Rust, a native symbol, is `with_exposed_provenance`.
+
+Miri does not run JIT code, so it cannot check those exposures. To find new
+implicit casts anywhere in the workspace, ask nightly rustc:
+
+```
+RUSTFLAGS="-Zcrate-attr=feature(strict_provenance_lints) -Wimplicit_provenance_casts" \
+    CARGO_TARGET_DIR=target/provenance cargo +nightly check --workspace --tests
+```
+
+A zero-sized value's address is the alignment with no provenance, from
+`without_provenance` (`AlignedBuffer`) or `NonNull::dangling` (a set's
+values). That is sound: accesses of zero bytes need no provenance, only a
+non-null, aligned pointer, and nothing offsets such a pointer by more than
+zero.
 
 ## What it found
 

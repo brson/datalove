@@ -173,13 +173,17 @@ pub unsafe fn result(ok_tydesc: *const TyDesc) -> TyDesc {
 ///
 /// Each field's descriptor is built.
 pub unsafe fn tuple(fields: &mut [TyInfoTupleField]) -> TyDesc {
+    // One pointer for the descriptor to read through and this to write the
+    // offsets through. Writing them through the slice would end the
+    // descriptor's pointer, made from it before.
+    let parts = fields.as_mut_ptr();
     let mut desc = TyDesc {
-        type_info: TyInfo { tuple: TyInfoTuple { num_fields: fields.len() as u32, fields: fields.as_ptr() } },
+        type_info: TyInfo { tuple: TyInfoTuple { num_fields: fields.len() as u32, fields: parts } },
         ..plain_desc(TyTag::Tuple, 0, 1)
     };
     let layout = layout::compute_tuple_layout(TyDescRef::from_ref(&desc));
-    for (field, offset) in fields.iter_mut().zip(&layout.field_offsets) {
-        field.offset = *offset;
+    for (i, offset) in layout.field_offsets.iter().enumerate() {
+        unsafe { (*parts.add(i)).offset = *offset };
     }
     desc.size = layout.size;
     desc.align = layout.align;
@@ -194,13 +198,17 @@ pub unsafe fn tuple(fields: &mut [TyInfoTupleField]) -> TyDesc {
 ///
 /// Each field's descriptor is built.
 pub unsafe fn struct_(fields: &mut [TyInfoStructField]) -> TyDesc {
+    // One pointer for the descriptor to read through and this to write the
+    // offsets through. Writing them through the slice would end the
+    // descriptor's pointer, made from it before.
+    let parts = fields.as_mut_ptr();
     let mut desc = TyDesc {
-        type_info: TyInfo { struct_: TyInfoStruct { fields: fields.as_ptr(), num_fields: fields.len() as u32 } },
+        type_info: TyInfo { struct_: TyInfoStruct { fields: parts, num_fields: fields.len() as u32 } },
         ..plain_desc(TyTag::Struct, 0, 1)
     };
     let layout = layout::compute_struct_layout(TyDescRef::from_ref(&desc));
-    for (field, offset) in fields.iter_mut().zip(&layout.field_offsets) {
-        field.offset = *offset;
+    for (i, offset) in layout.field_offsets.iter().enumerate() {
+        unsafe { (*parts.add(i)).offset = *offset };
     }
     desc.size = layout.size;
     desc.align = layout.align;
@@ -216,13 +224,17 @@ pub unsafe fn struct_(fields: &mut [TyInfoStructField]) -> TyDesc {
 ///
 /// Each variant's payload descriptor, where it has one, is built.
 pub unsafe fn enum_(variants: &mut [TyInfoEnumVariant]) -> TyDesc {
+    // One pointer for the descriptor to read through and this to write the
+    // offsets through. Writing them through the slice would end the
+    // descriptor's pointer, made from it before.
+    let parts = variants.as_mut_ptr();
     let mut desc = TyDesc {
-        type_info: TyInfo { enum_: TyInfoEnum { variants: variants.as_ptr(), num_variants: variants.len() as u32 } },
+        type_info: TyInfo { enum_: TyInfoEnum { variants: parts, num_variants: variants.len() as u32 } },
         ..plain_desc(TyTag::Enum, 0, 1)
     };
     let layout = layout::compute_enum_layout(TyDescRef::from_ref(&desc));
-    for (variant, offset) in variants.iter_mut().zip(&layout.variant_offsets) {
-        variant.offset = *offset;
+    for (i, offset) in layout.variant_offsets.iter().enumerate() {
+        unsafe { (*parts.add(i)).offset = *offset };
     }
     desc.size = layout.size;
     desc.align = layout.align;

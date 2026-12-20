@@ -1192,8 +1192,10 @@ mod tests {
     /// are no date. So a date's field order is its order in time, which is
     /// what `<` on dates compares, and the two conversions are inverses over
     /// the whole range. Seven million dates, which is quicker to walk than to
-    /// prove.
+    /// prove. Not under Miri, where it is hours of arithmetic with no unsafe
+    /// code in it.
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn every_date_follows_the_one_before() {
         let first = Date::new(MIN_YEAR, 1, 1).unwrap().to_epoch_days();
         let mut expected = first;

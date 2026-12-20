@@ -86,7 +86,7 @@ mod perf_map {
     pub(super) fn record(code: *const u8, size: usize, name: &str, osr: bool) {
         let Some(file) = file() else { return };
         let osr = if osr { " [osr]" } else { "" };
-        writeln!(file.lock().unwrap(), "{:x} {:x} {name}{osr}", code as usize, size)
+        writeln!(file.lock().unwrap(), "{:x} {:x} {name}{osr}", code.addr(), size)
             .expect("writing the perf map");
     }
 }
@@ -473,14 +473,14 @@ impl JitCompiler {
             let (descs, code) = slot.split_at(type_params.len());
             if code[0].load(Ordering::Relaxed) == 0 {
                 for (d, &p) in descs.iter().zip(type_params) {
-                    d.store(p as usize, Ordering::Relaxed);
+                    d.store(p.expose_provenance(), Ordering::Relaxed);
                 }
                 // Last, so that a full entry is never one with other
                 // descriptors.
-                code[0].store(entry as usize, Ordering::Release);
+                code[0].store(entry.expose_provenance(), Ordering::Release);
                 return;
             }
-            if descs.iter().zip(type_params).all(|(d, &p)| d.load(Ordering::Relaxed) == p as usize) {
+            if descs.iter().zip(type_params).all(|(d, &p)| d.load(Ordering::Relaxed) == p.addr()) {
                 return;
             }
         }
@@ -503,7 +503,7 @@ impl JitCompiler {
     pub fn publish(&mut self, key: FuncIdentity, code_ptr: *const u8) {
         let cell = self.code_cell(key);
         // SAFETY: the cell is boxed and never removed.
-        unsafe { (*cell).store(code_ptr as usize, Ordering::Relaxed) };
+        unsafe { (*cell).store(code_ptr.expose_provenance(), Ordering::Relaxed) };
     }
 
     /// Compile a function to native code.
@@ -600,7 +600,7 @@ impl JitCompiler {
                 // Rust, which only the interpreter can call.
                 let addr = self.native_symbols.lock().X()
                     .get(native_ctx.symbol())
-                    .map(|p| p.0 as u64)
+                    .map(|p| p.0.expose_provenance() as u64)
                     .ok_or_else(|| JitError::Unsupported(format!(
                         "a call to native {}, which has no symbol registered", native_ctx.symbol())))?;
                 let cached = (native_ctx.symbol().O(), addr);
@@ -628,7 +628,7 @@ impl JitCompiler {
                     id
                 }
             };
-            code_cells.insert(stub_id, self.code_cell(key) as usize);
+            code_cells.insert(stub_id, self.code_cell(key).expose_provenance());
 
             // Register in appropriate map.
             match &code_ref {
@@ -663,7 +663,7 @@ impl JitCompiler {
                     id
                 }
             };
-            code_cells.insert(stub_id, self.code_cell(instance.key) as usize);
+            code_cells.insert(stub_id, self.code_cell(instance.key).expose_provenance());
             instance_funcs.insert(
                 (instance.code_ref.clone(), instance.bindings.clone()),
                 codegen::LocalCallee::of(&instance.unit, stub_id));
@@ -671,10 +671,10 @@ impl JitCompiler {
 
         let type_params = func.function_context().map_or(0, |ctx| ctx.type_param_count);
         let tier_up = count_as.map(|key| codegen::TierUp {
-            counter: self.work_counter(key) as usize,
+            counter: self.work_counter(key).expose_provenance(),
             hook: self.generic_hot_func_id,
             key: EncodedFuncKey::from_identity(key).as_u64(),
-            instances: self.instance_table(key, type_params).as_ptr() as usize,
+            instances: self.instance_table(key, type_params).as_ptr().expose_provenance(),
             instance_slots: crate::instances::INSTANCE_SLOTS,
         });
 
@@ -791,7 +791,7 @@ impl JitCompiler {
         addr: u64,
     ) -> Result<FuncId, JitError> {
         let name = format!("{symbol}@{addr:x}");
-        self.native_symbols.lock().X().insert(name.C(), SendPtr(addr as *const u8));
+        self.native_symbols.lock().X().insert(name.C(), SendPtr(std::ptr::with_exposed_provenance(addr as usize)));
         self.jit_module.declare_function(&name, Linkage::Import, sig)
             .map_err(|e| jit_err("declare native import", e))
     }
@@ -855,7 +855,7 @@ impl JitCompiler {
         // Get function parameters.
         let params: Vec<_> = builder.block_params(entry_block).to_vec();
 
-        let cell_addr = builder.ins().iconst(PTR_TYPE, cell as i64);
+        let cell_addr = builder.ins().iconst(PTR_TYPE, cell.expose_provenance() as i64);
         let code_ptr = builder.ins().load(PTR_TYPE, MemFlagsData::trusted(), cell_addr, 0);
         let direct_block = builder.create_block();
         let dispatch_block = builder.create_block();
@@ -1129,14 +1129,14 @@ struct InterpTyDescs<'t> {
 impl<M: Module> TyDescs<M> for InterpTyDescs<'_> {
     fn tydesc(&mut self, module: &mut M, ty: &IrType) -> Result<cranelift_module::DataId, CraneliftError> {
         let addr = self.table.get_or_create(ty);
-        if let Some(&id) = self.imports.get(&(addr as usize)) {
+        if let Some(&id) = self.imports.get(&addr.addr()) {
             return Ok(id);
         }
-        let name = fmt!("__dtlv_tydesc_{:x}", addr as usize);
+        let name = fmt!("__dtlv_tydesc_{:x}", addr.addr());
         self.symbols.lock().X().insert(name.C(), SendPtr(addr as *const u8));
         let id = module.declare_data(&name, Linkage::Import, false, false)
             .map_err(|e| CraneliftError::Module(fmt!("declare descriptor import: {e}")))?;
-        self.imports.insert(addr as usize, id);
+        self.imports.insert(addr.expose_provenance(), id);
         Ok(id)
     }
 }
@@ -1159,7 +1159,7 @@ fn static_consts_of(func: &IrCodeUnit, interp: &mut IrInterpreter) -> Result<cod
                 panic!("a static ref's destination is a reference");
             };
             let addr = interp.static_const(value, ty).map_err(|e| jit_err("building a static", e))?;
-            statics.insert(codegen::static_const_key(value), codegen::StaticConstLoc::Address(addr as usize));
+            statics.insert(codegen::static_const_key(value), codegen::StaticConstLoc::Address(addr.expose_provenance()));
         }
     }
     Ok(statics)

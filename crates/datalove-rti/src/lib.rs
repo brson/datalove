@@ -161,9 +161,12 @@ pub struct RtHeader {
     /// and `shadow_limit` on entry to a function that takes any, and writes
     /// both back on exit: the stack grows by moving to another chunk, so the
     /// limit is part of where it stood.
-    pub shadow_top: usize,
+    ///
+    /// A pointer rather than an address, so that what is bumped from it keeps
+    /// the provenance of the chunk it points into.
+    pub shadow_top: *mut u8,
     /// The end of the shadow stack's current chunk.
-    pub shadow_limit: usize,
+    pub shadow_limit: *mut u8,
 }
 
 /// An interpreted callee of compiled code failed.

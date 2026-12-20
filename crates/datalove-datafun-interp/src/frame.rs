@@ -391,8 +391,8 @@ impl Frame {
     /// The word pair at `offset`, which the shadow stack's position on entry
     /// is kept in.
     #[inline]
-    pub fn shadow_mark(&self, offset: u32) -> *mut [usize; 2] {
-        self.at_offset(offset) as *mut [usize; 2]
+    pub fn shadow_mark(&self, offset: u32) -> *mut [*mut u8; 2] {
+        self.at_offset(offset) as *mut [*mut u8; 2]
     }
 
     /// The pointers at the arguments, once every one has been set.

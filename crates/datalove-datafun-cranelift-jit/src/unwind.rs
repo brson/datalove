@@ -71,7 +71,7 @@ impl UnwindModule {
             let UnwindInfo::SystemV(info) = info else {
                 unreachable!("System V unwind information is all `register` is given");
             };
-            let address = self.inner.get_finalized_function(id) as u64;
+            let address = self.inner.get_finalized_function(id).addr() as u64;
             table.add_fde(cie_id, info.to_fde(Address::Constant(address)));
         }
         let endian = match isa.endianness() {

@@ -66,22 +66,22 @@ pub unsafe fn call_jit(
     );
 
     // Build argument array: [rt_handle, sret?, arg_ptrs...]
-    let mut raw_args: [usize; MAX_DIRECT_ARGS + 2] = [0; MAX_DIRECT_ARGS + 2];
+    let mut raw_args: [*mut u8; MAX_DIRECT_ARGS + 2] = [std::ptr::null_mut(); MAX_DIRECT_ARGS + 2];
     let mut arg_idx = 0;
 
     // rt_handle is always first.
-    raw_args[arg_idx] = rt_handle as usize;
+    raw_args[arg_idx] = rt_handle;
     arg_idx += 1;
 
     // sret pointer for non-Unit returns.
     if uses_sret {
-        raw_args[arg_idx] = ret_dest.ptr as usize;
+        raw_args[arg_idx] = ret_dest.ptr;
         arg_idx += 1;
     }
 
     // User arguments (all passed by pointer).
     for arg in args {
-        raw_args[arg_idx] = *arg as usize;
+        raw_args[arg_idx] = *arg;
         arg_idx += 1;
     }
 
@@ -90,7 +90,7 @@ pub unsafe fn call_jit(
     // is calling, or forwarded out of the caller's own trailing arguments when
     // jit code is.
     for tydesc in type_params {
-        raw_args[arg_idx] = *tydesc as usize;
+        raw_args[arg_idx] = *tydesc as *mut u8;
         arg_idx += 1;
     }
 
@@ -102,20 +102,24 @@ pub unsafe fn call_jit(
 ///
 /// # Safety
 ///
-/// `code_ptr` is compiled code whose signature is `args`, one `usize` each.
-pub unsafe fn call_words(code_ptr: *const u8, args: &[usize]) {
+/// `code_ptr` is compiled code whose signature is `args`, one pointer-sized
+/// word each.
+///
+/// The words are pointers, not integers: every one the code takes is a
+/// pointer, and passing them as integers would drop their provenance.
+pub unsafe fn call_words(code_ptr: *const u8, args: &[*mut u8]) {
     let arg_count = args.len();
 
-    type Fn1 = unsafe extern "C-unwind" fn(usize);
-    type Fn2 = unsafe extern "C-unwind" fn(usize, usize);
-    type Fn3 = unsafe extern "C-unwind" fn(usize, usize, usize);
-    type Fn4 = unsafe extern "C-unwind" fn(usize, usize, usize, usize);
-    type Fn5 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize);
-    type Fn6 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize, usize);
-    type Fn7 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize, usize, usize);
-    type Fn8 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize, usize, usize, usize);
-    type Fn9 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize, usize, usize, usize, usize);
-    type Fn10 = unsafe extern "C-unwind" fn(usize, usize, usize, usize, usize, usize, usize, usize, usize, usize);
+    type Fn1 = unsafe extern "C-unwind" fn(*mut u8);
+    type Fn2 = unsafe extern "C-unwind" fn(*mut u8, *mut u8);
+    type Fn3 = unsafe extern "C-unwind" fn(*mut u8, *mut u8, *mut u8);
+    type Fn4 = unsafe extern "C-unwind" fn(*mut u8, *mut u8, *mut u8, *mut u8);
+    type Fn5 = unsafe extern "C-unwind" fn(*mut u8, *mut u8, *mut u8, *mut u8, *mut u8);
+    type Fn6 = unsafe extern "C-unwind" fn(*mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8);
+    type Fn7 = unsafe extern "C-unwind" fn(*mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8);
+    type Fn8 = unsafe extern "C-unwind" fn(*mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8);
+    type Fn9 = unsafe extern "C-unwind" fn(*mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8);
+    type Fn10 = unsafe extern "C-unwind" fn(*mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8, *mut u8);
 
     unsafe {
         match arg_count {

@@ -590,9 +590,7 @@ mod unix_impl {
     }
 
     pub(super) unsafe fn align_up_ptr(ptr: *mut u8, align: usize) -> *mut u8 {
-        let addr = ptr as usize;
-        let aligned_addr = (addr + align - 1) & !(align - 1);
-        aligned_addr as *mut u8
+        ptr.map_addr(|addr| (addr + align - 1) & !(align - 1))
     }
 }
 
@@ -774,7 +772,7 @@ mod tests {
     use rmx::proptest::prelude::*;
 
     fn is_aligned(ptr: *mut u8, align: usize) -> bool {
-        (ptr as usize) % align == 0
+        ptr.addr() % align == 0
     }
 
     unsafe fn test_write_read(ptr: *mut u8, size: usize) {
@@ -1662,7 +1660,7 @@ mod kani_proofs {
         let align: usize = kani::any();
         kani::assume(align.is_power_of_two() && align <= 1 << 20);
         kani::assume(addr <= usize::MAX - align);
-        let aligned = unsafe { align_up_ptr(addr as *mut u8, align) } as usize;
+        let aligned = unsafe { align_up_ptr(std::ptr::without_provenance_mut(addr), align) }.addr();
         assert!(aligned >= addr);
         assert!(aligned & (align - 1) == 0);
         assert!(aligned - addr < align);

@@ -297,7 +297,7 @@ impl CallDispatcher for OptimizingDispatcher {
         &mut self,
         func: FuncIdentity,
         entry: CompiledEntry,
-        words: &[usize],
+        words: &[*mut u8],
         call_ctx: DispatchCallContext<'_, '_>,
     ) -> Result<(), InterpError> {
         self.jit.call_compiled(func, entry, words, call_ctx)

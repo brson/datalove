@@ -170,7 +170,7 @@ mod tests {
         for align in [1usize, 2, 4, 8, 16, 32, 64] {
             let buf = AlignedBuffer::with_align(0, align);
             assert_eq!(
-                buf.as_ptr() as usize % align, 0,
+                buf.as_ptr().addr() % align, 0,
                 "zero-size buffer for align {} is at {:p}", align, buf.as_ptr()
             );
             assert!(buf.is_empty());
@@ -182,7 +182,7 @@ mod tests {
     fn allocated_buffer_is_aligned_and_zeroed() {
         for align in [1usize, 2, 4, 8, 16, 32, 64] {
             let buf = AlignedBuffer::with_align(128, align);
-            assert_eq!(buf.as_ptr() as usize % align, 0);
+            assert_eq!(buf.as_ptr().addr() % align, 0);
             assert_eq!(buf.len(), 128);
             assert!(buf.as_slice().iter().all(|b| *b == 0));
         }

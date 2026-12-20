@@ -1118,7 +1118,7 @@ pub struct Point {
 }
 
 fn address(e: &Expr) -> usize {
-    std::ptr::from_ref(e) as usize
+    std::ptr::from_ref(e).addr()
 }
 
 impl<'g> Points<'g> {

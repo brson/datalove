@@ -405,7 +405,7 @@ impl CallDispatcher for LentEngine {
         &mut self,
         func: FuncIdentity,
         entry: CompiledEntry,
-        words: &[usize],
+        words: &[*mut u8],
         call_ctx: DispatchCallContext<'_, '_>,
     ) -> Result<(), InterpError> {
         self.engine().call_compiled(func, entry, words, call_ctx)

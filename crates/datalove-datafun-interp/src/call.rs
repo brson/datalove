@@ -185,7 +185,7 @@ impl IrInterpreter {
         // The IR walker recurses on the native stack, a call at a time, and
         // the bytecode does where it runs a call on the walker.
         let here = 0u8;
-        if (&here as *const u8 as usize) < unsafe { datalove_rt::c::dtlv_rti_native_stack_limit(self.runtime.handle()) } {
+        if (&raw const here).addr() < unsafe { datalove_rt::c::dtlv_rti_native_stack_limit(self.runtime.handle()) } {
             return Err(InterpError::StackOverflow);
         }
         if matches!(self.engine, Engine::Bytecode | Engine::PlainBytecode) {
@@ -201,7 +201,7 @@ impl IrInterpreter {
 
     /// The bytecode for `func`, lowered against `layout` the first time.
     pub(super) fn bytecode_for(&mut self, layout: &IrLayout, func: &IrCodeUnit) -> Rc<bytecode::BcFunction> {
-        let address = func as *const IrCodeUnit as usize;
+        let address = (func as *const IrCodeUnit).addr();
         if let Some((lowered_from, bc)) = layout.bytecode.get() && *lowered_from == address {
             return Rc::clone(bc);
         }
@@ -425,10 +425,11 @@ impl IrInterpreter {
                 // Bumped here, as compiled code does, and the runtime asked
                 // only when its chunk has no room.
                 let ptr = unsafe {
-                    let start = ((*header).shadow_top + align as usize - 1) & !(align as usize - 1);
-                    if start + size as usize <= (*header).shadow_limit {
-                        (*header).shadow_top = start + size as usize;
-                        start as *mut u8
+                    let start = (*header).shadow_top
+                        .map_addr(|addr| (addr + align as usize - 1) & !(align as usize - 1));
+                    if start.addr() + size as usize <= (*header).shadow_limit.addr() {
+                        (*header).shadow_top = start.wrapping_add(size as usize);
+                        start
                     } else {
                         datalove_rt::c::dtlv_rti_shadow_alloc(rt, size, align)
                     }

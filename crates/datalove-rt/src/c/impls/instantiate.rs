@@ -387,5 +387,5 @@ impl Walk<'_> {
 fn key_hash(template: *const TyDesc, params: &[*const TyDesc]) -> u64 {
     const K: u64 = 0x517c_c1b7_2722_0a95;
     let step = |hash: u64, word: u64| (hash.rotate_left(5) ^ word).wrapping_mul(K);
-    params.iter().fold(step(0, template as u64), |hash, p| step(hash, *p as u64))
+    params.iter().fold(step(0, template.addr() as u64), |hash, p| step(hash, p.addr() as u64))
 }

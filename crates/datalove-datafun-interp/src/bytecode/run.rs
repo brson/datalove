@@ -3,6 +3,7 @@
 
 use super::*;
 use datalove_rtdt::{AnyOut, AnyRef};
+use std::mem::MaybeUninit;
 
 // =============================================================================
 // Execution
@@ -232,9 +233,11 @@ impl IrInterpreter {
                     Op::ConstPool { dst, at, len } => {
                         copy_bytes(bc.pool.as_ptr().add(at as usize), dst.at(base), len as usize)
                     }
-                    Op::Copy1 { dst, src } => wr(base, dst, rd::<u8>(base, src)),
-                    Op::Copy4 { dst, src } => wr(base, dst, rd::<u32>(base, src)),
-                    Op::Copy8 { dst, src } => wr(base, dst, rd::<u64>(base, src)),
+                    // Moved as bytes, not integers: the word may be a pointer,
+                    // whose provenance an integer would drop, or padding.
+                    Op::Copy1 { dst, src } => wr(base, dst, rd::<MaybeUninit<u8>>(base, src)),
+                    Op::Copy4 { dst, src } => wr(base, dst, rd::<MaybeUninit<u32>>(base, src)),
+                    Op::Copy8 { dst, src } => wr(base, dst, rd::<MaybeUninit<u64>>(base, src)),
                     Op::CopyN { dst, src, len } => {
                         std::ptr::copy_nonoverlapping(src.at(base), dst.at(base), len as usize)
                     }

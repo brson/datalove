@@ -143,7 +143,7 @@ impl CAotCompiler {
                         self.statics.push(key);
                         next
                     });
-                    self.static_index.insert(std::sync::Arc::as_ptr(value) as usize, index);
+                    self.static_index.insert(std::sync::Arc::as_ptr(value).addr(), index);
                 }
             }
         }
@@ -151,7 +151,7 @@ impl CAotCompiler {
 
     /// The index of the array a `StaticRef`'s value lives in.
     pub(crate) fn static_index(&self, value: &std::sync::Arc<ConstValue>) -> usize {
-        self.static_index[&(std::sync::Arc::as_ptr(value) as usize)]
+        self.static_index[&(std::sync::Arc::as_ptr(value).addr())]
     }
 
     /// The consts `StaticRef`s name, in index order.

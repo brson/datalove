@@ -67,8 +67,8 @@ impl RtLocal {
             table: &crate::abi_table::TABLE,
             abandoning: 0,
             stack_limit: native_stack_limit(),
-            shadow_top: 0,
-            shadow_limit: 0,
+            shadow_top: std::ptr::null_mut(),
+            shadow_limit: std::ptr::null_mut(),
         };
         let shadow = ShadowStack::new(&mut header);
         Box::new(RtLocal {
@@ -201,7 +201,7 @@ fn thread_stack() -> Option<(usize, usize)> {
         let mut size: libc::size_t = 0;
         let got = libc::pthread_attr_getstack(&attr, &mut addr, &mut size);
         libc::pthread_attr_destroy(&mut attr);
-        (got == 0).then_some((addr as usize, size))
+        (got == 0).then_some((addr.addr(), size))
     }
 }
 
@@ -222,7 +222,7 @@ mod tests {
         const SIZE: usize = 512 * 1024;
         std::thread::Builder::new().stack_size(SIZE).spawn(|| {
             let here = 0u8;
-            let here = &here as *const u8 as usize;
+            let here = (&raw const here).addr();
             let (bottom, size) = thread_stack().expect("a thread's stack is found");
             let limit = native_stack_limit();
             assert!(limit < here, "the limit {limit:#x} is above the stack in use {here:#x}");

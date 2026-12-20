@@ -510,9 +510,16 @@ fn test_tensor_create_mismatched_length() -> AnyResult<()> {
     // Tensor should remain uninitialized.
     assert!(tensor.ptr_base.is_null());
 
-    // Not shut down: the panic left the shape list it was handed, which the
-    // runtime's leak check would report.
-    let _ = rt;
+    // The refusal comes before the shape list is taken, so it is still ours.
+    // Abandoning it and the runtime instead was a leak Miri reports.
+    unsafe {
+        datalove_rt::c::dtlv_rti_any_destroy_local(
+            rt,
+            rtdt::AnyOwned::new(&mut shape_list as *mut rtdt::List as *mut u8),
+            &*list_tydesc,
+        );
+        datalove_rt::c::dtlv_rti_shutdown(rt);
+    }
 
     Ok(())
 }

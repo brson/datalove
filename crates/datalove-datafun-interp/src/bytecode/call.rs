@@ -264,13 +264,13 @@ impl IrInterpreter {
     /// straight from the arguments, and the call, through the dispatcher.
     #[inline(never)]
     pub(super) fn call_planned_jit(&mut self, regs: &mut Regs<'_>, call: &FastCall, plan: &JitPlan, base: *mut u8) -> Result<(), InterpError> {
-        let mut words = [0usize; crate::dispatch::MAX_ENTRY_WORDS];
+        let mut words = [std::ptr::null_mut(); crate::dispatch::MAX_ENTRY_WORDS];
         let mut len = 0;
-        let mut push = |word: usize| {
+        let mut push = |word: CWord| {
             words[len] = word;
             len += 1;
         };
-        push(self.runtime.handle() as usize);
+        push(self.runtime.handle());
         if plan.entry.uses_sret {
             // A dynamic destination is where its pointer says, not the frame
             // word that holds the pointer.
@@ -280,7 +280,7 @@ impl IrInterpreter {
                 // SAFETY: the destination was lowered against the caller's frame.
                 unsafe { call.dest.at(base) }
             };
-            push(dest as usize);
+            push(dest);
         }
         let mut args = [crate::value::Value { ptr: std::ptr::null_mut(), tydesc: std::ptr::null() };
             crate::dispatch::MAX_ENTRY_WORDS];
@@ -289,10 +289,10 @@ impl IrInterpreter {
             // SAFETY: the recipe was made against the caller's frame.
             let arg = unsafe { self.arg_value(recipe, base, &regs.frame, regs.frames) };
             args[i] = own_repeat(&args[..i], arg, &mut repeats);
-            push(args[i].ptr as usize);
+            push(args[i].ptr);
         }
         for &r in plan.descriptors.iter() {
-            push(Self::resolve_binding(r, &regs.frame) as usize);
+            push(Self::resolve_binding(r, &regs.frame) as CWord);
         }
 
         self.with_dispatcher(&regs.ctx, regs.registry, regs.frames, &[], 1,
@@ -347,7 +347,7 @@ impl IrInterpreter {
         // The next call to run the loop asks again, and is told the same at
         // once.
         countdown.set(1);
-        let words = [self.runtime.handle() as usize, regs.ret_dest.ptr as usize, base as usize];
+        let words = [self.runtime.handle(), regs.ret_dest.ptr, base];
         let words = if entry.uses_sret { &words[..] } else { &[words[0], words[2]][..] };
         self.with_dispatcher(&regs.ctx, regs.registry, regs.frames, &[], 1,
                 |dispatcher, call_ctx| dispatcher.call_compiled(func, entry, words, call_ctx))
@@ -686,7 +686,7 @@ impl IrInterpreter {
         };
         let callee = Self::resolve_callee(call, code_ref, ctx, registry);
         let callee_ctx = ctx.for_callee(code_ref, registry);
-        let address = callee as *const IrCodeUnit as usize;
+        let address = (callee as *const IrCodeUnit).addr();
         // The site is not held borrowed while a plan is made: a body whose one
         // call is to itself is asked whether it forwards through this site.
         let hit = match &call.site.borrow().callee {
@@ -812,7 +812,7 @@ impl IrInterpreter {
                 .collect();
             // SAFETY: the arguments are read as the forwarder would read them.
             unsafe { self.call_native(
-                inner, native_body as *const IrCodeUnit as usize, native, inner_dest, &supplied,
+                inner, (native_body as *const IrCodeUnit).addr(), native, inner_dest, &supplied,
                 |this, i, _| {
                     let val = read(this, i, frame);
                     match &inner.resolved {
