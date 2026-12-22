@@ -590,7 +590,12 @@ mod unix_impl {
     }
 
     pub(super) unsafe fn align_up_ptr(ptr: *mut u8, align: usize) -> *mut u8 {
-        ptr.map_addr(|addr| (addr + align - 1) & !(align - 1))
+        ptr.map_addr(|addr| align_up_addr(addr, align))
+    }
+
+    /// Align an address up to a power of two.
+    pub(super) fn align_up_addr(addr: usize, align: usize) -> usize {
+        (addr + align - 1) & !(align - 1)
     }
 }
 
@@ -1632,7 +1637,7 @@ mod tests {
 mod kani_proofs {
     //! Bounded proofs of the allocator's arithmetic; see botdocs/kani.md.
 
-    use super::unix_impl::{align_up_ptr, size_to_class_index};
+    use super::unix_impl::{align_up_addr, align_up_ptr, size_to_class_index};
     use super::*;
 
     /// Every small size goes to the smallest class that holds it.
@@ -1649,20 +1654,37 @@ mod kani_proofs {
         assert!(index == 0 || size > SIZE_CLASSES[index - 1]);
     }
 
-    /// Aligning a pointer up moves it less than the alignment, to a multiple
-    /// of it, for every alignment a large allocation can ask for.
+    /// Aligning an address up moves it less than the alignment, to a
+    /// multiple of it, for every alignment a large allocation can ask for.
     ///
     /// The bound on the address is where `addr + align - 1` would overflow,
     /// which no mapping's address comes near.
     #[kani::proof]
-    fn align_up_ptr_moves_less_than_the_alignment() {
+    fn align_up_addr_moves_less_than_the_alignment() {
         let addr: usize = kani::any();
         let align: usize = kani::any();
         kani::assume(align.is_power_of_two() && align <= 1 << 20);
         kani::assume(addr <= usize::MAX - align);
-        let aligned = unsafe { align_up_ptr(std::ptr::without_provenance_mut(addr), align) }.addr();
+        let aligned = align_up_addr(addr, align);
         assert!(aligned >= addr);
         assert!(aligned & (align - 1) == 0);
         assert!(aligned - addr < align);
+    }
+
+    /// Aligning a pointer up gives it the aligned address.
+    ///
+    /// Bounded to addresses below 2^47, the top of user space on x86-64 and
+    /// AArch64 with 4-level page tables. Kani's pointer model keeps 48 bits
+    /// of offset, so an address that `map_addr` moves to 2^48 or past fails
+    /// in the model though not on hardware; the unbounded arithmetic is the
+    /// harness above.
+    #[kani::proof]
+    fn align_up_ptr_aligns_the_address() {
+        let addr: usize = kani::any();
+        let align: usize = kani::any();
+        kani::assume(align.is_power_of_two() && align <= 1 << 20);
+        kani::assume(addr < 1 << 47);
+        let aligned = unsafe { align_up_ptr(std::ptr::without_provenance_mut(addr), align) }.addr();
+        assert!(aligned == align_up_addr(addr, align));
     }
 }

@@ -73,7 +73,8 @@ it calls free of overflow and invalid access on those inputs.
 | `swap_value_swaps_the_values` | same | the swap exchanges the two values' bytes and leaves the rest | sizes to 40 | 35 seconds |
 | `zero_sized_is_aligned` | same | a zero-sized value's address is non-null and aligned, and copies and swaps of no bytes through it are valid accesses | any power of two to a page | under a second |
 | `size_class_is_the_smallest_that_fits` | `crates/datalove-rt/src/c/impls/alloc.rs` | every small size goes to the smallest class that holds it | every size to the small limit | under a second |
-| `align_up_ptr_moves_less_than_the_alignment` | same | aligning a pointer up lands on a multiple, moving less than the alignment | any power of two to a mebibyte; addresses short of overflow | under a second |
+| `align_up_addr_moves_less_than_the_alignment` | same | aligning an address up lands on a multiple, moving less than the alignment | any power of two to a mebibyte; addresses short of overflow | under a second |
+| `align_up_ptr_aligns_the_address` | same | aligning a pointer up gives it the aligned address | any power of two to a mebibyte; addresses below 2^47, since Kani's pointer model keeps 48 bits of offset | under a second |
 | `compare_magnitude_orders_values` | `crates/datalove-rt/src/c/impls/int_math.rs` | the magnitude comparison orders as the values do | magnitudes to three limbs | a second |
 | `add_magnitude_into_adds`, `sub_magnitude_into_subtracts` | same | the sum and difference of two magnitudes are the `u128` sum and difference, fit the capacity given, and carry no leading zero | magnitudes to three limbs | 3 seconds each |
 | `add_assign_magnitude_adds_in_place`, `sub_assign_magnitude_subtracts_in_place` | same | the same for the in-place forms `set a += b` and `set a -= b` run, in either order of magnitude | magnitudes to three limbs | 3 and 10 seconds |
@@ -456,6 +457,13 @@ In rough order of what to do next:
   it and let callers be checked against it. They are behind
   `-Z function-contracts` in 0.68, so the harnesses carry the assumptions
   for now.
+
+Assumed, not proved: that Kani's pointer model matches hardware for the
+addresses a harness uses. It holds a pointer's offset in 48 bits, so a
+harness that moves a pointer to 2^48 or past fails in the model alone.
+`align_up_ptr_moves_less_than_the_alignment` did, once `align_up_ptr`
+went through `map_addr`; it is now split into an unbounded proof of the
+integer arithmetic and a pointer proof bounded below 2^47.
 
 Out of reach, and not worth a harness: whole B-tree insertions and
 removals, anything through `RtLocal::new` and its thread setup, and
