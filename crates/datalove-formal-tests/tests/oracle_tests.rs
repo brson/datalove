@@ -121,5 +121,11 @@ fn oracle_agrees() {
         }
         panic!("the Rust and the oracle disagree on {} of {} cases", mismatches.len(), cases.len());
     }
+    // Over seeds from 0, 1000000 and 5000000, 238 to 268 recursive types,
+    // over a thousand pairs of each relation and six conversion outcomes.
+    assert!(
+        rec_count > 0 && related.iter().all(|&n| n > 0) && conversions.len() > 1,
+        "oracle_agrees: no recursive type, no pair of some relation, or conversions of one outcome only",
+    );
 }
 

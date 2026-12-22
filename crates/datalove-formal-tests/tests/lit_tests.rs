@@ -510,6 +510,11 @@ fn literal_typing_agrees() {
     let total: usize = mismatches.values().map(|v| v.len()).sum();
     assert!(doc_failures.is_empty(), "the Rust differs from the doc's examples on {}", doc_failures.len());
     assert!(total == 0, "the Rust and the typing rules disagree on {total} of {} expressions", rust.len());
+    // Every one of 339 expressions compared over seeds from 0, 1000000 and
+    // 5000000, coming to 18 or 19 outcomes.
+    assert_compared("literal_typing_agrees", rust.len(), rust.len() + skipped, 75);
+    assert_outcome("literal_typing_agrees", &outcomes, "ok");
+    assert!(outcomes.len() >= 10, "literal_typing_agrees: only {outcomes:?}");
 }
 
 /// What the Rust makes of a datalit expression, as the oracle answers: its
@@ -595,4 +600,8 @@ fn order_does_not_matter() {
         println!("{f}");
     }
     assert!(failures.is_empty(), "{} pairs fail", failures.len());
+    // Of 300 seeds, 190, 191 and 190 pairs over seeds from 0, 1000000 and
+    // 5000000, of which 76, 69 and 67 type both ways.
+    assert_compared("order_does_not_matter", cases.len(), seeds.count as usize, 47);
+    assert_compared("order_does_not_matter: typed both ways", typed, cases.len(), 26);
 }

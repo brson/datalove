@@ -51,6 +51,34 @@ pub fn ask_oracle(queries: &[Value]) -> Vec<Value> {
     answers
 }
 
+/// Fail a differential test that compared too few of the cases it made.
+///
+/// A test that counts what it skips, and passes on whatever is left, passes
+/// as well on nothing: a generator that drifts out of the model's slice, or
+/// a model that stops taking what it is given, thins it to a test of no
+/// cases that says it agrees. `compared` of `made` must be at least `percent`
+/// in a hundred. Each test's floor sits well below what its default seeds
+/// give, measured, so that drift fails it and a draw of seeds does not.
+pub fn assert_compared(what: &str, compared: usize, made: usize, percent: usize) {
+    assert!(
+        made > 0 && compared * 100 >= made * percent,
+        "{what}: {compared} of {made} compared, under the floor of {percent}%; \
+         the generator or the model's slice has drifted",
+    );
+}
+
+/// Fail a differential test none of whose cases came to `outcome`.
+///
+/// A test of a decision that both sides make the same way on every case
+/// shows only that both can say one thing: each outcome it is about must
+/// turn up.
+pub fn assert_outcome(what: &str, outcomes: &std::collections::BTreeMap<String, usize>, outcome: &str) {
+    assert!(
+        outcomes.get(outcome).is_some_and(|&n| n > 0),
+        "{what}: no case came to `{outcome}`; outcomes {outcomes:?}",
+    );
+}
+
 fn scalar_hint_name(hint: &TypeHint<'_>) -> Option<&'static str> {
     Some(match hint {
         TypeHint::Bool => "bool",

@@ -32,7 +32,7 @@
 use rmx::prelude::*;
 use rmx::serde_json::{Value, json};
 use bct::random::SeededRng;
-use datalove_formal_tests::{ask_oracle, oracle_path};
+use datalove_formal_tests::{ask_oracle, assert_compared, assert_outcome, oracle_path};
 use datalove_worldgen::{Feature, WorldGenConfig};
 use std::collections::{BTreeMap, BTreeSet};
 use datalove_datafun_ast::ast::{ExprArena, ExprFun, Statement};
@@ -185,10 +185,16 @@ const CORPUS: &[&str] = &[
 ];
 
 /// What worldgen writes for the model: every feature but intrinsic calls,
-/// which the model does not take (`unsupported: IntrinsicCall`).
+/// which the model does not take (`unsupported: IntrinsicCall`), temporal
+/// types, which it has none of, and the standard library's modules.
+///
+/// A module that calls into the standard library requires one of its
+/// modules, which the model's slice has no require for and its worlds no
+/// module of: with them, `statement_typing_agrees` skipped 302 of 670 scripts
+/// (`unsupported: Require`) and `world_typing_agrees` 169 of 304 worlds, and
+/// passed, until the floors below said so.
 fn config() -> WorldGenConfig {
-    // No temporal types: the model has none.
-    let mut config = WorldGenConfig::everything().without(&[Feature::Intrinsics, Feature::Temporal]);
+    let mut config = WorldGenConfig::everything().without(&[Feature::Intrinsics, Feature::Temporal, Feature::StdModules]);
     config.script_statements = (1, 5);
     config.module_count = (1, 1);
     config.functions_per_module = (1, 4);
@@ -699,6 +705,10 @@ fn world_typing_agrees() {
         println!("{m}");
     }
     assert!(mismatches.is_empty(), "the Rust and the typing rules disagree on {} worlds", mismatches.len());
+    // Of 304 worlds, 242, 254 and 232 compared over seeds from 0,
+    // 1000000 and 5000000, the rest skipped as at the top level or below a
+    // declaration; with the standard library's requires, 64.
+    assert_compared("world_typing_agrees", agreed, cases.len(), 55);
 }
 
 /// How the Rust's codes for each module of a world differ from the model's
@@ -788,6 +798,12 @@ fn world_consts_agrees() {
         println!("{m}");
     }
     assert!(mismatches.is_empty(), "the Rust and the model decide F089 differently on {} worlds", mismatches.len());
+    // None skipped over seeds from 0, 1000000 and 5000000; both outcomes
+    // in the dozens.
+    let unsupported: usize = outcomes.iter().filter(|(k, _)| k.starts_with("unsupported")).map(|(_, n)| n).sum();
+    assert_compared("world_consts_agrees", cases.len() - unsupported, cases.len(), 75);
+    assert_outcome("world_consts_agrees", &outcomes, "F089");
+    assert_outcome("world_consts_agrees", &outcomes, "accepted");
 }
 
 /// Worlds written by hand, each module a path and its text.
@@ -894,6 +910,15 @@ fn statement_typing_agrees() {
         println!("{m}");
     }
     assert!(mismatches.is_empty(), "the Rust and the typing rules disagree on {} scripts", mismatches.len());
+    // Every one of 670 scripts compared over seeds from 0, 1000000 and
+    // 5000000, with 1615, 1741 and 1537 binding types; with the standard
+    // library's requires, 368 scripts and 887 types.
+    assert_compared("statement_typing_agrees", agreed, cases.len(), 75);
+    assert!(
+        typed * 100 >= cases.len() * 170,
+        "statement_typing_agrees: {typed} binding types compared over {} scripts, under the floor", cases.len(),
+    );
+    assert_outcome("statement_typing_agrees", &outcomes, "clean");
 }
 
 /// Type arguments for a parameter with no bound or `ord`, none of them
@@ -1021,6 +1046,12 @@ fn instances_check() {
         println!("{f}");
     }
     assert!(failures.is_empty(), "{} instances of clean generics are not clean", failures.len());
+    // 527, 584 and 488 instances over 300 seeds from 0, 1000000 and
+    // 5000000; with the standard library's requires, 265.
+    assert!(
+        cases.len() * 100 >= seeds.count as usize * 120,
+        "instances_check: {} instances over {} seeds, under the floor of 120 a hundred seeds", cases.len(), seeds.count,
+    );
 }
 
 /// Print the serde AST of `FORMAL_FUN_AST_OF`, a file, with the codes the Rust
@@ -1599,6 +1630,14 @@ fn runs_agree() {
         println!("{m}");
     }
     assert!(mismatches.is_empty(), "the Rust and the model run {} scripts differently", mismatches.len());
+    // Of 300 seeds' 600 scripts, 360, 364 and 366 check over seeds from 0,
+    // 1000000 and 5000000, of which the model finishes all but 5, 3 and 4,
+    // and about 24 lines each agree; with the standard library's requires,
+    // 188 scripts.
+    let finished = models.iter().filter(|(.., finished)| *finished).count();
+    assert_compared("runs_agree: scripts that check", cases.len(), 2 * seeds.count as usize, 45);
+    assert_compared("runs_agree: runs the model finishes", finished, cases.len(), 75);
+    assert!(lines >= 18 * cases.len(), "runs_agree: {lines} lines compared over {} scripts, under the floor", cases.len());
 }
 
 
@@ -1688,6 +1727,7 @@ fn aliasing_agrees() {
     let answers = ask_oracle(&queries);
 
     let mut outcomes = BTreeMap::<String, usize>::new();
+    let mut compared = 0;
     let mut mismatches = Vec::new();
     for ((what, text, _), oracle) in cases.iter().zip(&answers) {
         if let Some(why) = oracle.get("unsupported") {
@@ -1711,6 +1751,7 @@ fn aliasing_agrees() {
             RustRun::BuildFailed(_) => unreachable!("only an AOT backend builds"),
         };
         *outcomes.entry(if rust { "O010" } else { "accepted" }.S()).or_default() += 1;
+        compared += 1;
         if model != rust {
             mismatches.push(fmt!("{what}:\n{text}    rust O010: {rust}, model O010: {model}"));
         }
@@ -1723,6 +1764,11 @@ fn aliasing_agrees() {
         println!("{m}");
     }
     assert!(mismatches.is_empty(), "the Rust and the model decide O010 differently on {} calls", mismatches.len());
+    // Of 300 calls, 174, 174 and 158 compared over seeds from 0, 1000000 and
+    // 5000000, the rest refused by a checker; O010 28 to 40 times.
+    assert_compared("aliasing_agrees", compared, cases.len(), 40);
+    assert_outcome("aliasing_agrees", &outcomes, "O010");
+    assert_outcome("aliasing_agrees", &outcomes, "accepted");
 }
 
 /// The declarations every `held_agrees` script starts with: functions that
@@ -1973,6 +2019,7 @@ fn held_agrees() {
     };
 
     let mut outcomes = BTreeMap::<String, usize>::new();
+    let mut compared = 0;
     for oracle in &answers {
         if let Some(why) = oracle.get("unsupported") {
             *outcomes.entry(fmt!("unsupported: {why}")).or_default() += 1;
@@ -1990,6 +2037,7 @@ fn held_agrees() {
             continue;
         }
         *outcomes.entry(if rust_held { "O017" } else { "accepted" }.S()).or_default() += 1;
+        compared += 1;
         if model != rust_held {
             let stmt = text.lines().last().X();
             mismatches.push(fmt!("{what}: {stmt}\n    rust {codes:?}, model O017: {model}"));
@@ -2003,6 +2051,11 @@ fn held_agrees() {
         println!("{m}");
     }
     assert!(mismatches.is_empty(), "the Rust and the model decide O017 differently on {} statements", mismatches.len());
+    // Of 900 statements, 801, 795 and 804 compared over seeds from 0,
+    // 1000000 and 5000000; O017 107 to 123 times.
+    assert_compared("held_agrees", compared, cases.len(), 66);
+    assert_outcome("held_agrees", &outcomes, "O017");
+    assert_outcome("held_agrees", &outcomes, "accepted");
 }
 
 /// What `init_script` declares before the function it generates: an enum to
@@ -2159,6 +2212,7 @@ fn init_agrees() {
     let answers = ask_oracle(&queries);
 
     let mut outcomes = BTreeMap::<String, usize>::new();
+    let mut compared = 0;
     let mut mismatches = Vec::new();
     for ((what, text, _, rust_types), oracle) in cases.iter().zip(&answers) {
         if let Some(why) = oracle.get("unsupported") {
@@ -2181,6 +2235,7 @@ fn init_agrees() {
             Some(c) => c.C(),
             None => "accepted".S(),
         }).or_default() += 1;
+        compared += 1;
         if model.is_some() != !rust.is_empty() {
             mismatches.push(fmt!("{what}:\n{text}    rust: {rust:?}, model: {model:?}"));
         }
@@ -2193,6 +2248,12 @@ fn init_agrees() {
         println!("{m}");
     }
     assert!(mismatches.is_empty(), "the Rust and the model decide what holds a value differently on {} functions", mismatches.len());
+    // Of 300 functions, 259, 257 and 270 compared over seeds from 0, 1000000
+    // and 5000000; accepted 19 to 30 times.
+    assert_compared("init_agrees", compared, cases.len(), 64);
+    for outcome in ["O005", "O006", "accepted"] {
+        assert_outcome("init_agrees", &outcomes, outcome);
+    }
 }
 
 /// What `MOVES_CORPUS`' bodies call.
@@ -2344,6 +2405,7 @@ fn moves_agree() {
     let answers = ask_oracle(&queries);
 
     let mut outcomes = BTreeMap::<String, usize>::new();
+    let mut compared = 0;
     let mut mismatches = Vec::new();
     for ((what, text, _, rust_codes), oracle) in cases.iter().zip(&answers) {
         if let Some(why) = oracle.get("unsupported") {
@@ -2366,6 +2428,7 @@ fn moves_agree() {
             Some(c) => c.C(),
             None => "accepted".S(),
         }).or_default() += 1;
+        compared += 1;
         // The model's run, moving what reads take, never reads what was moved
         // where the move analysis lets a script through and no call writes
         // back into a variable a later argument moved
@@ -2405,6 +2468,14 @@ fn moves_agree() {
         println!("{m}");
     }
     assert!(mismatches.is_empty(), "the Rust and the model decide moves differently on {} scripts", mismatches.len());
+    // Every one of 378 scripts compared over seeds from 0, 1000000 and
+    // 5000000; the model's run reads what was moved 63 to 74 times.
+    if std::env::var("FORMAL_MOVES_TEXT").is_err() {
+        assert_compared("moves_agree", compared, cases.len(), 75);
+        for outcome in ["accepted", "O001", "run uninit"] {
+            assert_outcome("moves_agree", &outcomes, outcome);
+        }
+    }
 }
 
 /// What `datalove script-drops` says of a script's functions, by name: each
@@ -2573,6 +2644,13 @@ fn drops_agree() {
         println!("{m}");
     }
     assert!(mismatches.is_empty(), "the Rust and the model schedule drops differently in {} functions", mismatches.len());
+    // Of 378 scripts, the Rust accepts 232, 249 and 251 over seeds from 0,
+    // 1000000 and 5000000, and each count is in the dozens or more.
+    assert_compared("drops_agree", cases.len(), cases.len() + refused, 46);
+    assert!(
+        points >= functions && moved_at > 0 && tracked > 0 && over_moved > 0,
+        "drops_agree: {functions} functions, {points} points, {moved_at} naming a move, {tracked} tracked, {over_moved} sets over a moved var; one is under the floor",
+    );
 }
 
 /// An expression of `consts_script`'s: a number, a const among `consts`, or
@@ -2724,6 +2802,7 @@ fn consts_agrees() {
     let answers = ask_oracle(&queries);
 
     let mut outcomes = BTreeMap::<String, usize>::new();
+    let mut compared = 0;
     let mut mismatches = Vec::new();
     for ((what, text, _, rust_codes), oracle) in cases.iter().zip(&answers) {
         if let Some(why) = oracle.get("unsupported") {
@@ -2757,12 +2836,14 @@ fn consts_agrees() {
         if let Some(init) = oracle["init"].as_str() {
             let agree = if model_f089 == rust_f089 { "agree" } else { "only the model's" };
             *outcomes.entry(fmt!("{init}, F089 {agree}")).or_default() += 1;
+            compared += 1;
             if rust_f089 && !model_f089 {
                 mismatches.push(fmt!("{what}:\n{text}    rust F089 and the model's not, under {init}"));
             }
             continue;
         }
         *outcomes.entry(if model_f089 { "F089" } else { "accepted" }.S()).or_default() += 1;
+        compared += 1;
         if model_f089 != rust_f089 {
             mismatches.push(fmt!("{what}:\n{text}    rust F089: {rust_f089}, model F089: {model_f089}"));
         }
@@ -2782,4 +2863,9 @@ fn consts_agrees() {
         println!("{m}");
     }
     assert!(mismatches.is_empty(), "the Rust and the model decide F089 differently on {} scripts", mismatches.len());
+    // Every one of 300 scripts compared over seeds from 0, 1000000 and
+    // 5000000; F089 46 to 52 times.
+    assert_compared("consts_agrees", compared, cases.len(), 75);
+    assert_outcome("consts_agrees", &outcomes, "F089");
+    assert_outcome("consts_agrees", &outcomes, "accepted");
 }

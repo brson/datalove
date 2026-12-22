@@ -1237,6 +1237,19 @@ Lean comes through elan; `formal/lean-toolchain` pins the version, which
   variable, a step from a literal parenthesizes it, a bound names one of the
   generic's own type parameters, and a line added after a `match` goes
   before it instead.
+- Every differential test that skips what the model does not take, or what a
+  checker refuses first, also fails when it compares too little: each ends
+  with a floor on the share of its cases compared (`assert_compared`) and,
+  for a test of a decision, on each outcome turning up (`assert_outcome`),
+  in `datalove-formal-tests/src/lib.rs`. The floors are about three quarters
+  of the least measured over 300 seeds from 0, 1000000 and 5000000, written
+  beside each; they are shares, so `COUNT` scales them, and a run of a few
+  seeds may fall under one. They were added when the counts showed
+  `statement_typing_agrees` skipping 302 of 670 scripts and
+  `world_typing_agrees` comparing 64 of 304 worlds, for worldgen's standard
+  library requires, which the model's slice has none of; the tests had
+  passed so since `Feature::StdModules` reached them with every other
+  feature. `config` leaves it out now.
 - `law_tests` runs in `just test`. `FORMAL_LAWS_SEED`, `FORMAL_LAWS_COUNT` and
   `FORMAL_LAWS_SIZE` widen it. Size 8 takes a few seconds in release; size 10
   runs out of memory, and is also the smallest at which two distinct types
