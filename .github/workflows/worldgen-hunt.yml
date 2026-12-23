@@ -1,0 +1,88 @@
+name: worldgen-hunt
+
+# The worldgen engine tests alone, in several copies at once, started by hand
+# to catch a seed that fails now and then: a hang, most of all, which the test
+# reports with the engine it was in and its threads' stacks. Run with
+#
+#     gh workflow run worldgen-hunt -f copies=4
+#
+# and see `just test-worldgen-engines` for the seeds.
+
+on:
+  workflow_dispatch:
+    inputs:
+      copies:
+        description: How many runners check the seeds, each all of them
+        default: '4'
+      seed:
+        description: The first seed, or `random`
+        default: '1000000'
+      count:
+        description: How many seeds
+        default: '1000'
+
+# Each run is a hunt of its own; none cancels another.
+concurrency:
+  group: worldgen-hunt-${{ github.run_id }}
+
+env:
+  # One test binary, not the workspace's hundreds, so there is disk for the
+  # line tables that put file and line in the stacks of a hung worker.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+jobs:
+  copies:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - id: list
+        env:
+          COPIES: ${{ inputs.copies }}
+        run: echo "list=[$(seq -s, 1 "$COPIES")]" >> "$GITHUB_OUTPUT"
+
+  hunt:
+    name: hunt (${{ matrix.copy }})
+    needs: copies
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      # A copy that fails says nothing of the others, which may fail
+      # otherwise.
+      fail-fast: false
+      matrix:
+        copy: ${{ fromJSON(needs.copies.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # As in ci.yml: the hosted runner's free disk is tight for a debug
+      # build here.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/.ghcup
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/share/boost
+          df -h /
+
+      - name: Install Rust nightly
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: worldgen-hunt
+
+      - name: Install just
+        uses: taiki-e/install-action@just
+
+      - name: Install gdb
+        run: sudo apt-get update && sudo apt-get install -y gdb
+
+      - name: Run the worldgen engine tests
+        env:
+          SEED: ${{ inputs.seed }}
+          COUNT: ${{ inputs.count }}
+        run: just test-worldgen-engines "$SEED" "$COUNT"
