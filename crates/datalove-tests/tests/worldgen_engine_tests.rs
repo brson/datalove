@@ -16,8 +16,9 @@
 //! or never ends fails alone and by name; a new worker takes the next seed. A
 //! worker says which engine it starts on each, so that one that never ends
 //! is said to have hung in that engine, with the stacks of its threads as
-//! `gdb` reads them before it is killed. What the
-//! engines did is counted in each worker and added up here, and on the
+//! `gdb` reads them before it is killed. What the AOT engines link is built
+//! before any worker starts, since a cold build of it, the runtime in
+//! release, took longer than a seed is given. What the engines did is counted in each worker and added up here, and on the
 //! default seeds held to floors: see [`Shown::floors`] and
 //! [`engines::report`].
 //!
@@ -269,6 +270,14 @@ fn work() {
             Err(e) => Said::Fail(e, Tally::take()),
         };
         println!("{PROTOCOL}{}", ron::to_string(&said).X());
+    }
+}
+
+/// Build what the AOT engines link before any world is checked, so that
+/// no seed's time goes to it; see [`engines::build_aot_components`].
+fn build_aot_components() {
+    if let Err(e) = engines::build_aot_components() {
+        panic!("building what the AOT engines link: {e}");
     }
 }
 
@@ -667,10 +676,12 @@ fn main() {
     }
 
     if let Some(path) = std::env::var_os("WORLDGEN_ENGINES_SHRINK") {
+        build_aot_components();
         shrink_one(Path::new(&path));
         return;
     }
 
+    build_aot_components();
     let seeds = env_seeds("WORLDGEN_ENGINES", DEFAULT_SEED, DEFAULT_COUNT);
     let end = seeds.start + seeds.count;
     let next = AtomicU64::new(seeds.start);

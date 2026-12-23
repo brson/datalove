@@ -413,6 +413,28 @@ thread_local! {
     static SYSTEM: Arc<SystemLibrary> = Arc::new(datalove_sys_packages::system_library());
 }
 
+/// Build the native components the AOT engines link, where any of them is
+/// to run: the runtime alone, and the runtime with the system library's
+/// riders.
+///
+/// Each is otherwise built by the first program that links it, and built
+/// cold, that is a release build of the runtime, which on a loaded CI runner
+/// took longer than the worldgen tests give a seed. Built first, each
+/// program's build finds it fresh.
+#[allow(dead_code, reason = "Only the worldgen engine tests build them first.")]
+pub fn build_aot_components() -> Result<(), String> {
+    let aot = [Differential::Aot, Differential::C, Differential::SpecAot];
+    if !aot.iter().any(|engine| datalove_exampletest::engine_enabled(engine.name())) {
+        return Ok(());
+    }
+    datafun::driver::aot::runtime_only_component().map_err(|e| format!("the runtime did not build: {e}"))?;
+    let system = SYSTEM.with(|system| system.C());
+    let riders = datafun::driver::WorkspaceDescriptor::from_system_library(&system).rider_crates();
+    rider_build::build_component_staticlib(&rider_build::default_work_dir(), &riders)
+        .map_err(|e| format!("the riders did not build: {e}"))?;
+    Ok(())
+}
+
 /// The system library, for a program that requires any of its modules:
 /// others are compiled from their own sections alone, as they always were.
 fn system_for(source: &str) -> Option<Arc<SystemLibrary>> {
