@@ -307,26 +307,27 @@ making these same edits.
 
 ## Access types and terminology
 
-The unit that declares a binding is its _provider_.
-After it,
-later units may perform four kinds of _accesses_ on the binding:
+A _session_ is a list of units, run in order.
+Units _access_ named bindings.
+Those accesses read and/or write the binding depending on their kind:
 
-- _read_ it, leaving it as it was,
-- _update_ it, reading the old value and writing a new one,
-- _overwrite_ it, writing a new value without reading the old one,
-- _take_ it, moving the value out and leaving the binding empty,
-- _revive_ it, moving a new value into a previously-emptied value.
+- _provide_ defines the binding via `let` or `var`.
+- _peek_ reads the binding without writing it.
+- _update_ reads the binding then writes it.
+- _overwrite_ writes the existing binding without reading.
+- _take_ moves out of a binding, leaving it empty.
+- _revive_ moves into a previously empty binding.
 
 Updates and overwrites are mutations.
 Takes and revives are linear moves.
 Datalove has immutable `let` bindings and mutable `var` bindings.
-From here we'll use simple examples with integers,
+In our experiments we'll use simple examples with integers,
 which are linear-typed bigints,
 so `let f = b` moves `b` rather than copying it.
 Binops like `let f = a + b` do not move their operands.
 
 We will work through reruns caused by edits to cells
-that interact with updates and takes.
+that interact with provides, peeks, updates and overwrites.
 Reruns due to the remaining access types will be discussed in brief,
 as will reruns due to compilation failures and fixes.
 For the full rules see the
@@ -368,8 +369,8 @@ These are refinements, could be optional:
 
 ## Forward reruns
 
-Each unit defines a fresh binding.
-Edit unit 1:
+Each unit provides a fresh binding.
+Edit unit 1 to modify what it provides:
 
 <div class="code-diff">
 
@@ -429,17 +430,18 @@ set b = a + b + 10
 
 Fresh-run result before: `b == 1101`.
 After: `b == 1110`.
-Unit 2, 3 rerun, unit 2 because 3 updated 2. Unit 1 does not rerurn.
+Unit 2, 3 rerun, unit 2 because 3 updated 2.
+Unit 1 does not rerurn.
 Without the backward rerun: `b == 2111`.
-<!-- a digit other than 1 or 0 in the result means something was counted twice -->
 
 
 
 
 ## Chained backwards rerun
 
-The same example as last time.
+The same starting example as last time.
 Unit 3 overwrites unit 2's binding `b`.
+This time the value unit 1 provides changes in the edit.
 Edit unit 1:
 
 <div class="code-diff">
@@ -469,12 +471,13 @@ After: `b == 10101`.
 Unit 1, 2, 3 rerun.
 Unit 3 reruns because it reads `a`.
 Unit 2 reruns because unit 3 updates `b`.
+The analysis proceeds forwards then backwards.
 Without the backward rerun: `b == 11102`.
 
 
 ## Edits that change what a unit accesses
 
-To start, unit 3 updates `a` and unit 4 reads `b`.
+To start, unit 3 updates `a` and unit 4 peeks `b`.
 Edit unit 3 to update `b` instead of `a`.
 
 <div class="code-diff">
