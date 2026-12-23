@@ -67,7 +67,7 @@ use datalove_datafun_compiler::instances::GenericsPolicy;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::collections::BTreeSet;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
@@ -84,6 +84,20 @@ use datalove_datafun_pkg::package_load_worldfile::{self, ParsedWorldfile, Worldf
 use datafun::driver::rider_build;
 use datafun::driver::{CompilerOptions, SystemLibrary, LoweringResult, OwnershipResult, ScriptExecutor, TypecheckResult};
 use datafun::worldfile_analysis::{Analysis, AnalysisOptions, ExecutorHooks, SectionResult};
+
+/// Told the name of each engine as a check starts it, the reference
+/// first, where it is set.
+///
+/// A check that never ends can then be said to have been in the engine it
+/// was last told of; see `worldgen_engine_tests`.
+#[allow(dead_code, reason = "Only the worldgen engine tests set it.")]
+pub static ON_ENGINE: OnceLock<fn(&str)> = OnceLock::new();
+
+fn starting(engine: &str) {
+    if let Some(on_engine) = ON_ENGINE.get() {
+        on_engine(engine);
+    }
+}
 
 /// What the engines did, over every program checked here.
 static TALLY: Mutex<Tally> = Mutex::new(Tally::new());
@@ -600,6 +614,7 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
         .map_err(|e| format!("failed to parse worldfile: {e}"))?;
 
     let base = AnalysisOptions { system: system_for(source), ..AnalysisOptions::default() };
+    starting("reference");
     let (reference, rendered) = analyze(&parsed, base.C(), Setup { engine: Engine::IrWalker, dispatcher: None, differential: None })?;
     if compiled && !compiled_cleanly(&reference) {
         return Err(format!("a unit did not compile:\n{}", compile_errors(&reference)));
@@ -614,6 +629,7 @@ pub fn check_with(source: &str, compiled: bool) -> Result<(Analysis, String), St
         if cfg!(miri) && !matches!(engine, Differential::Bytecode | Differential::Plain | Differential::NoConst | Differential::NoSpec | Differential::Spec | Differential::SpecChaos) {
             continue;
         }
+        starting(engine.name());
         let variant = match engine {
             Differential::NoConst => Some(AnalysisOptions { skip_const_inlining: true, ..base.C() }),
             Differential::NoSpec => Some(AnalysisOptions { skip_specialization: true, ..base.C() }),

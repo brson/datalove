@@ -13,7 +13,10 @@
 //!
 //! Seeds are checked in worker processes, this test run again, one for each
 //! CPU, each sent a seed at a time, so that a seed that crashes the process
-//! or never ends fails alone and by name; a new worker takes the next seed. What the
+//! or never ends fails alone and by name; a new worker takes the next seed. A
+//! worker says which engine it starts on each, so that one that never ends
+//! is said to have hung in that engine, with the stacks of its threads as
+//! `gdb` reads them before it is killed. What the
 //! engines did is counted in each worker and added up here, and on the
 //! default seeds held to floors: see [`Shown::floors`] and
 //! [`engines::report`].
@@ -91,6 +94,14 @@ const SHRINK_BUDGET: Duration = Duration::from_secs(300);
 /// What a worker's line starts with, telling it from anything else the
 /// process prints.
 const PROTOCOL: &str = "@worldgen ";
+
+/// What a line saying which engine a check has started starts with.
+const AT_ENGINE: &str = "@worldgen-engine ";
+
+/// What a check that never ended is said to have done, at the start of the
+/// first line of what it failed with. That line, naming the engine it was
+/// in, is its signature; see [`signature`].
+const TIMED_OUT: &str = "timed out";
 
 /// What a world checked on its own is said to have done, at the start of
 /// a line, which [`check_apart`] looks for.
@@ -242,6 +253,8 @@ enum Said {
 
 /// Check each seed sent, saying how it went.
 fn work() {
+    allow_ptrace();
+    engines::ON_ENGINE.set(say_engine).expect("the engine hook set once");
     let write_all = std::env::var_os("WORLDGEN_ENGINES_WRITE").is_some();
     for line in std::io::stdin().lines() {
         let seed: u64 = line.X().parse().X();
@@ -256,6 +269,57 @@ fn work() {
             Err(e) => Said::Fail(e, Tally::take()),
         };
         println!("{PROTOCOL}{}", ron::to_string(&said).X());
+    }
+}
+
+/// Say which engine a check has started, to the process that spawned this
+/// one.
+fn say_engine(engine: &str) {
+    println!("{AT_ENGINE}{engine}");
+}
+
+/// The first line of what a check that never ended failed with: the engine
+/// it was in, if it had started one.
+fn timed_out(at: Option<&str>) -> String {
+    match at {
+        Some(engine) => format!("{TIMED_OUT} in {engine}"),
+        None => format!("{TIMED_OUT} before any engine"),
+    }
+}
+
+/// Let any process of this user attach to this one, so that the test can
+/// read the stacks of a worker that never ends.
+///
+/// Under Yama's default `ptrace_scope` of 1, as on Ubuntu, only an ancestor
+/// may attach, and `gdb` is the worker's sibling. Where Yama is not built
+/// in, the call fails with `EINVAL`, and nothing stops the attach anyway.
+fn allow_ptrace() {
+    #[cfg(target_os = "linux")]
+    // SAFETY: `PR_SET_PTRACER` reads no memory of ours; it only sets which
+    // process may trace this one.
+    unsafe {
+        rmx::libc::prctl(rmx::libc::PR_SET_PTRACER, rmx::libc::PR_SET_PTRACER_ANY, 0, 0, 0);
+    }
+}
+
+/// The stacks of every thread of a process as `gdb` tells them, or why it
+/// could not.
+fn stacks(pid: u32) -> String {
+    let output = Command::new("gdb")
+        .args(["-p", &pid.S(), "-batch", "-nx", "-ex", "thread apply all bt"])
+        .stdin(Stdio::null())
+        .output();
+    let output = match output {
+        Ok(output) => output,
+        Err(e) => return format!("no stacks: failed to run gdb: {e}\n"),
+    };
+    let stacks: String = String::from_utf8_lossy(&output.stdout).lines()
+        .filter(|line| line.starts_with("Thread ") || line.starts_with('#'))
+        .map(|line| format!("    {line}\n"))
+        .collect();
+    match stacks.is_empty() {
+        true => format!("no stacks: gdb said:\n{}", String::from_utf8_lossy(&output.stderr)),
+        false => stacks,
     }
 }
 
@@ -324,13 +388,19 @@ fn check_in_worker(next: &AtomicU64, end: u64) -> Checked {
         let mut stdin = spawned.child.stdin.as_ref().X();
         // A worker that died has no stdin to write to; its end says why.
         let sent = writeln!(stdin, "{seed}").and_then(|()| stdin.flush()).is_ok();
+        let deadline = Instant::now() + SEED_TIMEOUT;
+        let mut at = None;
         loop {
             let line = match sent {
-                true => spawned.lines.recv_timeout(SEED_TIMEOUT),
+                true => spawned.lines.recv_timeout(deadline.saturating_duration_since(Instant::now())),
                 false => Err(RecvTimeoutError::Disconnected),
             };
             match line {
                 Ok(line) => {
+                    if let Some(engine) = line.strip_prefix(AT_ENGINE) {
+                        at = Some(engine.S());
+                        continue;
+                    }
                     let Some(said) = line.strip_prefix(PROTOCOL) else {
                         println!("{line}");
                         continue;
@@ -348,12 +418,18 @@ fn check_in_worker(next: &AtomicU64, end: u64) -> Checked {
                     checked.tally.add(&tally);
                 }
                 Err(timeout_or_end) => {
-                    let how = match timeout_or_end {
-                        RecvTimeoutError::Timeout => format!("timed out after {SEED_TIMEOUT:?}"),
-                        RecvTimeoutError::Disconnected => "the worker ended".S(),
+                    let ended = worker.take().X();
+                    let failure = match timeout_or_end {
+                        RecvTimeoutError::Timeout => {
+                            let stacks = stacks(ended.child.id());
+                            format!(
+                                "{}\nafter {SEED_TIMEOUT:?}: {}; the worker's threads were at:\n{stacks}",
+                                timed_out(at.as_deref()), ended.end(),
+                            )
+                        }
+                        RecvTimeoutError::Disconnected => format!("the worker ended: {}", ended.end()),
                     };
-                    let status = worker.take().X().end();
-                    checked.failures.push((seed, format!("{how}: {status}")));
+                    checked.failures.push((seed, failure));
                 }
             }
             break;
@@ -372,8 +448,14 @@ fn check_in_worker(next: &AtomicU64, end: u64) -> Checked {
 
 /// What a failure is, for a shrink to keep to: the first two lines of what
 /// it said, with numbers left out, or for an engine that differed from the
-/// reference, which one.
+/// reference, which one, or for a check that never ended, the engine it
+/// was in.
 fn signature(error: &str) -> String {
+    // How long it went on for is not how it failed: a shrink candidate is
+    // given less time than a seed.
+    if let Some(line) = error.lines().next().filter(|line| line.starts_with(TIMED_OUT)) {
+        return line.S();
+    }
     let error = match error.find(" differs from the reference") {
         Some(at) => &error[..at],
         None => error,
@@ -390,12 +472,16 @@ fn check_apart(path: &Path) -> Option<String> {
     let checker = Spawned::new(&[("WORLDGEN_ENGINES_WORLD", &path.to_string_lossy())]);
     let deadline = Instant::now() + SHRINK_TIMEOUT;
     let mut lines = Vec::new();
+    let mut at = None;
     loop {
         match checker.lines.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(line) => lines.push(line),
+            Ok(line) => match line.strip_prefix(AT_ENGINE) {
+                Some(engine) => at = Some(engine.S()),
+                None => lines.push(line),
+            },
             Err(RecvTimeoutError::Timeout) => {
                 checker.end();
-                return Some(format!("timed out after {SHRINK_TIMEOUT:?}"));
+                return Some(timed_out(at.as_deref()));
             }
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -567,6 +653,9 @@ fn main() {
     }
     if let Some(path) = std::env::var_os("WORLDGEN_ENGINES_WORLD") {
         let source = std::fs::read_to_string(&path).expect("a readable worldfile");
+        // For a shrink's candidate, so that one that never ends is said to
+        // have hung where the world it is cut from did.
+        engines::ON_ENGINE.set(say_engine).expect("the engine hook set once");
         match check(&source) {
             Ok(_) => println!("{PASS} {}", path.display()),
             Err(e) => {

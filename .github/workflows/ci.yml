@@ -87,6 +87,12 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v6
 
+      # The worldgen engine tests read a hung worker's stacks with gdb before
+      # killing it; the hosted image is not promised to have it.
+      - name: Install gdb
+        if: matrix.recipe == 'test-extras'
+        run: sudo apt-get update && sudo apt-get install -y gdb
+
       - name: Run tests
         run: just ${{ matrix.recipe }}
 
