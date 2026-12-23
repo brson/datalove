@@ -620,9 +620,9 @@ and repeats until settled.
 
 Before this analysis all units are recompiled in turn,
 memoized such that the recompile is minimal.
-The recompile may cause units other units than the originally-modified
-unit to be broken or fixed, each another modification.
-As such, every analyzed unit must consider both its old and new versions.
+The recompile may cause units other than the originally-modified
+unit to be broken or fixed, each another modification demanding recompute analysis.
+Every analyzed unit must consider both its old and new versions.
 
 <!--
 
@@ -652,8 +652,8 @@ just leave it implicit to the phased algorithm? -->
 
 **2. Replay, backward and forward until settled**
 
-> For each scheduled rerun unit we schedule replays
-> to recreate the correct binding state.
+For each scheduled rerun unit we schedule replays
+of prior units to recreate the required binding state.
 
 Backward:
 a rerunning unit finds each binding as subsequent units left it,
@@ -689,7 +689,10 @@ to make its change again.
 The replay rules repeat until they schedule nothing new.
 Then every scheduled unit runs in order.
 
-
+<!--
+todo need to explain that these rules must be executed
+in a way that supersets all bindings
+-->
 
 
 ## Functions and modules are bindings too
@@ -729,7 +732,7 @@ end fun
 ...
 ```
 
-These are also bindings and follow the same analysis,
+Module and function names are also bindings and follow the same analysis,
 simplified since their values can't be mutated or moved.
 On each step the engine just needs to track where these
 are used and apply the same rules as `let` and `var`.
@@ -770,10 +773,14 @@ run `BLESS=1 cargo test -p datalove-doc-fixtures` to record it again.
 
 ## Validating this design with a literate test suite
 
+<!--
 The examples in this document are test cases.
 Their code is test case input.
 The corresponding tables are the expected outcome.
 This document is a live test suite.
+
+todo would be nice to have this reveal
+-->
 
 As I wrote this experiment iteratively (with my human brain and words)
 I also had LLMs validate it as a test suite while they implemented
@@ -781,11 +788,20 @@ the rules in the engine.
 All three activities iterating together.
 Blog-driven and test-driven development.
 
+This final document is greatly simplified for maximum explanatory
+value and human comprehension.
+A further [literate test suite document](../../botdocs/script-reactivity-cases.md)
+contains many more cases but is not carefully edited,
+more difficult to read,
+and maintained mostly by LLMs.
+That document startd _as this blog post_,
+but over many iterations of refining both they hardly resemble each other.
+
 For each case the example script units
 and the expected step tables live outside the document in the test suite,
 in a single worldfile (most Datalove test cases are worldfiles).
 When the test suite runs it validates the results in the suite,
-then validates them against this document,
+then validates them against the document,
 then inserts the new results back into the document,
 keeping it fresh.
 
@@ -837,6 +853,12 @@ expect unit 2 is edited to read `b`
 | 3 | updates `b` (1) | reruns | rerun: updates `b` from unit 1, which reran | - |
 ```
 
+<!--
+todo make sure this case is fresh.
+todo update the test suite for readability and completeness and to
+better reflect the terminology here.
+-->
+
 The `expect` worldfile sections are inputs to the markdown tables in the document.
 The `scriptunit-edit` sections indicate edits to a script unit.
 They are representations of the same commands as executed by a human user of the scripting environment.
@@ -847,18 +869,12 @@ The "because" column is documentation for the reader.
 
 The tables are hand-written and could be wrong though.
 Every step is also held to an additional rule:
-the session must end up as a fresh run of the current code would leave it.
+_the session must end up as a fresh run of the current code would leave it_.
 This is the same key invariant maintained by reactive notebooks
 and explored in the Lu, et. al paper.
 After each step the test starts a new engine,
 runs the units as they now stand from the top,
 and compares the final state of each unit and their bindings.
-
-The content of this document presents a consice narrative for readers.
-It includes the minimum description and cases to present the ideas.
-The repo also contains a [complete literate test suite](../../botdocs/script-reactivity-cases.md).
-They cover these cases and more.
-The text around them is less scrutinized, mostly written by LLMs.
 
 
 
@@ -871,9 +887,9 @@ and functional reactive programing.
 
 I initially suspected that FRP was the nearest precedent,
 but it is not.
-FRP as about responding to changes to values at runtime.
-This work is primarily about responding to changes to code at runtime
-(though it will also apply to changes in values).
+FRP as about responding to changes to _values_ at runtime.
+This work is primarily about responding to changes to _code_ at runtime.
+For my purposes I think changes to values can be treated as changes to code.
 And Datalove's rerun rules concern themselves
 with repairing the effects of moves and mutations.
 FRP nodes don't mutate each other's values so those systems
@@ -892,7 +908,7 @@ Some of the vocabulary in my rules has established terminology:
 | this post | standard name |
 |---|---|
 | a fresh run of the current code | from-scratch consistency |
-| read | use |
+| observe | use |
 | take | consume (linear types) |
 | overwrite | must-def (strong update) |
 | update | may-def, or read-modify-write |
@@ -902,6 +918,11 @@ Some of the vocabulary in my rules has established terminology:
 | restore because a later unit took or wrote what an earlier one reads | anti (write-after-read) dependence |
 | restore by rerunning instead of keeping the old value | rematerialization |
 | repeat until nothing more needs to rerun | worklist fixed point |
+
+<!--
+todo we don't use retract anymore. what replaces it here?
+restore -> "recompute" / "replay"?
+-->
 
 There is one paper that applies directly to this work,
 [When Do Reactive Notebooks Fail to React?](https://arxiv.org/abs/2511.21994), by Lu et. al. 2025.
